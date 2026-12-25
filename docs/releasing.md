@@ -277,21 +277,23 @@ before the tag, because a tag is final.
 - [x] **Read the log of `real-macos`, line by line.** It was the first time the macOS binding
       (`crates/adapter-macos/src/real.rs`) ran at all. A green mark is not enough. What the run of 2026-12-25
       showed is in "What was tried" below.
-- [ ] **Read the steps "Real macOS: ..." of the job "Test (macos-26)", line by line, in their first
+- [x] **Read the steps "Real macOS: ..." of the job "Test (macos-26)", line by line, in their first
       run.** Since 2026-12-26 the real macOS tests are the last four steps of the macOS test job and no
       job of their own, so a run asks GitHub for one macOS runner and not for two. Look for three things
       in the step "Real macOS: cargo test (macOS adapter, release build, real tests)": every real test
       ends with `ok`, the dummy applications go to the Trash, and no line says "NOT RUN" (the step fails
-      on such a line). Then read "Real macOS: what is left". Not run on GitHub yet in this form.
+      on such a line). Then read "Real macOS: what is left". First run in this form on 2026-12-26
+      (commit e911bb1, all jobs passed on the first attempt): the runner was arm64, the three dummy
+      applications went to the Trash with their content, the second copy was known and then not known, the
+      running dummy was refused, every real test ended with `ok` and none printed "NOT RUN".
 - [ ] **Write down how long each job took** from an empty cache, and lower the timeouts in
       `.github/workflows/ci.yml` to about twice that. Measured in the three runs of 2026-12-25 (the first
       from an empty cache, then with the cache): the test job 21 and 11 to 16 minutes on Windows, 14 and 7
       on macOS (Apple silicon), 11 and 4 on Ubuntu; the real tests 1 to 6 minutes; `window-layout` 4. The
       limits were lowered on 2026-12-26: the real tests and `window-layout` 10 minutes, `real-linux-app`
-      15, the test job 45 (twice the slowest measured time, Windows from an empty cache). **Still open:**
-      the macOS entry of the test job now also runs the real macOS tests, which took 48 to 88 seconds as a
-      job of their own. Write down how long that entry takes in its first run from an empty cache and in
-      one with the cache. The build cache is kept also when a later step fails, and only a run on `main`
+      15, the test job 45 (twice the slowest measured time, Windows from an empty cache). The macOS entry of the test job now also
+      runs the real macOS tests: with the cache the whole entry took 8 minutes on 2026-12-26, of which the
+      real tests took 52 seconds. **Still open:** its time from an empty cache. The build cache is kept also when a later step fails, and only a run on `main`
       saves one.
 - [x] **The Intel macOS runner was tried and dropped** (2026-12-25, run 51849987252). The macOS test job
       ran on `macos-26-intel` for one commit, to ask for fewer Apple silicon runners. The runner came at
