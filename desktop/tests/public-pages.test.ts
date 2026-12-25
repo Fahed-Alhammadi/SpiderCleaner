@@ -139,7 +139,7 @@ describe('what the pages say about the release', () => {
     expect(flat(read('Website', 'index.html'))).not.toMatch(/will be a free|How it will work/)
   })
 
-  it('says what the first run on a hosted Mac showed, and that macOS is the least tested', () => {
+  it('says what the hosted Mac showed, what the test by hand on a real Mac showed, and what is still not seen', () => {
     for (const page of [...PAGES, ...WEBSITE]) {
       const text = flat(read(...page))
       // What was true before 2026-12-25 and is not any more. The architecture keeps its dated records and
@@ -148,19 +148,64 @@ describe('what the pages say about the release', () => {
       expect(text, page.join('/')).not.toMatch(/not run on a real Mac yet|never run on a real Mac|compiled and (has )?never run|has not run on a Mac yet/)
       expect(text, page.join('/')).not.toMatch(/macOS was tested with made-up systems only|Tested with made-up systems only\.\*\*/)
     }
-    expect(flat(read('docs', 'architecture.md').replace(/^> /gm, ''))).toMatch(/where they say that there is no repository or that the macOS binding never ran, 13\.24 says what came after/)
-    // Next to the download, and where the systems are compared.
-    for (const page of [['README.md'], ['CHANGELOG.md'], ['SUPPORT.md'], ['docs', 'features.md'], ['Website', 'index.html']]) {
-      expect(flat(read(...page)), page.join('/')).toMatch(/least tested of the three/)
+    const architecture = flat(read('docs', 'architecture.md').replace(/^> /gm, ''))
+    expect(architecture).toMatch(/where they say that there is no repository or that the macOS binding never ran, 13\.24 says what came after/)
+    expect(architecture).toMatch(/where an older section says that something on macOS stays for a test by hand, 13\.25 says whether it was seen/)
+    expect(architecture).toMatch(/### 13\.25 The released 0\.1\.0 on a Mac in daily use: the author's test by hand \(2026-12-25 and 26\)/)
+
+    // The changelog entry of 0.1.0 is what the released app shows and what the tag holds. It stays as it
+    // was on the day of the release. The later fact is under "Unreleased".
+    const changelog = read('CHANGELOG.md')
+    const released = changelog.indexOf('\n## 0.1.0 (2026-12-25)\n')
+    expect(released).toBeGreaterThan(0)
+    const unreleased = flat(changelog.slice(changelog.indexOf('\n## Unreleased\n'), released))
+    const entry = flat(changelog.slice(released))
+    expect(entry).toMatch(/\*\*macOS is the least tested of the three systems\.\*\*/)
+    expect(entry).toMatch(/The author tests that by hand after this release\./)
+    expect(unreleased).toMatch(/The entry of 0\.1\.0 below is the text the released app shows/)
+
+    // What was true until the author's test of 2026-12-25 and 26 and is not any more. Only the two dated
+    // records keep it: the changelog entry of 0.1.0 and the architecture (13.24).
+    const old = /least tested|tested less than|not yet (as the packaged app )?on a Mac in daily use|never as the packaged app|has not run (as the packaged app )?on a Mac in daily use|has never run on a Mac in daily use|test by hand follows|tests (that|the packaged app|macOS) by hand|not proven on a Mac/i
+    for (const page of [...PAGES, ...WEBSITE]) {
+      const name = page.join('/')
+      if (name === 'docs/architecture.md') continue
+      const text = name === 'CHANGELOG.md' ? unreleased : flat(read(...page))
+      expect(text, name).not.toMatch(old)
     }
-    // What the run showed, and what no run has shown.
-    for (const page of [['README.md'], ['CHANGELOG.md'], ['docs', 'features.md'], ['docs', 'releasing.md'], ['docs', 'testing-on-macos.md'], ['docs', 'architecture.md']]) {
+    // And the other way round: one test by hand is not turned into more than it was.
+    for (const page of [...PAGES, ...WEBSITE]) {
+      expect(flat(read(...page)), page.join('/')).not.toMatch(/fully tested|thoroughly tested|as well tested as|tested as well as|well tested on macOS|proven on (a Mac|macOS)/i)
+    }
+
+    // Next to the download, and where the systems are compared: by hand, on a Mac in daily use, one Mac.
+    const texts: [string, string][] = [['CHANGELOG.md (Unreleased)', unreleased]]
+    for (const page of [['README.md'], ['SUPPORT.md'], ['docs', 'features.md'], ['docs', 'releasing.md'], ['docs', 'testing-on-macos.md'], ['docs', 'architecture.md'], ['Website', 'index.html']]) {
+      texts.push([page.join('/'), flat(read(...page))])
+    }
+    for (const [name, text] of texts) {
+      expect(text, name).toMatch(/tested (the released (0\.1\.0|app) |macOS |it )?by hand|test by hand/)
+      expect(text, name).toMatch(/Mac in daily use/)
+      expect(text, name).toMatch(/one Mac/i)
+    }
+    // What the hosted run showed: the pages that tell the whole story.
+    for (const page of [['README.md'], ['docs', 'features.md'], ['docs', 'releasing.md'], ['docs', 'testing-on-macos.md'], ['docs', 'architecture.md']]) {
       const text = flat(read(...page))
       const name = page.join('/')
       expect(text, name).toMatch(/hosted by GitHub|GitHub-hosted/)
       expect(text, name).toMatch(/moved (them |dummy applications )?to the Trash/)
       expect(text, name).toMatch(/refused and not closed/)
-      for (const open of ['App Management', 'Full Disk Access', 'Put Back', 'Mac in daily use']) expect(text, `${name}: ${open}`).toContain(open)
+    }
+    // What the test by hand showed, and what no run and no person has shown. "Put Back" is not open any more.
+    for (const [name, text] of texts) {
+      if (name === 'SUPPORT.md') continue
+      for (const seen of ['Put Back', 'Restore', 'Delete for good']) expect(text, `${name}: ${seen}`).toContain(seen)
+      expect(text, name).toMatch(/[Nn]ot seen.{0,400}App Management.{0,300}Full Disk Access.{0,300}update/)
+      expect(text, name).not.toMatch(/[Nn]ot (seen|shown)( yet| there)?:[^.]{0,300}Put Back/)
+    }
+    // Where the systems are compared, the difference is said: automatic tests there, one test by hand here.
+    for (const page of [['README.md'], ['docs', 'features.md'], ['docs', 'releasing.md'], ['docs', 'architecture.md'], ['Website', 'index.html']]) {
+      expect(flat(read(...page)), page.join('/')).toMatch(/automatic(ally)? tests?|tested automatically/)
     }
   })
 })

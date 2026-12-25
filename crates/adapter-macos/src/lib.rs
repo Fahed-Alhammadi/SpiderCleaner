@@ -17,9 +17,11 @@
 //! - [`deny`]: what is never offered, as data.
 //! - `real`: the binding to the real system. Compiled only into a release build for macOS.
 //!
-//! **What was run and what was not.** The logic is tested on every system. The binding runs
-//! only on GitHub-hosted macOS runners, since 2026-12-25, with dummy applications
-//! (`tests/real_macos.rs`, the job `real-macos` of `.github/workflows/ci.yml`). Never on a Mac in daily use.
+//! **What was run and what was not.** The logic is tested on every system. The tests of the
+//! binding run only on GitHub-hosted macOS runners, since 2026-12-25, with dummy applications
+//! (`tests/real_macos.rs`, the job `real-macos` of `.github/workflows/ci.yml`), never on a Mac
+//! in daily use. Inside the released app the binding ran on one such Mac: the author's test by
+//! hand of version 0.1.0 (`docs/architecture.md`, 13.25).
 //!
 //! The test below is that rule. In a debug build, and on every other system, it must fail to
 //! compile. In a release build for macOS the same lines must compile.

@@ -4,6 +4,7 @@
 > `main` is pushed and the website is live. The parts of the release workflow were tried by hand before (see
 > "What was tried" at the end). The tag of 0.1.0 is the first time the whole workflow runs with its secrets:
 > read each job of that run. What ran on the sources is in [architecture.md](architecture.md), 13.15 to 13.24.
+> The owner tested the released 0.1.0 by hand on his own Mac afterwards: "What was tried" and 13.25.
 
 This page is the checklist for a release. Run it by hand before each tag. It is long on purpose: SpiderCleaner
 removes applications, and an update reaches every installed copy.
@@ -34,7 +35,7 @@ There is no build for Windows on ARM or Linux on ARM, and no MSI.
 ## Before the first release only
 
 - [x] **macOS, Linux and Windows are finished.** No repository and no release before that (owner's decision).
-      All three are written. macOS is the least tested: see "What was tried".
+      All three are written. macOS has the fewest automatic tests on a real system: see "What was tried".
 - [x] **The polkit action can be read.** `crates/adapter-linux/polkit/io.spidercleaner.desktop.policy` must be
       well-formed XML. Two hyphens inside its comment once made polkitd drop the file. That is repaired
       (2026-12-25), and a test in `crates/adapter-linux/tests/polkit.rs` reads the file for it. The release job
@@ -98,8 +99,8 @@ There is no build for Windows on ARM or Linux on ARM, and no MSI.
   Today it names no file. **Changed by hand too, because the check cannot judge them:** the status blocks of
   `CONTRIBUTING.md`, `docs/development.md` and `docs/testing-on-macos.md`, the sentences about the time
   before the first release in `SECURITY.md` and `Website/index.html`, and every place that said the macOS
-  part had never run. They now say what the run on the hosted Mac showed and what it did not (see "What was
-  tried"). The README names the download for each system under "Quick start" and says that the Windows
+  part had never run. They now say what the run on the hosted Mac and the owner's test by hand showed, and
+  what they did not (see "What was tried"). The README names the download for each system under "Quick start" and says that the Windows
   installer is not code signed, so Windows shows SmartScreen on a first install.
 - [x] **The owner's decisions (2026-12-25):** the icon and the palette are approved, the exact-identifier rule
       stays on (`EXACT_ID_CLEANUP_ON_REAL_ROOTS`), and the raw icon master is not published: `.gitignore` keeps
@@ -453,8 +454,8 @@ covered only by:
 - [ ] The jobs "Build macOS (universal, unsigned)" and "Sign and pack macOS" of a dry run built the app and
       the dmg.
 
-The real test on a Mac is the owner's, with the released app: [testing-on-macos.md](testing-on-macos.md). Run
-it after the first release and after every release that changes the macOS part.
+The real test on a Mac is the owner's, with the released app: [testing-on-macos.md](testing-on-macos.md). He
+ran it for 0.1.0 on 2026-12-25 and 26. Run it again after every release that changes the macOS part.
 
 ## Tag
 
@@ -513,7 +514,8 @@ wrong, release a new version.
       and the real address: there is nothing to update from. The update trial showed the same steps with a
       throwaway key and a feed on the test machine. So the second release is the first proof with the real
       key, on GitHub, and on macOS at all, and it must be watched.
-- [ ] The owner's test on a Mac: [testing-on-macos.md](testing-on-macos.md).
+- [ ] The owner's test on a Mac: [testing-on-macos.md](testing-on-macos.md). Done for 0.1.0 on 2026-12-25
+      and 26 (the result is on that page). Do it again after a release that changes the macOS part.
 - [ ] The website and the README show the new version where they name one.
 - [ ] `CHANGELOG.md` has a fresh, empty `## Unreleased` on top.
 
@@ -618,6 +620,16 @@ Not tried, because it needs a tag, the secrets or a person:
 - An update with the real key from a published release, and any update on macOS.
 - The password dialog of polkit on a Linux desktop.
 - SmartScreen on a first install on Windows.
-- On macOS: the refusal for a missing App Management permission, Full Disk Access, "Put Back" in the Trash,
-  and the packaged app on a Mac in daily use. The owner tests that himself after the release:
-  [testing-on-macos.md](testing-on-macos.md). macOS is the least tested of the three systems.
+- On macOS, on that day: the refusal for a missing App Management permission, Full Disk Access, "Put Back" in
+  the Trash, and the packaged app on a Mac in daily use.
+
+**After the release, 2026-12-25 and 26: the owner's test by hand.** He went through
+[testing-on-macos.md](testing-on-macos.md) with the released 0.1.0 on his own Mac in daily use, with the dmg
+downloaded in a browser and with applications he chose. Reported as working: Gatekeeper accepted the app and
+it started, an application was uninstalled and lay in the Trash, "Put Back" returned it, leftovers were moved
+to the recovery folder, "Restore" put one back, "Delete for good" removed three items with a consistent
+journal, and the reload keys did not load the window again. Still not seen on macOS: the refusal for a
+missing App Management permission with its "Open Settings" hint (macOS refused nothing), Full Disk Access, an
+update, a full disk and VoiceOver. It was one Mac and one person. Linux and Windows have automatic tests on a
+real system. macOS has the hosted runner and this one test by hand ([architecture.md](architecture.md),
+13.25).

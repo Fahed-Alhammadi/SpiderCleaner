@@ -224,6 +224,7 @@ jobs:
   # What this job cannot show, and what stays for a test by hand on a Mac in daily use: the refusal for a
   # missing "App Management" permission (the dummies are unsigned and made by the same user), "Full Disk
   # Access" and the system's own question in front of ~/Library/Containers, and "Put Back" in Finder.
+  # The author's test by hand of the released 0.1.0 showed "Put Back". The other two are still not seen.
   real-macos:
     name: Real macOS (dummy application to the Trash)
     if: github.event_name != 'schedule'

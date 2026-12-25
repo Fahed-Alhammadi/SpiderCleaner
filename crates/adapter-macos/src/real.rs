@@ -6,7 +6,9 @@
 //! and the move to the Trash (`NSFileManager`). No decision is made here: every rule is in
 //! `adapter`, and every part that is plain code is in `queries`, where it is tested.
 //!
-//! **This file has run on a hosted test Mac only (first on 2026-12-25).** Its tests are `tests/real_macos.rs`. They
+//! **This file has run on a hosted test Mac (first on 2026-12-25) and, inside the released
+//! app, on one Mac in daily use** (the author's test by hand of version 0.1.0:
+//! `docs/architecture.md`, 13.25). Its tests are `tests/real_macos.rs`. They
 //! exist only in a release test build, work only on dummy applications they make themselves,
 //! and run on GitHub-hosted macOS runners. They never run on a developer's Mac.
 //!

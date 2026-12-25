@@ -2,14 +2,15 @@
 
 > **Status:** an early release (0.1.x) for macOS, Linux and Windows. The download is on the
 > [releases page](https://github.com/Fahed-Alhammadi/SpiderCleaner/releases/latest). The table below says for
-> each system what it lists, what it can uninstall, and what was really tested and where. **The macOS app is
-> the least tested of the three.** A development build works only on **sample data**: made-up applications in a
-> test folder. Only a release build under the released identifier works on the computer it runs on.
+> each system what it lists, what it can uninstall, and what was really tested and where. **On macOS the
+> released app was tested by hand on one Mac in daily use, next to the automatic tests on a hosted test Mac.**
+> A development build works only on **sample data**: made-up applications in a test folder. Only a release build under the released identifier works on the computer it runs on.
 
 Three words are used with care on this page:
 
 - **Tested on a real system** means: a release build ran on that system and did it, with dummy applications that
-  the test installed itself. The place is named.
+  the test installed itself. The place is named. A test by hand, with the released app and applications a
+  person chose, is called that.
 - **Tested with made-up systems** means: the rules ran against scripted answers and made-up folders. That proves
   the decisions, not that the system answers as expected.
 - **Not run** means: written and compiled, never executed.
@@ -24,7 +25,7 @@ Three words are used with care on this page:
 | **Not listed** | iOS applications on a Mac | Packages without an entry in the application menu | Apps from the Microsoft Store (MSIX), system components, updates |
 | **Leftovers that can be moved** | Eight places in `~/Library`, by the exact identifier. A place that cannot be read is named. Not offered while macOS knows a second copy of the application somewhere else, or cannot be asked. | `~/.var/app/<id>` of a Flatpak | The install folder a program left behind in `AppData\Local\Programs` of your profile, when its own entry named that folder, its uninstaller lay in it and no installed program has anything in it. Never chosen for you. |
 | **Leftovers that are only shown** | Entries with a similar name, and anything another application may own | The same | A folder in `AppData\Roaming` or `AppData\Local` that is named like the program or its publisher. A folder in `Program Files` or in another place is named with the reason and never touched. |
-| **Tested on a real system** | **Partly: on a test Mac hosted by GitHub, not on a Mac in daily use.** On 2026-12-25 the part that talks to macOS ran there for the first time, with dummy applications. The system moved them to the Trash with their content, from `~/Applications` and from `/Applications`. macOS answered whether it knows a second copy: yes while one existed, no after it was removed. A dummy that was running was refused and not closed. Not shown: the refusal for a missing App Management permission, Full Disk Access, "Put Back" in the Trash, the packaged app on a Mac in daily use, and an update on macOS. The author tests that by hand on his own Mac after the release, with the released app: [Testing on a Mac](testing-on-macos.md). | **Yes**, in throwaway containers of all three systems, with dummy packages and a dummy Flatpak, also through the app and its window. The removal of a package ran through the real `pkexec` and polkit there, with the rule file the package ships: allowed, refused, no prompt to show, and a prompt that was cancelled. A typed password was tried with polkit's prompt for a terminal, on Debian 13 and Ubuntu 24.04. Not seen: the password dialog of a desktop, a typed password on Ubuntu 26.04, and a system with snaps. The list of snaps is read by rules that were tested against recorded output of snap 2.78 from Ubuntu 24.04 and 26.04. | **Yes**, on a Windows 11 test machine, with dummy programs and one real NSIS installer, with and without administrator rights, also through the app and its window: uninstall, the leftover, the move into the recovery folder and the restore. One Windows Installer (MSI) product was removed as well: a dummy made for the test, installed for the current user. Not seen: a prompt for administrator rights (so no MSI product for all users), a vendor's real MSI, and a second drive. |
+| **Tested on a real system** | **Yes: on a test Mac hosted by GitHub, and once by hand on a Mac in daily use.** On 2026-12-25 the part that talks to macOS ran there for the first time, with dummy applications. The system moved them to the Trash with their content, from `~/Applications` and from `/Applications`. macOS answered whether it knows a second copy: yes while one existed, no after it was removed. A dummy that was running was refused and not closed. On 2026-12-25 and 26 the author tested the released 0.1.0 by hand on his own Mac in daily use, with the dmg downloaded in a browser and with applications he chose: Gatekeeper accepted the app and it started, an application was uninstalled and lay in the Trash, "Put Back" returned it, leftovers were moved to the recovery folder, "Restore" put one back, and "Delete for good" removed three items. It was one Mac and one person, not a series of tests. Not seen: the refusal for a missing App Management permission (macOS refused nothing in that test), Full Disk Access, an update on macOS, a full disk and VoiceOver. The list he used: [Testing on a Mac](testing-on-macos.md). | **Yes**, in throwaway containers of all three systems, with dummy packages and a dummy Flatpak, also through the app and its window. The removal of a package ran through the real `pkexec` and polkit there, with the rule file the package ships: allowed, refused, no prompt to show, and a prompt that was cancelled. A typed password was tried with polkit's prompt for a terminal, on Debian 13 and Ubuntu 24.04. Not seen: the password dialog of a desktop, a typed password on Ubuntu 26.04, and a system with snaps. The list of snaps is read by rules that were tested against recorded output of snap 2.78 from Ubuntu 24.04 and 26.04. | **Yes**, on a Windows 11 test machine, with dummy programs and one real NSIS installer, with and without administrator rights, also through the app and its window: uninstall, the leftover, the move into the recovery folder and the restore. One Windows Installer (MSI) product was removed as well: a dummy made for the test, installed for the current user. Not seen: a prompt for administrator rights (so no MSI product for all users), a vendor's real MSI, and a second drive. |
 
 Never offered on any system: SpiderCleaner itself, the web view it runs on, parts of the system and security
 products. The lists that name such products are best effort and will miss some. The other barriers do not depend
@@ -151,8 +152,9 @@ offers none if it does. A copy that macOS itself has never seen is not found tha
 - Disk space becomes free only when an item is deleted for good.
 
 Tested with made-up systems on macOS, Linux and Windows. Tested on a real Linux with the data folder of a dummy
-Flatpak, and on a real Windows with the install folder of a dummy program. Not tested on a real Mac: the run
-on the hosted Mac moved applications to the Trash and moved no leftovers. The second
+Flatpak, and on a real Windows with the install folder of a dummy program. On a real Mac only by hand: the run
+on the hosted Mac moved applications to the Trash and moved no leftovers, and the author's test of the released
+0.1.0 on his own Mac moved leftovers, restored one and deleted three items for good. The second
 drive of a Windows computer was tested with a virtual disk on the test machine: nothing is moved to it, from
 it or together with it, and a delete stops at it.
 The full disk was tested on Linux, on a volume of 6 MB without a free byte: start, plan and delete for good,
@@ -171,7 +173,8 @@ was tested on Linux by mounting one volume through two devices.
   reader was never listened to. The interface is in English only.
 - When the window is loaded again while a job runs, the job goes on. A notice then names the job and how it
   ended, or points to History when that is not known. The keys that load a page again are taken away from
-  the web view. Whether each system's web view obeys that was not looked at in a packaged app.
+  the web view. In the released app on macOS they did not load the window again (the author's test by hand).
+  In a packaged app on Linux and Windows that was not looked at.
 - Settings and About. About shows the version of the running build, what is new and the license text.
 - Each step that changes something is confirmed in a dialog of the system. Only a press of the confirming
   button counts as a yes. The dialog was seen in the app on macOS (with sample data), on Linux and on Windows.
@@ -210,10 +213,11 @@ was tested on Linux by mounting one volume through two devices.
 - The checks of this project run on GitHub on every push, on Linux, macOS and Windows. There the macOS part
   ran for the first time on 2026-12-25, on a GitHub-hosted Mac with dummy applications (the table at the top
   says what it showed).
-- The author tests macOS by hand on his own Mac **after** the first release, with the released app: an
-  uninstall, an uninstall without the App Management permission, a look for leftovers without Full Disk Access,
-  and the second-copy check. [Testing on a Mac](testing-on-macos.md) is his list. Until that is done, the macOS
-  build is not proven on a Mac in daily use.
+- The author tested macOS by hand on his own Mac in daily use on 2026-12-25 and 26, with the released 0.1.0
+  ([Testing on a Mac](testing-on-macos.md) is the list). The uninstall, "Put Back", the move of leftovers,
+  "Restore" and "Delete for good" worked. Still not seen on macOS: an uninstall without the App Management
+  permission, a look for leftovers without Full Disk Access, an update, a full disk and VoiceOver. One test
+  by hand on one Mac is not what the automatic tests on Linux and Windows are.
 - The password dialog of a Linux desktop and a prompt for administrator rights on Windows have not been seen
   by a person.
 - An update with the project's own key and from GitHub can be seen only with the second release. Trial builds

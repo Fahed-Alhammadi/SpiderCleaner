@@ -30,9 +30,9 @@ this slowly and in the open: the system uninstalls the app, SpiderCleaner checks
 leftover with the reason, and moves what you choose into a recovery folder that you can restore from.
 
 > **Status:** an early release (0.1.x). On Linux and on Windows a release build was tested on a real system, with
-> dummy applications that the tests installed themselves. **The macOS app is the least tested of the three:** its
-> part ran on a test Mac hosted by GitHub, with dummy applications, and not yet as the packaged app on a Mac in
-> daily use. [Features and limits](docs/features.md) says what was tested where.
+> dummy applications that the tests installed themselves. **On macOS** its part ran on a test Mac hosted by
+> GitHub, with dummy applications, and the author tested the released 0.1.0 by hand on his own Mac: one Mac,
+> one person. [Features and limits](docs/features.md) says what was tested where.
 
 ## Contents
 
@@ -83,9 +83,9 @@ dialog of the system.
 - There is no build for ARM on Windows or Linux, and no MSI.
 
 > [!IMPORTANT]
-> **The macOS app is the least tested of the three.** Its uninstall ran on a test Mac hosted by GitHub, with
-> dummy applications, never as the packaged app on a Mac in daily use. The author's test by hand follows this
-> release. Until then, start with an application you can do without. It goes to the Trash, not away.
+> **macOS has fewer automatic tests than the other two.** Its uninstall ran on a test Mac hosted by GitHub, with
+> dummy applications. The author then tested the released 0.1.0 by hand on his own Mac in daily use: one Mac,
+> one person. Start with an application you can do without. It goes to the Trash, not away.
 
 To build from source and try the whole flow with sample data, see
 [Building and testing](docs/development.md). A development build cannot act on the apps or folders of your
@@ -132,14 +132,15 @@ build does on a real system differs per system: the table below says what.
 | Can be uninstalled | Applications that belong to you: the system moves them to the Trash | Debian packages (through the system's password prompt) and Flatpaks of your user | Programs with their own uninstaller, and MSI products |
 | Listed only, with the reason | App Store, installer packages, Homebrew, applications of the system | Snaps, Flatpaks for all users, packages the system needs | Entries without a safe uninstall command. Microsoft Store apps are not listed at all. |
 | Leftovers that can be moved | Eight places in `~/Library`, by the exact identifier | The data folder of a Flatpak | The install folder a program left in `AppData\Local\Programs`. A folder in `Program Files` is named only. |
-| Tested on a real system | **Partly.** On a test Mac hosted by GitHub, with dummy applications. Not on a Mac in daily use. | **Yes**, with dummy packages, on Ubuntu 26.04, 24.04 and Debian 13, through the real `pkexec` and polkit. Snaps were read from recorded output only. | **Yes**, with dummy programs on a Windows 11 test machine. One MSI product was removed too: a dummy made for the test, installed for the current user. |
+| Tested on a real system | **Yes, partly by hand.** On a test Mac hosted by GitHub, with dummy applications. And once by hand: the released 0.1.0 on the author's own Mac in daily use. | **Yes**, with dummy packages, on Ubuntu 26.04, 24.04 and Debian 13, through the real `pkexec` and polkit. Snaps were read from recorded output only. | **Yes**, with dummy programs on a Windows 11 test machine. One MSI product was removed too: a dummy made for the test, installed for the current user. |
 
 **About macOS, plainly.** On 2026-12-25 the part that asks macOS ran for the first time, on a test Mac hosted by
 GitHub. The system moved dummy applications to the Trash with their content, from `~/Applications` and from
 `/Applications`. macOS answered whether it knows a second copy: yes while one existed, no after it was removed.
-A dummy that was running was refused and not closed. Not shown yet: the refusal when the App Management
-permission is missing, Full Disk Access, "Put Back" in the Trash, the packaged app on a Mac in daily use, and
-an update on macOS. The author tests that by hand after the release: [Testing on a Mac](docs/testing-on-macos.md).
+A dummy that was running was refused and not closed. On 2026-12-25 and 26 the author tested the released
+0.1.0 by hand on his own Mac in daily use ([the list](docs/testing-on-macos.md)): the uninstall, "Put Back"
+in the Trash, the move of leftovers, "Restore" and "Delete for good" worked. It was one Mac and one person.
+Not seen: the refusal when the App Management permission is missing, Full Disk Access, an update on macOS.
 
 Not seen by anybody yet: the password dialog of a Linux desktop, a prompt for administrator rights on Windows
 (so also the uninstall of an MSI product for all users), a vendor's real MSI product, and an update from a
@@ -177,7 +178,7 @@ its update check is switched off. [How it works](docs/how-it-works.md) follows o
 | [How SpiderCleaner decides](docs/safety.md) | The kinds of evidence, the exact-identifier rule, how each system uninstalls, what is never touched |
 | [Building and testing](docs/development.md) | What you need, the commands, where things are |
 | [Releasing](docs/releasing.md) | The checklist before a tag, what the release workflow does, what was tried |
-| [Testing on a Mac](docs/testing-on-macos.md) | The test by hand with the released app, step by step |
+| [Testing on a Mac](docs/testing-on-macos.md) | The test by hand with the released app, step by step, and its result |
 | [Getting help](SUPPORT.md) | The usual problems and what to try first |
 
 ## Screenshots

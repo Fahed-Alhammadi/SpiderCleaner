@@ -1,8 +1,9 @@
 # How SpiderCleaner decides
 
 > **Status:** these rules are built into the engine, the app and the parts for macOS, Linux and Windows. On
-> Linux and on Windows they ran on a real system with dummy applications. The part for macOS is the least
-> tested: it ran on a test Mac hosted by GitHub, with dummy applications, and not yet on a Mac in daily use.
+> Linux and on Windows they ran on a real system with dummy applications. The part for macOS ran on a test
+> Mac hosted by GitHub, with dummy applications, and the released 0.1.0 was tested by hand on one Mac in daily
+> use. Not seen there: a missing App Management permission and Full Disk Access.
 
 A tool that removes files has to answer one question for every file: does this really belong to the app that was
 uninstalled, and to nothing else? SpiderCleaner answers with evidence, not with a score. When the evidence is not
@@ -88,7 +89,8 @@ connected, is not known to it. And the question is by the exact identifier: an a
 only starts with the removed one is not found. For such a copy the leftovers can be moved while it still uses
 them. The move can be undone from the recovery folder. This check ran on 2026-12-25 on a test Mac hosted by
 GitHub: macOS answered yes while a second copy of a dummy application existed, and no after it was removed.
-It has not run on a Mac in daily use.
+The author's test by hand on a Mac in daily use reported nothing about a second copy, so it says nothing new
+about this check.
 
 ## The places, per system
 
@@ -177,7 +179,8 @@ is needed.
 
 Not seen on a Mac yet: how macOS closes these folders in practice. It may list the folder and refuse only the
 inside of each container, and it may show a question of its own the first time. Both cases lead to "Could not be
-read". A hosted test machine cannot show this, so it stays for a test by hand.
+read". A hosted test machine cannot show this. The author's test by hand of the released 0.1.0 reported
+nothing about it, so it is still not seen.
 
 The rule can be switched off for real folders with one constant in the code
 (`EXACT_ID_CLEANUP_ON_REAL_ROOTS` in `crates/core/src/exact_id.rs`). It is on, and the author decided on

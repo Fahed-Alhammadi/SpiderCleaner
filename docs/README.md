@@ -11,7 +11,7 @@ system. [Getting help](../SUPPORT.md) has the usual problems.
 | know how it decides what may be moved | [How SpiderCleaner decides](safety.md) |
 | build it from source and run the tests | [Building and testing](development.md) |
 | make a release, or know how one is made and checked | [Releasing](releasing.md) |
-| test the released app by hand on a Mac | [Testing on a Mac](testing-on-macos.md) |
+| test the released app by hand on a Mac, or read how that test went for 0.1.0 | [Testing on a Mac](testing-on-macos.md) |
 | know how it is built: crates, types, the safety gate, the app layer | [Architecture](architecture.md) |
 | report a security problem | [Security policy](../SECURITY.md) |
 | fix a problem | [Getting help](../SUPPORT.md) |

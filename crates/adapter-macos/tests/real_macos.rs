@@ -17,6 +17,8 @@
 //! are unsigned and made by the same user, and the system protects only other developers'
 //! applications), "Full Disk Access" and the system's own question in front of
 //! `~/Library/Containers`, and whether Finder offers "Put Back" for a bundle moved this way.
+//! The author's test by hand of the released 0.1.0 showed the last one: "Put Back" returned
+//! the application. The first two were not seen there either (`docs/architecture.md`, 13.25).
 
 #![cfg(all(not(debug_assertions), target_os = "macos"))]
 

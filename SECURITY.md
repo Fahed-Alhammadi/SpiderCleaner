@@ -73,8 +73,9 @@ Out of scope:
 - **Download it only from the [releases page](https://github.com/Fahed-Alhammadi/SpiderCleaner/releases).** Each release
   has a file `SHA256SUMS.txt` with a SHA-256 checksum for every file.
 - **Keep automatic updates on.** An update is installed only if it carries the project's update signature.
-- **The macOS app is signed with a Developer ID and notarized by Apple.** It is also the least tested of the three:
-  the [README](README.md#quick-start) says what was shown and what was not.
+- **The macOS app is signed with a Developer ID and notarized by Apple.** It has fewer automatic tests than the
+  other two, and one test by hand on a Mac in daily use: the [README](README.md#quick-start) says what was
+  shown and what was not.
 - **The Windows installer is not code signed,** so Windows shows a SmartScreen warning on a first install ("More
   info", then "Run anyway"). Compare the checksum if you want to be sure.
 - **Read the review before you confirm.** Only caches that were verified are preselected. Settings and data are

@@ -4,6 +4,15 @@ All notable changes to SpiderCleaner, newest first.
 
 ## Unreleased
 
+- **Version 0.1.0 was tested by hand on a Mac in daily use** (2026-12-25 and 26, by the author, on his own
+  Mac, with the dmg from the release page and applications he chose). Gatekeeper accepted the app and it
+  started. An application was uninstalled and lay in the Trash, and "Put Back" returned it. Leftovers were
+  moved to the recovery folder, "Restore" put one back, and "Delete for good" removed three items. The
+  reload keys did not load the window again. Not seen on macOS: the refusal when the App Management
+  permission is missing (macOS refused nothing in this test), Full Disk Access, an update on macOS, a full
+  disk and VoiceOver. It was one Mac and one person. The entry of 0.1.0 below is the text the released app
+  shows, so it still says what was known on the day of the release. No code changed.
+
 ## 0.1.0 (2026-12-25)
 
 **The first version: uninstall an application with the system's own method, see what it left behind, and move

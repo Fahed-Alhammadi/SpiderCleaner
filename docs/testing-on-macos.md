@@ -1,23 +1,44 @@
 # Testing the released app on a Mac
 
-> **Status:** the macOS part of SpiderCleaner has never run on a Mac in daily use. It ran on 2026-12-25 on a
-> test Mac hosted by GitHub, with dummy applications: the system moved them to the Trash with their content,
-> macOS answered whether it knows a second copy, and a running dummy was refused and not closed. Not shown
-> there: the refusal without the App Management permission, Full Disk Access, "Put Back", the packaged app,
-> and an update. Everything below is what the code is written to do. This test is the first time a person
-> sees it. Expect differences, and write them down.
+> **Status:** the author went through this list on 2026-12-25 and 26, with the released version 0.1.0 on his
+> own Mac in daily use. It was one Mac and one person, by hand, with applications he chose. What he reported
+> is under "The result for version 0.1.0" below. Before that, the macOS part had run on 2026-12-25 on a test
+> Mac hosted by GitHub, with dummy applications: the system moved them to the Trash with their content, macOS
+> answered whether it knows a second copy, and a running dummy was refused and not closed. Still not seen on
+> any Mac: the refusal without the App Management permission, Full Disk Access, and an update on macOS.
 
-This is the owner's test, done by hand with the **released** app from the release page. It takes about 30
-minutes. It is run after the first release, and again after every release that changes the macOS part.
+This is the test by hand with the **released** app from the release page. It takes about 30 minutes. The
+author runs it after every release that changes the macOS part. Anyone who wants to test the released app on
+a Mac can follow it, and a report is welcome as an
+[issue](https://github.com/Fahed-Alhammadi/SpiderCleaner/issues/new/choose).
 
-Nobody else runs it, and no script does: a released build is the only build that can touch real applications,
-and it must only ever do that with a person watching.
+No script runs it: a released build is the only build that can touch real applications, and it must only
+ever do that with a person watching.
+
+## The result for version 0.1.0
+
+The author's report, 2026-12-25 and 26. The dmg was downloaded from the release page with a browser.
+
+| Step | Reported |
+| --- | --- |
+| 1. Install | Gatekeeper accepted the app, and it started. |
+| 4. Uninstall | Worked, case A: the application was uninstalled and lay in the Trash. macOS refused nothing, so case B (App Management, "Open Settings") was **not seen**. |
+| 6. Full Disk Access | **Nothing reported.** Not seen. |
+| 7. Move to the recovery folder | Worked: leftovers were moved to the recovery folder. |
+| 8. Restore | Worked: "Restore" put a leftover back, and "Put Back" in the Trash returned the application. |
+| 10. The window itself | The reload keys did not load the window again. VoiceOver was **not tried**. |
+| 11. Clean up | Worked: "Delete for good" removed three items, and the journal of the recovery folder was consistent afterwards. |
+
+The steps that are not in the table were not reported one by one. Not seen in this test: the App Management
+refusal and its hint, Full Disk Access, an update on macOS (that needs a second release), a full disk, and
+VoiceOver. One test by hand on one Mac does not show how other Macs, other versions of macOS or other
+applications behave.
 
 ## Rules for this test
 
 - Use only the test application from step 2. Do not uninstall anything you want to keep, not even to "see if it
-  works". The Trash and the recovery folder make a mistake reversible, but that is what this test has yet to
-  prove.
+  works". The Trash and the recovery folder make a mistake reversible, and on one Mac they did. Your Mac is
+  another one.
 - Have a current backup (Time Machine) before the first run.
 - Do not empty the Trash and do not press "Delete for good..." until the last step says so.
 - When something looks wrong, stop. Take a screenshot. Do not try to repair it with the app.
@@ -118,7 +139,7 @@ Settings and data are not ticked. Nothing with only a similar name is offered.
 ## 6. A folder macOS keeps closed (Full Disk Access)
 
 macOS keeps `~/Library/Containers` closed to apps without "Full Disk Access". Which of these you see depends on
-macOS, and it is one of the things this test has to find out:
+macOS, and nobody has reported it yet, so it is one of the things this test has to find out:
 
 **Correct, case 1:** SpiderCleaner says "Could not be read" with the path, explains "Full Disk Access" in two
 sentences and offers "Open Settings". It does **not** say that nothing was left there. macOS may also show a
@@ -185,7 +206,7 @@ Applications and move it to the Trash."
 **Correct:** nothing is cut, and every button can be reached. Recovery and History may scroll sideways.
 
 4. If you use VoiceOver: turn it on and walk through Applications and Leftovers. Nobody has listened to the
-   app with a screen reader yet. Report what was not named or made no sense.
+   app with a screen reader yet (also not in the test of version 0.1.0). Report what was not named or made no sense.
 
 ## 11. Clean up
 
@@ -206,8 +227,7 @@ For each step: "as written", or what you saw instead. Please include:
 - The name and the identifier of the test application.
 - Step 4: A or B first, and macOS's own words.
 - Step 6: case 1 or case 2, and macOS's own words.
-- A screenshot of every dialog and every result, also the correct ones. They are the first real pictures of
-  the app on a Mac.
+- A screenshot of every dialog and every result, also the correct ones.
 - Anything the app said that was not true, even once. For example "Verified removed" for something that was
   still there, or "nothing left" for a folder that was closed.
 - Anything that changed on the Mac that this page did not announce.

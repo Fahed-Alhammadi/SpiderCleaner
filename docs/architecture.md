@@ -5,7 +5,9 @@
 > are written (section 13), and a release build under the released identifier runs the one of its system. What was
 > really run on each system, and what was only compiled, is in 13.13. The sections 13.13 to 13.23 are records of
 > 2026-12-25 from before the first push: where they say that there is no repository or that the macOS binding
-> never ran, 13.24 says what came after. Version 0.1.0 is the first release.
+> never ran, 13.24 says what came after. Version 0.1.0 is the first release. 13.25 is the author's test by hand
+> of that release on a Mac in daily use: where an older section says that something on macOS stays for a test
+> by hand, 13.25 says whether it was seen.
 
 The page is written for the people who work on the crates. Types and signatures in the code blocks are the contract
 between crates. Anything not shown is private to its crate. Where the code grew beyond the first design, the section
@@ -3647,8 +3649,9 @@ as a release test build with dummy applications:
 Management permission, Full Disk Access and the system's own question in front of `~/Library/Containers`,
 "Put Back" in the Trash, the packaged app (signed, notarized, from the dmg) on a Mac in daily use, a move of
 leftovers on a real Mac, and an update on macOS. The owner tests the packaged app by hand after the release:
-[testing-on-macos.md](testing-on-macos.md). So macOS is the least tested of the three systems, and the
-README, the website and the changelog say so next to the download.
+[testing-on-macos.md](testing-on-macos.md). So macOS was the least tested of the three systems on that day,
+and the README, the website and the changelog said so next to the download. The changelog entry of 0.1.0
+still does: it is the text the released app shows. 13.25 has the result of the test by hand.
 
 **The first CI run** was green in every job that ran. The macOS test job (the tests of the workspace on
 macOS, not `real-macos`) was cancelled once for lack of a runner and was started again.
@@ -3671,3 +3674,40 @@ its link rows.
 
 **Not done for it.** No package was built again for this change. The Rust tests of the
 workspace (debug and release test builds, on the Linux test machine) and the web tests ran again.
+
+### 13.25 The released 0.1.0 on a Mac in daily use: the author's test by hand (2026-12-25 and 26)
+
+The first time the packaged app (signed, notarized, the dmg from the release page, downloaded with a
+browser) ran on a Mac that is used every day. The author did it himself, by hand, on his own Mac, with
+applications he chose, along [testing-on-macos.md](testing-on-macos.md). No script took part and no log was
+kept: this section is his report, not a measured run.
+
+**Reported as working:**
+
+- Gatekeeper accepted the app, and it started.
+- An application was uninstalled and lay in the Trash afterwards (`NSFileManager.trashItemAtURL` in the
+  released build, on an application that the test did not make).
+- "Put Back" in the Trash returned the application.
+- Leftovers were moved to the recovery folder.
+- "Restore" put a leftover back.
+- "Delete for good" removed three items, and the journal was consistent afterwards.
+- The reload keys did not load the window again.
+
+**Still not seen on macOS:**
+
+- The refusal for a missing App Management permission, with its explanation and "Open Settings". macOS
+  refused nothing in this test. The error number (513) is still from documentation.
+- Full Disk Access and the system's own question in front of `~/Library/Containers`: nothing was reported.
+- An update on macOS. That needs a second release.
+- A full disk on macOS, and VoiceOver.
+
+**What this is worth.** One Mac, one person, one version of macOS, the applications he chose. It shows that the
+main path works in the released app outside a test machine. It is not a series of tests, and it is not what
+Linux and Windows have: there the real system is tested automatically on test machines, with dummies, on
+every push. On macOS the automatic part is the job `real-macos` on a hosted runner (13.24), which cannot
+show the two permissions.
+
+**What changed for it.** Words only: the README, `SUPPORT.md`, `SECURITY.md`, `CONTRIBUTING.md`, the guides,
+the website and an entry under "Unreleased" in the changelog say this result where they said that macOS was
+the least tested. The test `public-pages.test.ts` holds them to it. No code of the app changed, the version
+is still 0.1.0, and no package was built.

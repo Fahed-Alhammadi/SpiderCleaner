@@ -2,8 +2,8 @@
 
 > **Status:** the steps below are built. A development build runs them with **sample data**: made-up applications
 > in a test folder, with a stand-in for the system's uninstaller. A release build runs them on the computer it
-> is on. That was tested with dummy applications on Linux and on Windows. The part for macOS is the least
-> tested: it ran on a test Mac hosted by GitHub, with dummy applications, and not yet on a Mac in daily use.
+> is on. That was tested with dummy applications on Linux and on Windows. The part for macOS ran on a test
+> Mac hosted by GitHub, with dummy applications, and the released 0.1.0 was tested by hand on one Mac in daily use.
 > [Features and limits](features.md) has the table per system.
 
 ## One uninstall, step by step

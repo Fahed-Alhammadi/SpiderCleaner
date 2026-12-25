@@ -5,7 +5,8 @@ is just as useful.
 
 > **Status:** the app is released (0.1.x) for macOS, Linux and Windows. A development build runs the whole flow
 > on sample data: made-up applications in a test folder. Only a release build uses the parts that ask a real
-> system. What was tested where is in [docs/features.md](docs/features.md): the macOS part is the least tested.
+> system. What was tested where is in [docs/features.md](docs/features.md): the macOS part has fewer automatic tests
+> than the other two, and one test by hand on a Mac in daily use.
 > Please never run a release build that you built yourself, or its real tests, on a computer you use:
 > [Building and testing](docs/development.md#tests-on-a-real-system).
 
