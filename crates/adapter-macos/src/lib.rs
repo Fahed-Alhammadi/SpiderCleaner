@@ -19,7 +19,8 @@
 //!
 //! **What was run and what was not.** The logic is tested on every system. The tests of the
 //! binding run only on GitHub-hosted macOS runners, since 2026-12-25, with dummy applications
-//! (`tests/real_macos.rs`, the job `real-macos` of `.github/workflows/ci.yml`), never on a Mac
+//! (`tests/real_macos.rs`, the steps "Real macOS: ..." of the macOS test job of
+//! `.github/workflows/ci.yml`, which were the job `real-macos` until 2026-12-26), never on a Mac
 //! in daily use. Inside the released app the binding ran on one such Mac: the author's test by
 //! hand of version 0.1.0 (`docs/architecture.md`, 13.25).
 //!

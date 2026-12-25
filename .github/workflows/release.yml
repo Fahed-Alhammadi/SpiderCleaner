@@ -282,6 +282,9 @@ jobs:
     # this job was cancelled twice for a missing Apple silicon runner and macos-package waited 10 minutes
     # twice. The runner stays as it is until a dry run on Intel was timed and its app compared: the
     # environment a release is built in is not changed without a trial. The owner decides.
+    # What speaks against it since then: on the evening of 2026-12-25 the test job of ci.yml ran on
+    # macos-26-intel for one commit. The runner came at once, but cargo test ran for 49 minutes until GitHub
+    # lost the runner, and CI went back to macos-26 (ci.yml, the comment at the matrix of the test job).
     runs-on: macos-26
     timeout-minutes: 30
     defaults:

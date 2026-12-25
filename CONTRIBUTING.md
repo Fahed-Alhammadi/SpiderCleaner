@@ -51,6 +51,11 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 ```
 
+On GitHub the adapters are also tested against a real system, with dummy applications on machines that are
+thrown away afterwards. You do not run those tests yourself. If a macOS job of your pull request is
+cancelled after 15 minutes in the queue, GitHub had no free macOS runner. That is not a fault of your
+change: a maintainer starts the job again.
+
 ## What a good pull request looks like
 
 - **One thing at a time.** Two small pull requests are easier than one big one.

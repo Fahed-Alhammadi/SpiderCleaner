@@ -634,9 +634,8 @@ describe('the gate "CI passed for this commit" in the release workflow', () => {
   const FULL = [
     'What changed (code or only texts)',
     'Test (ubuntu-latest)',
-    'Test (macos-26-intel)',
+    'Test (macos-26)',
     'Test (windows-latest)',
-    'Real macOS (dummy application to the Trash)',
     'Real Linux (ubuntu:26.04)',
     'Real Linux (ubuntu:24.04)',
     'Real Linux (debian:13)',
@@ -649,7 +648,7 @@ describe('the gate "CI passed for this commit" in the release workflow', () => {
   ]
   const lines = (jobs: string[], conclusion = (_name: string) => 'success') => jobs.map((name) => `${conclusion(name)}\t${name}`).join('\n') + '\n'
   /** What GitHub shows for a push that changed only a text: the heavy jobs skipped, the run green. */
-  const HEAVY = ['Test (', 'Real macOS (', 'Real Linux (', 'Real Windows (', 'Window layout (']
+  const HEAVY = ['Test (', 'Real Linux (', 'Real Windows (', 'Window layout (']
   const textsOnly = lines(FULL, (name) => (HEAVY.some((start) => name.startsWith(start)) ? 'skipped' : 'success'))
 
   it('counts a run for a push or a run by hand, never the weekly run that only audits', () => {
@@ -679,8 +678,14 @@ describe('the gate "CI passed for this commit" in the release workflow', () => {
     expect(/\n  audit-issue:\n([^]*?)$/.exec(ci)?.[1]).toContain("github.event_name == 'schedule'")
     // Its name must not start like a job the gate counts.
     for (const [, name] of wanted) expect(WEEKLY.startsWith(name), name).toBe(false)
-    expect(jobs).toEqual(['What changed (code or only texts)', 'Test (', 'Real macOS (dummy application to the Trash)', 'Real Linux (', 'Real Linux (apt flow through the app, container)', 'Real Windows (dummy applications)', 'Window layout (small window and 200 percent)', 'Texts and pages (the tests that read them)', 'Lint workflows', 'audit', WEEKLY])
-    for (const [count, name] of wanted) {
+    expect(jobs).toEqual(['What changed (code or only texts)', 'Test (', 'Real Linux (', 'Real Linux (apt flow through the app, container)', 'Real Windows (dummy applications)', 'Window layout (small window and 200 percent)', 'Texts and pages (the tests that read them)', 'Lint workflows', 'audit', WEEKLY])
+    // The gate asks for the macOS test job by name as well: the real macOS tests are its last steps, so
+    // three test jobs of other systems must not do. That name has the matrix value in it.
+    const MAC = 'Test (macos-'
+    expect(wanted.filter(([, name]) => name === MAC)).toEqual([['1', MAC]])
+    const systems = (/\n {8}os: \[([^\]]+)\]\n/.exec(ci)?.[1] ?? '').split(', ')
+    expect(systems.filter((os) => `Test (${os})`.startsWith(MAC))).toEqual(['macos-26'])
+    for (const [count, name] of wanted.filter(([, name]) => name !== MAC)) {
       expect(Number(count), name).toBeGreaterThan(0)
       expect(jobs.some((job) => job.startsWith(name)), name).toBe(true)
     }
@@ -691,8 +696,9 @@ describe('the gate "CI passed for this commit" in the release workflow', () => {
     expect(asked['Test (']).toBe(size('os'))
     // The three images and the one job that drives the app.
     expect(asked['Real Linux (']).toBe(size('image') + 1)
-    // The made-up full run of these tests has exactly these jobs.
-    expect(FULL).toHaveLength(wanted.reduce((sum, [count]) => sum + Number(count), 0) - 1)
+    // The made-up full run of these tests has exactly these jobs. Two jobs are asked for twice: the job
+    // that drives the app (it is also a "Real Linux (") and the macOS test job (it is also a "Test (").
+    expect(FULL).toHaveLength(wanted.reduce((sum, [count]) => sum + Number(count), 0) - 2)
   })
 
   it('accepts a full run that passed, and no run with a job that was skipped, failed or cancelled', async () => {
@@ -702,7 +708,7 @@ describe('the gate "CI passed for this commit" in the release workflow', () => {
     const problems = fullRunProblems(textsOnly)
     expect(problems).toEqual([
       '"Test (" passed 0 times, expected 3',
-      '"Real macOS (" passed 0 times, expected 1',
+      '"Test (macos-" passed 0 times, expected 1',
       '"Real Linux (" passed 0 times, expected 4',
       '"Real Linux (apt flow" passed 0 times, expected 1',
       '"Real Windows (" passed 0 times, expected 1',
@@ -714,9 +720,19 @@ describe('the gate "CI passed for this commit" in the release workflow', () => {
       expect(fullRunProblems(lines(FULL.filter((job) => job !== name))), name).not.toEqual([])
     }
     // The macOS job that found no runner and was cancelled, and a job that failed.
-    expect(fullRunProblems(lines(FULL, (job) => (job === 'Test (macos-26-intel)' ? 'cancelled' : 'success')))).toEqual([
+    expect(fullRunProblems(lines(FULL, (job) => (job === 'Test (macos-26)' ? 'cancelled' : 'success')))).toEqual([
       '"Test (" passed 2 times, expected 3',
-      '"Test (macos-26-intel)" did not pass (cancelled)',
+      '"Test (macos-" passed 0 times, expected 1',
+      '"Test (macos-26)" did not pass (cancelled)',
+    ])
+    // Three test jobs that passed are not enough when none of them is the macOS one: the real macOS tests
+    // are steps of that job.
+    expect(fullRunProblems(lines(FULL.map((job) => (job === 'Test (macos-26)' ? 'Test (ubuntu-24.04)' : job))))).toEqual(['"Test (macos-" passed 0 times, expected 1'])
+    // A full run from before 2026-12-26, when the real macOS tests were a job of their own, still counts:
+    // the job "changes" compares with such runs.
+    expect(fullRunProblems(lines([...FULL, 'Real macOS (dummy application to the Trash)']))).toEqual([])
+    expect(fullRunProblems(lines([...FULL, 'Real macOS (dummy application to the Trash)'], (job) => (job.startsWith('Real macOS') ? 'cancelled' : 'success')))).toEqual([
+      '"Real macOS (dummy application to the Trash)" did not pass (cancelled)',
     ])
     expect(fullRunProblems(lines([...FULL, 'A new job'], (job) => (job === 'A new job' ? 'failure' : 'success')))).toEqual(['"A new job" did not pass (failure)'])
     // A job that is still running has no result yet, and no jobs at all is no run.
@@ -763,8 +779,8 @@ describe('the gate "CI passed for this commit" in the release workflow', () => {
 describe('what a CI run tests: code, or only texts', () => {
   const ci = readFileSync(join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8')
   const job = (name: string) => new RegExp(`\\n  ${name}:\\n([^]*?)(?=\\n  [a-z-]+:\\n|$)`).exec(ci)?.[1] ?? ''
-  const HEAVY = ['test', 'real-macos', 'real-linux', 'real-linux-app', 'real-windows']
-  const FULL = 'success\tWhat changed (code or only texts)\nsuccess\tTest (ubuntu-latest)\nsuccess\tTest (macos-26-intel)\nsuccess\tTest (windows-latest)\nsuccess\tReal macOS (dummy application to the Trash)\nsuccess\tReal Linux (ubuntu:26.04)\nsuccess\tReal Linux (ubuntu:24.04)\nsuccess\tReal Linux (debian:13)\nsuccess\tReal Linux (apt flow through the app, container)\nsuccess\tReal Windows (dummy applications)\nsuccess\tWindow layout (small window and 200 percent)\nsuccess\tTexts and pages (the tests that read them)\nsuccess\tLint workflows\nsuccess\taudit\n'
+  const HEAVY = ['test', 'real-linux', 'real-linux-app', 'real-windows']
+  const FULL = 'success\tWhat changed (code or only texts)\nsuccess\tTest (ubuntu-latest)\nsuccess\tTest (macos-26)\nsuccess\tTest (windows-latest)\nsuccess\tReal Linux (ubuntu:26.04)\nsuccess\tReal Linux (ubuntu:24.04)\nsuccess\tReal Linux (debian:13)\nsuccess\tReal Linux (apt flow through the app, container)\nsuccess\tReal Windows (dummy applications)\nsuccess\tWindow layout (small window and 200 percent)\nsuccess\tTexts and pages (the tests that read them)\nsuccess\tLint workflows\nsuccess\taudit\n'
   const TEXTS = FULL.replace(/^success\t(Test|Real|Window)/gm, 'skipped\t$1')
   const sha = (letter: string) => letter.repeat(40)
 
@@ -917,7 +933,7 @@ describe('what a CI run tests: code, or only texts', () => {
     // No run yet, no full run among them, only runs of texts, an empty list of paths.
     expect(decide({ ...sure, runs: () => [] }).code).toBe(true)
     expect(decide({ ...sure, jobsOf: () => TEXTS }).code).toBe(true)
-    expect(decide({ ...sure, jobsOf: () => FULL.replace('success\tTest (macos-26-intel)', 'cancelled\tTest (macos-26-intel)') }).code).toBe(true)
+    expect(decide({ ...sure, jobsOf: () => FULL.replace('success\tTest (macos-26)', 'cancelled\tTest (macos-26)') }).code).toBe(true)
     expect(decide({ ...sure, jobsOf: () => '' }).code).toBe(true)
     expect(decide({ ...sure, changed: () => [] }).code).toBe(true)
     // GitHub or git does not answer.
@@ -1034,15 +1050,15 @@ describe('the workflows, as far as they can be read without a run', () => {
     // The slowest time of each job in the three CI runs of 2026-12-25, in seconds (the test job: Windows
     // from an empty cache). A limit is at least twice that, and never more than an hour: a job that hangs
     // must not hold a runner for two hours as it could before.
-    const slowest: Record<string, number> = { test: 1246, 'real-macos': 88, 'real-linux': 190, 'real-linux-app': 330, 'real-windows': 160, 'window-layout': 244, lint: 7, audit: 19 }
+    const slowest: Record<string, number> = { test: 1246, 'real-linux': 190, 'real-linux-app': 330, 'real-windows': 160, 'window-layout': 244, lint: 7, audit: 19 }
     for (const [name, seconds] of Object.entries(slowest)) {
       expect(minutes(ci, name) * 60, name).toBeGreaterThanOrEqual(2 * seconds)
       expect(minutes(ci, name), name).toBeLessThanOrEqual(60)
     }
     expect(Object.fromEntries(Object.keys(slowest).map((name) => [name, minutes(ci, name)]))).toEqual({
-      // 60 and not 45 until the Intel macOS runner of the matrix was timed: the three systems share the limit.
-      test: 60,
-      'real-macos': 10,
+      // Twice the slowest measured time, rounded up. The macOS entry also runs the real macOS tests, which
+      // took 88 seconds at most as a job of their own: 14 minutes and those are far below the limit.
+      test: 45,
       'real-linux': 10,
       'real-linux-app': 15,
       'real-windows': 10,
@@ -1050,7 +1066,8 @@ describe('the workflows, as far as they can be read without a run', () => {
       lint: 5,
       audit: 10,
     })
-    expect(job(ci, 'test')).toMatch(/It stays at 60 for now: the three systems share this one limit/)
+    expect(job(ci, 'test')).toContain('The three systems')
+    expect(2 * (14 * 60 + 88)).toBeLessThan(minutes(ci, 'test') * 60)
     // No comment says any more that nobody has timed the jobs.
     expect(ci).not.toMatch(/Not timed on a hosted runner yet|Nobody has measured/)
     // The release workflow: the dry run and the run of v0.1.0 took 5 to 7 minutes (build), 9 to 11 (macos)
@@ -1073,15 +1090,69 @@ describe('the workflows, as far as they can be read without a run', () => {
     expect(minutes(release, 'macos-package')).toBeGreaterThan(waiting)
   })
 
-  it('tests the Intel half of the Mac app in the long job and the Apple silicon half in the short one', () => {
-    // One Apple silicon runner per run, not two: on 2026-12-25 GitHub cancelled the long job four times
-    // because no such runner came within 15 minutes.
-    expect(job(ci, 'test')).toMatch(/\n {8}os: \[ubuntu-latest, macos-26-intel, windows-latest\]\n/)
-    expect(job(ci, 'test')).toContain('tests the x86_64 half of the universal Mac app')
-    expect(job(ci, 'real-macos')).toMatch(/\n {4}runs-on: macos-26\n/)
-    expect(ci.match(/runs-on: macos-26\n/g)).toHaveLength(1)
-    // The gate counts the three test jobs by the start of their name, whatever the runner is called.
-    expect(readFileSync(join(ROOT, 'scripts', 'ci-full-run.mjs'), 'utf8')).toContain("[3, 'Test (']")
+  it('asks for one macOS runner per run: the real macOS tests are the last steps of the macOS test job', () => {
+    // On 2026-12-25 GitHub cancelled macOS jobs six times because no Apple silicon runner came within 15
+    // minutes. Two macOS jobs per run doubled that risk, so the job real-macos became steps of the test job.
+    const test = job(ci, 'test')
+    expect(test).toMatch(/\n {8}os: \[ubuntu-latest, macos-26, windows-latest\]\n/)
+    expect(test).toMatch(/\n {4}runs-on: \$\{\{ matrix\.os \}\}\n/)
+    expect(jobNames(ci)).not.toContain('real-macos')
+    // No job of ci.yml names a macOS runner outside that matrix.
+    expect(ci).not.toMatch(/runs-on: macos/)
+    expect(ci.match(/^ *os: \[.*macos.*$/gm)).toHaveLength(1)
+    // The Intel runner was tried and dropped, and the workflow says why.
+    expect(test).toContain('What was tried on the Intel runner (macos-26-intel) on 2026-12-25, and why it was dropped')
+    expect(test).toContain('lost communication with the server')
+    expect(test).not.toMatch(/\n {8}os: \[[^\]]*intel/)
+
+    // The steps of the job, by name (a step without a name: its command).
+    const steps = [...test.matchAll(/\n {6}- (?:name: ([^\n]+)|run: ([^\n]+)|uses: ([^\n@]+))[^]*?(?=\n {6}- |\n {6}#|$)/g)].map((m) => ({
+      name: (m[1] ?? m[2] ?? m[3])!.replace(/^'|'$/g, ''),
+      text: m[0],
+    }))
+    const real = steps.filter((step) => step.name.startsWith('Real macOS: '))
+    expect(real.map((step) => step.name)).toEqual([
+      'Real macOS: what the runner is',
+      'Real macOS: a dummy application owned by root',
+      'Real macOS: cargo test (macOS adapter, release build, real tests)',
+      'Real macOS: what is left',
+    ])
+    // They are the last steps: after the tests of the workspace and after the release build, which run
+    // without the variable.
+    expect(steps.slice(-4)).toEqual(real)
+    expect(steps.findIndex((step) => step.name === 'cargo test (release build)')).toBe(steps.length - 5)
+    // Only on macOS. The first three only when everything before passed, the last one always, to show
+    // what a failed run left behind.
+    for (const step of real.slice(0, 3)) expect(step.text, step.name).toMatch(/\n {8}if: runner\.os == 'macOS'\n/)
+    expect(real[3]!.text).toMatch(/\n {8}if: always\(\) && runner\.os == 'macOS'\n/)
+    // The variable that lets a real test run is set for one step of the whole workflow's test job, and
+    // nowhere at the level of the job or the workflow.
+    const run = real[2]!.text
+    expect(run).toMatch(/\n {8}env:\n {10}SPIDERCLEANER_REAL_TESTS: throwaway-machine\n {8}run: \|\n/)
+    expect(test.match(/SPIDERCLEANER_REAL_TESTS: /g)).toHaveLength(1)
+    expect(ci.slice(0, ci.indexOf('\njobs:\n'))).not.toContain('SPIDERCLEANER_REAL_TESTS: ')
+    expect(/\n {4}env:\n/.test(test)).toBe(false)
+    // The command is the one the job of its own ran: a release build of the adapter alone, one test at a time.
+    expect(run).toMatch(/cargo test --release --locked -p spidercleaner-adapter-macos \\\n\s+-- --test-threads=1 --nocapture /)
+    // And the step fails when a real test only printed that it did not run.
+    expect(run).toMatch(/if grep -q 'NOT RUN' "\$RUNNER_TEMP\/real-macos\.log"; then\n\s+echo "::error::[^\n]*"; exit 1\n/)
+    // The guard of the tests themselves is unchanged: both variables, and a release build for macOS only.
+    const support = readFileSync(join(ROOT, 'crates', 'adapter-macos', 'tests', 'support', 'mod.rs'), 'utf8')
+    expect(support).toContain('std::env::var("SPIDERCLEANER_REAL_TESTS").is_ok_and(|v| v == "throwaway-machine")')
+    expect(support).toContain('std::env::var("GITHUB_ACTIONS").is_ok_and(|v| v == "true")')
+    expect(support).toContain('if asked && hosted {')
+    for (const file of ['real_macos.rs', 'real_macos_running.rs']) {
+      const source = readFileSync(join(ROOT, 'crates', 'adapter-macos', 'tests', file), 'utf8')
+      expect(source, file).toContain('#![cfg(all(not(debug_assertions), target_os = "macos"))]')
+      // Every test of the file asks the guard first.
+      expect(source.match(/#\[test\]\nfn [a-z_0-9]+\(\) \{\n {4}if !allowed\(/g)?.length, file).toBe(source.match(/#\[test\]/g)!.length)
+    }
+
+    // The gate counts the three test jobs by the start of their name, and the macOS one by its own.
+    const gate = readFileSync(join(ROOT, 'scripts', 'ci-full-run.mjs'), 'utf8')
+    expect(gate).toContain("[3, 'Test (']")
+    expect(gate).toContain("[1, 'Test (macos-']")
+    expect(gate).not.toContain('Real macOS (')
     // The release is still built where it was tried: that runner is not changed without a trial.
     for (const name of ['macos', 'macos-package']) expect(job(release, name), name).toMatch(/\n {4}runs-on: macos-26\n/)
     expect(job(release, 'macos')).toContain('rustup target add aarch64-apple-darwin x86_64-apple-darwin')
@@ -1171,7 +1242,9 @@ describe('the workflows, as far as they can be read without a run', () => {
 
   it('keeps the build cache of a run that failed, and saves a cache only on main', () => {
     const uses = [...ci.matchAll(/- uses: Swatinem\/rust-cache@[0-9a-f]{40} # v[\d.]+\n((?: {8,}[^\n]*\n)*)/g)]
-    expect(uses).toHaveLength(3)
+    // The test job and the real Windows job. The real macOS tests use the cache of the test job since
+    // they are steps of it.
+    expect(uses).toHaveLength(2)
     for (const [, withBlock] of uses) {
       expect(withBlock).toContain('cache-on-failure: true')
       // A pull request reads the cache of main and saves none of its own (input `save-if` of the action).

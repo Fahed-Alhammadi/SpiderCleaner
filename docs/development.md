@@ -111,6 +111,32 @@ The engine tests write and sync many small files. On a slow disk they take a min
 with the temporary folder in memory, on Linux `TMPDIR=/dev/shm cargo test -p spidercleaner-engine`. (The
 documentation tests need the default `TMPDIR`: `/dev/shm` does not allow running programs.)
 
+**The tests of the interface on a slow machine.** A wait in these tests (`findBy...`, `waitFor`) gives up
+after one second. That limit is not part of what a test asserts, and it must not decide a result. So every
+wait first hands the answers that have already arrived to React and lets it draw them, and looks at the
+page then (`desktop/tests/settle.ts`, which the test runner loads before every test file). No limit was
+raised, and no test is tried twice. Why: on 2026-12-25 a hosted macOS runner on Intel failed one of these
+tests, with the list still showing "Loading" after that second. What was measured on the Linux test
+machine on 2026-12-26, before and after the change (271 tests each run):
+
+| Run | Before | After |
+| --- | --- | --- |
+| 30 times in a row, 8 cores | 30 passed | 30 passed |
+| 10 times with half a core for the whole run (about 30 seconds a run, as on that runner) | 10 passed | 10 passed |
+| With 0.15 of a core (about 110 seconds a run) | 10 of 10 passed | 5 of 5 passed |
+| Once with the limit of every wait set to 1 millisecond, as an experiment | 100 tests failed | 1 test failed |
+
+The failure of the runner did not come back in the runs before the change: a steady lack of processor time
+is not what that machine had. The last row is the proof instead. With next to no time to wait, 100 tests
+depended on the clock before and one does now. That one, "can cancel a running job between two steps" in
+`flow.test.tsx`, needs its timers on purpose: it runs on a made-up clock, on which its steps of 40
+milliseconds and the limit of one second keep their order however slow the machine is.
+A test still ends after 5 seconds in all (the limit of the test runner). The slowest test took 2
+seconds on that runner.
+
+A new test file needs nothing for this. A state that only shows while a call is on its way is held by the
+test itself, with `pending()` from `helpers.tsx`.
+
 CI also checks the dependencies for known security problems, with `cargo audit` and `npm audit --omit=dev`.
 
 **After a change of a dependency**, write the third-party notices again and commit the file, or the check
@@ -245,10 +271,13 @@ passes the safety gate, and it would list and could change what is really instal
 | --- | --- | --- |
 | Linux | A throwaway container per distribution. Needs Docker. | `crates/adapter-linux/tests/real/run.sh` (the adapter, on Ubuntu 26.04, Ubuntu 24.04 and Debian 13) and `scripts/real-linux-app.sh` (the app layer; with `GUI=1` also the app's window on a virtual display). Nothing is installed on the host. Each container makes two passes. In the first `/usr/bin/pkexec` is a stand-in, which can play another package tool that gets in while the prompt is open. In the second the real `pkexec` and polkitd of the distribution run, with the rule file the package ships: allowed, refused, no prompt to show, a cancelled prompt, and a typed password where polkit's terminal prompt works without systemd (Debian 13, Ubuntu 24.04). The app flow test (`real-linux-app.sh`) uses the stand-in only. The password dialog of a desktop is not proven by either. |
 | Windows | A test machine or a hosted runner | `cargo test --release -p spidercleaner-adapter-windows -p spidercleaner-winsys -- --test-threads=1` with the variable set. This also runs the cleanup test: a dummy program is uninstalled, its folder is found, moved into the recovery folder, restored and deleted for good. The dummies are entries that the test writes and removes: for the current user when the test runs without administrator rights, for the machine when it runs with them (an SSH session of an administrator, a hosted runner). SpiderCleaner runs no entry of the current user while it is elevated, and one test checks exactly that. |
-| macOS | A GitHub-hosted runner only | The job `real-macos` of `.github/workflows/ci.yml`. The tests also ask for `GITHUB_ACTIONS=true`. Not on a Mac anybody uses. |
+| macOS | A GitHub-hosted runner only | The last steps of the macOS entry of the job `test` of `.github/workflows/ci.yml`, named "Real macOS: ...". The tests also ask for `GITHUB_ACTIONS=true`. Not on a Mac anybody uses. |
 
-CI runs all of them on every push to `main` and every pull request that changes code: the jobs `real-macos`, `real-linux`, `real-linux-app` and
-`real-windows`. The uninstall of an MSI product is not among them: its test needs a signed-in desktop
+CI runs all of them on every push to `main` and every pull request that changes code: the jobs `real-linux`, `real-linux-app` and
+`real-windows`, and for macOS the steps "Real macOS: ..." of the job `test`. They are steps and not a job
+of their own so that a run asks GitHub for one macOS runner: these runners are short at times, and a job
+that finds none within 15 minutes is cancelled. The variable is set for the one step that runs the real
+tests, and that step fails when a real test prints "NOT RUN". The uninstall of an MSI product is not among them: its test needs a signed-in desktop
 (`SPIDERCLEANER_REAL_DESKTOP=signed-in`), because Windows Installer asks its question in a window.
 
 ## Rules for code that can remove things

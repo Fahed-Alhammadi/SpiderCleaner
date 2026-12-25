@@ -11,6 +11,11 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+/// How long one thread of a test waits for the other before it fails. Far more than the slowest
+/// machine needs: the other thread has nothing to do but reach its next line. Without a limit a
+/// test that fails in the middle would wait for good, and the whole test run with it.
+const PATIENCE: Duration = Duration::from_secs(120);
+
 /// Stops the job at its first step until the test lets it go on.
 struct Gate {
     started: Mutex<Option<Sender<()>>>,
@@ -21,8 +26,23 @@ impl Observer for Gate {
     fn progress(&self, _progress: &Progress) {
         if let Some(started) = self.started.lock().unwrap().take() {
             started.send(()).unwrap();
-            self.go.lock().unwrap().recv().unwrap();
+            self.go
+                .lock()
+                .unwrap()
+                .recv_timeout(PATIENCE)
+                .expect("the test never let the job go on");
         }
+    }
+}
+
+/// Lets the job go on when the test leaves the scope, also when an assertion failed there: the
+/// scope waits for the job's thread, and the job waits at the gate.
+struct LetGo(Sender<()>);
+
+impl Drop for LetGo {
+    fn drop(&mut self) {
+        // Nobody listens any more when the test let the job go on itself.
+        let _ = self.0.send(());
     }
 }
 
@@ -42,7 +62,10 @@ fn a_second_engine_is_busy_while_a_job_runs() {
     let removal = std::thread::scope(|scope| {
         let job = scope
             .spawn(|| first.run_uninstall(notes_plan.body().id, notes_plan.digest(), &no_cancel()));
-        started_rx.recv().unwrap();
+        let _let_go = LetGo(go_tx.clone());
+        started_rx
+            .recv_timeout(PATIENCE)
+            .expect("the job never reached its first step");
 
         // The job holds the lock. A second engine on the same folder opens for reading only.
         let second = w.engine();

@@ -262,7 +262,8 @@ before the tag, because a tag is final.
       `real-linux` (three images), `real-linux-app`, `real-windows`, `window-layout`, lint and audit.
       Done 2026-12-25: the first run was green on its third attempt (the macOS test job was cancelled twice
       for lack of a runner), and the run for the commit that was tagged (51823374175) was green on the first
-      attempt, all 12 jobs.
+      attempt, all 12 jobs. (`real-macos` was a job of its own on that day. Since 2026-12-26 the real
+      macOS tests are the last steps of the macOS test job, see below.)
 - [x] **Read three steps of the Linux test job:** "The cross-volume tests ran", "The full-disk tests ran"
       and "The remount test (one volume behind two devices)". Each fails when its tests only passed without
       testing. The remount step makes one ext4 image behind two loop devices and hands `mount` and `umount`
@@ -276,15 +277,30 @@ before the tag, because a tag is final.
 - [x] **Read the log of `real-macos`, line by line.** It was the first time the macOS binding
       (`crates/adapter-macos/src/real.rs`) ran at all. A green mark is not enough. What the run of 2026-12-25
       showed is in "What was tried" below.
+- [ ] **Read the steps "Real macOS: ..." of the job "Test (macos-26)", line by line, in their first
+      run.** Since 2026-12-26 the real macOS tests are the last four steps of the macOS test job and no
+      job of their own, so a run asks GitHub for one macOS runner and not for two. Look for three things
+      in the step "Real macOS: cargo test (macOS adapter, release build, real tests)": every real test
+      ends with `ok`, the dummy applications go to the Trash, and no line says "NOT RUN" (the step fails
+      on such a line). Then read "Real macOS: what is left". Not run on GitHub yet in this form.
 - [ ] **Write down how long each job took** from an empty cache, and lower the timeouts in
       `.github/workflows/ci.yml` to about twice that. Measured in the three runs of 2026-12-25 (the first
       from an empty cache, then with the cache): the test job 21 and 11 to 16 minutes on Windows, 14 and 7
       on macOS (Apple silicon), 11 and 4 on Ubuntu; the real tests 1 to 6 minutes; `window-layout` 4. The
       limits were lowered on 2026-12-26: the real tests and `window-layout` 10 minutes, `real-linux-app`
-      15, the test job 60. **Still open:** the macOS entry of the test job moved to an Intel runner that day
-      and was never timed there. Lower the test job to 45 when one run from an empty cache and one with the
-      cache were timed on it. The build cache is kept also when a later step fails, and only a run on
-      `main` saves one.
+      15, the test job 45 (twice the slowest measured time, Windows from an empty cache). **Still open:**
+      the macOS entry of the test job now also runs the real macOS tests, which took 48 to 88 seconds as a
+      job of their own. Write down how long that entry takes in its first run from an empty cache and in
+      one with the cache. The build cache is kept also when a later step fails, and only a run on `main`
+      saves one.
+- [x] **The Intel macOS runner was tried and dropped** (2026-12-25, run 51849987252). The macOS test job
+      ran on `macos-26-intel` for one commit, to ask for fewer Apple silicon runners. The runner came at
+      once. `cargo test` then ran for 49 minutes until GitHub ended the job ("The hosted runner lost
+      communication with the server", no log kept). On the next try a test of the interface gave up after
+      its one second on that machine. The same Rust tests, built for Intel, passed under Rosetta on an
+      Apple silicon Mac (804 passed). The job is on `macos-26` again. If a macOS job is cancelled after 15
+      minutes in the queue, that is GitHub having no runner: start the failed jobs again ("Re-run failed
+      jobs" of the newest run only, never of an older run, which would cancel the newest one).
 - [x] **The website:** the run of `Website` is green and `https://fahed-alhammadi.github.io/SpiderCleaner/`
       opens.
 - [x] **One dry run of the release workflow** (Actions, Release, "Run workflow" on `main`). It builds
@@ -297,7 +313,7 @@ What only these runs could show, and what they showed on 2026-12-25:
 
 | What | Where it showed | Result |
 | --- | --- | --- |
-| The macOS binding and Launch Services | `real-macos` | Passed. "What was tried" lists what the log showed. |
+| The macOS binding and Launch Services | `real-macos` (since 2026-12-26 the steps "Real macOS: ..." of the macOS test job) | Passed. "What was tried" lists what the log showed. |
 | The AppImage built on the `ubuntu-24.04` runner itself (tried only in a container before) | dry run and first tag, `build` | Built both times. |
 | The universal Mac build with `--no-sign`, and the plain dmg from `hdiutil` on the runner | dry run and first tag, `macos` and `macos-package` | Built both times. |
 | An empty `environment:` on a manual run | dry run, `macos-package` and `sign` | The jobs ran without an environment and without a secret. |
@@ -477,8 +493,8 @@ says so too, under "Quick start", with the way on: "More info", then "Run anyway
 Nobody starts a release build with the released identifier on a Mac in daily use. So before a tag, macOS is
 covered only by:
 
-- [ ] The job `real-macos` in CI is green for the commit, and its log shows the dummy application going to the
-      Trash.
+- [ ] The job "Test (macos-26)" in CI is green for the commit, and the log of its step "Real macOS: cargo
+      test (macOS adapter, release build, real tests)" shows the dummy application going to the Trash.
 - [ ] The jobs "Build macOS (universal, unsigned)" and "Sign and pack macOS" of a dry run built the app and
       the dmg.
 
@@ -630,7 +646,8 @@ the `.deb` update on Linux, and macOS. The real `pkexec` with a real polkitd run
 test (its second pass), for an uninstall, never for an update.
 
 **After the first push, 2026-12-25.** The repository exists, CI ran, and the macOS binding
-(`crates/adapter-macos/src/real.rs`) ran for the first time, in the job `real-macos` on a GitHub-hosted Mac:
+(`crates/adapter-macos/src/real.rs`) ran for the first time, in the job `real-macos` on a GitHub-hosted Mac
+(the same tests are steps of the macOS test job since 2026-12-26):
 
 - Dummy applications in `~/Applications` and in `/Applications` were moved to the Trash by the system, with
   their content.

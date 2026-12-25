@@ -10,7 +10,8 @@
 //! that start with `com.example.spidercleaner-real-test.` (and one that starts with
 //! `com.apple.example.`, to see the refusal).
 //!
-//! Run by the job `real-macos` of `.github/workflows/ci.yml`, one test at a time.
+//! Run by the steps "Real macOS: ..." of the macOS test job of `.github/workflows/ci.yml`, one
+//! test at a time.
 //!
 //! **What a hosted runner cannot show**, and what therefore stays for a test by hand on a Mac
 //! that is used every day: the refusal for a missing "App Management" permission (the dummies

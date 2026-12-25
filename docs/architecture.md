@@ -1822,7 +1822,7 @@ An adapter for a real system has two parts that never mix:
 | `crates/core/src/exact_id.rs` | `EXACT_ID_CLEANUP_ON_REAL_ROOTS`, `cleanup_enabled` (13.10) | shared, written |
 | `crates/fsops/src/unix.rs` | `FsRoot::open_real` (release only), `FsRoot::owner_uid` | shared, written |
 | `crates/adapter-macos/**` | `ports.rs`, `adapter.rs`, `deny.rs`, `real.rs`, `tests/` | macOS |
-| `.github/workflows/ci.yml`, jobs `real-macos`, `real-linux`, `real-linux-app`, `real-windows` | The real tests on hosted runners (13.11, 13.13). Since 13.21 also the job `window-layout`. | all |
+| `.github/workflows/ci.yml`, jobs `real-macos`, `real-linux`, `real-linux-app`, `real-windows` | The real tests on hosted runners (13.11, 13.13). Since 13.21 also the job `window-layout`. Since 13.26 the real macOS tests are the last steps of the macOS entry of the job `test`, and there is no job `real-macos`. | all |
 | `crates/adapter-linux/**` | `ports.rs`, `adapter.rs`, `deny.rs`, `real.rs`, `tests/` | Linux |
 | `crates/adapter-windows/**`, `crates/winsys/**` | The adapter, and the one crate that may call Windows | Windows |
 | `crates/fsops/src/windows.rs` (new), `unsupported.rs`, the `cfg` lines of `fsops/src/lib.rs`, the target tables of `fsops/Cargo.toml` | File operations on Windows (13.7) | Windows |
@@ -3641,7 +3641,8 @@ on GitHub Pages. The sections before this one were written before that. Where th
 repository", "not run on GitHub" or "the binding has never run", this section is the later word.
 
 **The macOS binding ran for the first time**, in the job `real-macos` on a GitHub-hosted runner (`macos-26`),
-as a release test build with dummy applications:
+as a release test build with dummy applications. (Since 2026-12-26 the same tests are the last steps of the
+macOS entry of the job `test`: 13.26.)
 
 - Dummy applications in `~/Applications` and in `/Applications` were moved to the Trash by the system
   (`NSFileManager.trashItemAtURL`), with their content.
@@ -3710,14 +3711,14 @@ main path works in the released app outside a test machine. It is not a series o
 Linux and Windows have: there the real system is tested automatically on test machines, with dummies, on
 every push. On macOS the automatic part is the job `real-macos` on a hosted runner (13.24), which cannot
 show the two permissions. ("On every push" was true on that day. Since 2026-12-26 it is every push that
-changes code: 13.26.)
+changes code, and the real macOS tests are steps of the job `test`: 13.26.)
 
 **What changed for it.** Words only: the README, `SUPPORT.md`, `SECURITY.md`, `CONTRIBUTING.md`, the guides,
 the website and an entry under "Unreleased" in the changelog say this result where they said that macOS was
 the least tested. The test `public-pages.test.ts` holds them to it. No code of the app changed, the version
 is still 0.1.0, and no package was built.
 
-### 13.26 CI after the first day: pushes of texts, the macOS runner, measured limits (2026-12-26)
+### 13.26 CI after the first day: pushes of texts, one macOS runner per run, measured limits (2026-12-26)
 
 The first day on GitHub (13.24) showed two faults of the workflow, not of the code. A push that changed one
 sentence started every build and every test on a real system. And the newest commit of `main` ended red
@@ -3727,8 +3728,8 @@ twice, because GitHub had no free macOS runner. This section is what `.github/wo
 **A push of texts skips the builds.**
 
 - The first job, `changes` (`scripts/ci-changes.mjs`), answers one question: did code change. The jobs
-  `test`, `real-macos`, `real-linux`, `real-linux-app` and `real-windows` run only when it says yes, and so
-  does the measurement of the window in `window-layout`.
+  `test` (with the real macOS tests in its macOS entry), `real-linux`, `real-linux-app` and `real-windows`
+  run only when it says yes, and so does the measurement of the window in `window-layout`.
 - A text is: `docs/`, `Website/`, `screenshots/`, the issue forms, a picture below `assets/`, and a
   Markdown file outside `crates/`, `desktop/`, `scripts/` and `.github/workflows/`. Everything else is
   code, also the workflows and every unknown path.
@@ -3749,21 +3750,81 @@ twice, because GitHub had no free macOS runner. This section is what `.github/wo
 **The gate of the release accepts only a full run.** A run of a push of texts is green, and it tested
 nothing of the app. So the job `check` of `release.yml` no longer asks for "a successful push run". It
 asks for a run of the tagged commit, for a push or started by hand, in which every job of the list in
-`scripts/ci-full-run.mjs` ran and passed, as often as its matrix makes it (14 jobs). A skipped job is not
-a pass. The job `changes` asks the same script when it looks for its base, so the two cannot drift apart.
+`scripts/ci-full-run.mjs` ran and passed, as often as its matrix makes it (13 jobs). A skipped job is not
+a pass. The list asks for the macOS test job by its own name too, because the real macOS tests are steps of
+it: three test jobs of other systems would not do. The job `changes` asks the same script when it looks
+for its base, so the two cannot drift apart. A full run from the day before, in which the real macOS tests
+were still a job of their own, counts as a full run as before.
 When the commit to be tagged changed only texts, a full run is started by hand first
 ([releasing.md](releasing.md), "Before every tag").
 
-**The macOS test job runs on an Intel runner.** Measured on 2026-12-25: this repository asked for an Apple
-silicon runner (`macos-26`) 15 times, in CI and in the release workflow together. Six of these jobs were
-served at once, three after ten minutes, and six were cancelled by GitHub after fifteen minutes in the
-queue ("The job was not acquired by Runner of type hosted", with GitHub's notice about the capacity of
-macOS arm64 runners). No setting of a workflow changes that wait. So the long job, the macOS entry of
-`test`, moved to `macos-26-intel`, and the short job `real-macos` stays on `macos-26`. A run asks for one
-Apple silicon runner and not for two. The Intel job tests the x86_64 half of the universal app, which
-nothing tested before, and `real-macos` runs the arm64 half. **Not measured:** whether Intel runners are
-easier to get, and how long the job takes there. The two macOS jobs of the release workflow still run on
-`macos-26`: the machine a release is built on is not changed without a trial.
+**A run asks for one macOS runner, and it is Apple silicon.** Measured on 2026-12-25: this repository asked
+for an Apple silicon runner (`macos-26`) 15 times, in CI and in the release workflow together. Six of these
+jobs were served at once, three after ten minutes, and six were cancelled by GitHub after fifteen minutes
+in the queue ("The job was not acquired by Runner of type hosted", with GitHub's notice about the capacity
+of macOS arm64 runners). No setting of a workflow changes that wait. A CI run asked for two such runners:
+one for the macOS entry of `test`, one for the short job `real-macos`.
+
+*First remedy, tried and dropped: an Intel runner for the long job.* For one commit the macOS entry of
+`test` ran on `macos-26-intel`, and `real-macos` stayed on `macos-26`. What the run of that commit showed,
+on the evening of 2026-12-25 (UTC):
+
+- The Intel runner came at once. The steps of the interface and clippy passed (clippy in 2 minutes).
+- Then `cargo test --workspace` ran for 49 minutes, until GitHub ended the job: "The hosted runner lost
+  communication with the server". No log of that step was kept, so it is not known which test it was in.
+- On the next try of the same job a test of the interface failed after three minutes: it waited one second
+  for a list that the slow machine had not drawn yet. The same tests passed on Linux and Windows in that
+  run, and on the same kind of runner one try earlier.
+- The same Rust tests, built for `x86_64-apple-darwin` and run on an Apple silicon Mac under Rosetta,
+  passed quickly: 804 passed, 0 failed. So the code is right on Intel. The hosted Intel runner is too slow
+  or too unsteady for this job.
+- `real-macos`, a job of one minute, was cancelled twice more that evening for a missing Apple silicon
+  runner. So the Intel runner had not taken that risk away either.
+
+*What the workflow does now.* The macOS entry of `test` is `macos-26` again, and the real macOS tests are
+its last four steps (named "Real macOS: ..."), not a job of their own. A run asks GitHub for one macOS
+runner. The steps are the ones the job had: what the runner is, a dummy application owned by root, the
+release test build of the macOS adapter with `SPIDERCLEANER_REAL_TESTS=throwaway-machine`, one test at a
+time, and a list of what is left. What holds them safe is unchanged, and a test reads it from the files
+(`desktop/tests/release-scripts.test.ts`):
+
+- The tests exist only in a release test build for macOS, and each one returns at once unless
+  `GITHUB_ACTIONS` is `true` and the variable has that value (`crates/adapter-macos/tests/support/mod.rs`).
+- The variable is set for that one step. The steps before it, the tests of the workspace and the release
+  build of the crates, run without it, as before.
+- The dummy application of root is made after those steps, so they never see it.
+- The step now also fails when a real test prints "NOT RUN": a variable that got lost would otherwise turn
+  the real tests into tests that pass without testing.
+
+What it costs and what it changes:
+
+- About one minute more in the macOS test job. The adapter is compiled once more for these steps: in the
+  release build of the step before, the app turns on more features of crates the adapter uses too, so
+  that build cannot be reused. This is the build the job of its own made.
+- When a test of the workspace fails on macOS, the real macOS tests of that run do not start. The run is
+  red either way. Before, the two results came apart.
+- A pull request runs them exactly when it ran them before: the condition of the job `test` is the one
+  `real-macos` had.
+- **CI runs the arm64 half of the universal Mac app only.** No job runs the x86_64 half. It ran once by
+  hand under Rosetta (above), and the release workflow builds it.
+- The two macOS jobs of the release workflow still run on `macos-26`: the machine a release is built on is
+  not changed without a trial.
+
+**The tests of the interface no longer wait against the clock.** The test that failed on the Intel runner
+was not wrong about the app. Its wait polled the page for one second while the answer of the fake backend,
+which had already arrived, was still to be drawn. Every wait of these tests now first hands the answers
+that have arrived to React and lets it draw them, and looks at the page then (`desktop/tests/settle.ts`).
+No limit was raised and no test is tried twice. On the Linux test machine the tests passed 30 times in a
+row, and 10 times with half a processor core for the whole run. They did so before the change as well:
+the failure of the runner could not be brought back that way. The proof is another one. With the limit of
+every wait set to one millisecond, 100 tests failed before the change and one fails now, and that one
+runs on a made-up clock on purpose ([development.md](development.md), "Test it", has the table).
+
+**One Rust test could wait for good when it failed.** `a_second_engine_is_busy_while_a_job_runs`
+(`crates/engine/tests/e2e/busy.rs`) holds a job at a gate while it asks a second engine. A failed assertion
+in that part left the job waiting at the gate, and the test never ended. The gate now opens when the test
+leaves that part, however it leaves it, and both waits have a limit of two minutes with a message. It is
+not known whether this was the test the Intel runner hung in: on the Mac under Rosetta it passed.
 
 **Pushes start a run only for `main`.** A branch is tested by its pull request. Before, a branch of this
 repository with a pull request, which is every branch of Dependabot, ran the whole workflow twice. The
@@ -3774,8 +3835,8 @@ caches cannot push those of `main` out of the repository's limit.
 
 | Job | Measured | Limit before | Limit now |
 | --- | --- | --- | --- |
-| `test` | Ubuntu 11 and 4 minutes, Windows 21 and 11 to 16, macOS on Apple silicon 14 and 7 | 120 | 60. It goes to 45 when the Intel runner was timed. |
-| `real-macos` | 48 to 88 seconds | 60 | 10 |
+| `test` | Ubuntu 11 and 4 minutes, Windows 21 and 11 to 16, macOS on Apple silicon 14 and 7 | 120 | 45 |
+| The real macOS tests, as the job `real-macos` | 48 to 88 seconds | 60 | 10 as a job. Now steps of `test`, inside its limit. |
 | `real-linux`, three images | 146 to 190 seconds | 60 | 10 |
 | `real-linux-app` | 283 to 330 seconds | 75 | 15 |
 | `real-windows` | 133 to 160 seconds | 60 | 10 |
@@ -3801,7 +3862,10 @@ were set the same way, from the dry run and the run of the tag: `build` and `mac
   website covers like every other page. A test holds it to absolute paths, because GitHub serves it at
   any depth (`desktop/tests/public-pages.test.ts`).
 
-**Not run yet.** None of this had run on GitHub when this was written. Tests in
+**What ran and what did not.** The commit that brought the split into code and texts and the measured
+limits ran on GitHub as a full run, because it changed code. **Not run yet:** a push that changes only
+texts, the gate of the release with the new list, and the macOS test job with the real macOS tests inside.
+The first run of that job shows how long the entry takes, and its log is to be read as the log of
+`real-macos` was ([releasing.md](releasing.md), "The first runs on GitHub"). Tests in
 `desktop/tests/release-scripts.test.ts` hold the workflows to these rules, and the two scripts have tests
-for their own. The first push after it shows whether the Intel runner is served, and how long its job
-takes.
+of their own.

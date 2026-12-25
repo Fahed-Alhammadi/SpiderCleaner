@@ -18,12 +18,15 @@ import { fileURLToPath } from 'node:url';
 /**
  * Every job of .github/workflows/ci.yml: how often it must have passed, and the start of the name GitHub
  * gives it. "Real Linux (" also counts the job that drives the app: three images and that one.
+ * The real macOS tests have no line of their own: they are the last steps of "Test (macos-26)", so that
+ * job passes only when they passed. The second line asks for that job by name: three test jobs of some
+ * other systems would not do.
  * A test (desktop/tests/release-scripts.test.ts) holds this list to the workflow file.
  */
 export const FULL_RUN_JOBS = [
   [1, 'What changed ('],
   [3, 'Test ('],
-  [1, 'Real macOS ('],
+  [1, 'Test (macos-'],
   [4, 'Real Linux ('],
   [1, 'Real Linux (apt flow'],
   [1, 'Real Windows ('],

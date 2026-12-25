@@ -6,21 +6,25 @@ name: CI
 # commit.
 # - changes: finds out whether code changed since the last commit that CI tested in full
 #   (scripts/ci-changes.mjs). When only texts, the website or pictures changed, the builds and the tests on
-#   real systems are skipped: test, real-macos, real-linux, real-linux-app, real-windows, and the window
+#   real systems are skipped: test, real-linux, real-linux-app, real-windows, and the window
 #   measurement. These jobs always run then: changes, texts, lint, audit, and the website measurement when
 #   Website/ changed. Such a run is green, and it is not a full run: the release workflow does not accept it
 #   (scripts/ci-full-run.mjs). "Run workflow" (manual) always runs everything, for any commit.
-# - test (Ubuntu, macOS on Intel, Windows): frontend type check, unit tests and build, then rustfmt (Ubuntu only),
-#   clippy and cargo test for the whole workspace (crates/ and desktop/src-tauri), and the crates that have
-#   code only a release build contains once more as a release build. On Windows some tests make symbolic
-#   links: a hosted runner may (it works as an administrator), a normal account needs Developer Mode.
+# - test (Ubuntu, macOS on Apple silicon, Windows): frontend type check, unit tests and build, then rustfmt
+#   (Ubuntu only), clippy and cargo test for the whole workspace (crates/ and desktop/src-tauri), and the
+#   crates that have code only a release build contains once more as a release build. On Windows some tests
+#   make symbolic links: a hosted runner may (it works as an administrator), a normal account needs
+#   Developer Mode.
 #   On Ubuntu it also checks that the third-party notices fit the lock files, and mounts a small volume and a
 #   folder on several volumes for the full-disk tests and the cross-volume tests, and one volume behind two
 #   loop devices for the remount test. A step after each proves that these tests ran and did not only pass.
-# - real-macos, real-linux, real-linux-app, real-windows: the adapters against a real system, with dummy
-#   applications the tests make themselves, on machines that are thrown away afterwards (a hosted runner, or a
-#   container on one). These are the only places where the bindings to a real system are executed for macOS,
-#   and they never run on a developer's own computer.
+#   On macOS it ends with the real macOS tests (the steps "Real macOS: ..."): the macOS adapter against the
+#   macOS of the runner. They are steps of this job and not a job of their own, so that a run asks GitHub
+#   for one macOS runner and not for two.
+# - the steps "Real macOS: ..." of test, and the jobs real-linux, real-linux-app, real-windows: the adapters
+#   against a real system, with dummy applications the tests make themselves, on machines that are thrown
+#   away afterwards (a hosted runner, or a container on one). For macOS these steps are the only place
+#   where the binding to a real system is executed, and they never run on a developer's own computer.
 # - window-layout: the interface in a small window and at 200 percent, drawn by Chromium in the Playwright
 #   container image with the sample backend (desktop/tests/window-measure.mjs). It measures a browser, not
 #   the web view of each system. The same job measures the website (Website/) at every width from 320 to
@@ -92,23 +96,31 @@ jobs:
     runs-on: ${{ matrix.os }}
     # Measured in the three runs of 2026-12-25 (one from an empty cache, two with the cache): Ubuntu 11 and
     # 4 minutes, Windows 21 and 11 to 16 minutes, macOS on Apple silicon 14 and 7 minutes. The slowest step
-    # is the release build (one codegen unit and link-time optimisation, Cargo.toml). Twice the slowest
-    # measured time would be 45 minutes. It stays at 60 for now: the three systems share this one limit, and
-    # the Intel macOS runner is new here and was never timed. Lower it to 45 when one run from an empty
-    # cache and one with the cache were timed on it.
-    timeout-minutes: 60
+    # is the release build (one codegen unit and link-time optimisation, Cargo.toml). The three systems
+    # share this one limit: twice the slowest measured time (Windows from an empty cache), rounded up.
+    # The real macOS steps were a job of their own until 2026-12-26 and took 48 to 88 seconds there. Not
+    # measured yet: the macOS entry with these steps inside.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        # ubuntu-latest is Ubuntu 26.04. macos-26-intel is macOS 26 on Intel (x64), and macos-26 would be
-        # Apple silicon (actions/runner-images README, checked 2026-12-26).
-        # Why Intel here: on 2026-12-25 this repository asked for an Apple silicon runner 15 times, and 6 of
-        # those jobs were cancelled by GitHub after 15 minutes in the queue ("The job was not acquired by
-        # Runner of type hosted", with GitHub's notice about macOS arm64 capacity). This job was among them
-        # four times. So this job, the long one, tests the x86_64 half of the universal Mac app, which
-        # nothing else tests, and the short job real-macos below tests the arm64 half. A run asks for one
-        # Apple silicon runner and not for two. Not measured: whether Intel runners are easier to get.
-        os: [ubuntu-latest, macos-26-intel, windows-latest]
+        # ubuntu-latest is Ubuntu 26.04. macos-26 is macOS 26 on Apple silicon, and macos-26-intel would be
+        # Intel (actions/runner-images README, checked 2026-12-26).
+        # Apple silicon runners are short at times: on 2026-12-25 this repository asked for one 15 times,
+        # and 6 of those jobs were cancelled by GitHub after 15 minutes in the queue ("The job was not
+        # acquired by Runner of type hosted"). So a run asks for one macOS runner only: this entry, which
+        # also runs the real macOS tests as its last steps.
+        # What was tried on the Intel runner (macos-26-intel) on 2026-12-25, and why it was dropped:
+        # - It came at once, and the frontend steps and clippy passed (clippy in 2 minutes).
+        # - Then "cargo test --workspace" ran for 49 minutes, until GitHub ended the job with "The hosted
+        #   runner lost communication with the server". No log of it was kept.
+        # - On the next try a test of the interface gave up after its one second on that machine, with the
+        #   list still loading. The waits of these tests no longer depend on the clock (desktop/tests/settle.ts).
+        # - The same Rust tests, built for x86_64-apple-darwin and run on an Apple silicon Mac under Rosetta,
+        #   passed quickly (804 passed, 0 failed). So the code is right on Intel, and that runner is too
+        #   slow or too unsteady for this job.
+        # CI therefore runs the arm64 half of the universal Mac app only. No job runs the x86_64 half.
+        os: [ubuntu-latest, macos-26, windows-latest]
     defaults:
       run:
         shell: bash
@@ -263,8 +275,8 @@ jobs:
       # Some rules are different there: a release build with the released identifier passes the safety gate,
       # and must still open nothing it was not handed and show no sample data. These tests use temporary
       # folders and a consent that answers by itself. SPIDERCLEANER_REAL_TESTS is not set here, so every test
-      # that would touch the real system of the runner prints "NOT RUN" and returns: those run in the jobs
-      # below.
+      # that would touch the real system of the runner prints "NOT RUN" and returns: those run in the steps
+      # "Real macOS: ..." and in the jobs below.
       - name: cargo test (release build)
         run: >-
           cargo test --release --locked
@@ -272,54 +284,35 @@ jobs:
           -p spidercleaner-adapter-macos -p spidercleaner-adapter-linux -p spidercleaner-adapter-windows
           -p spidercleaner-winsys -p spidercleaner
 
-  # The macOS adapter against a real macOS. A release test build makes dummy applications (bundles named
-  # "Example ....app"), lists them, moves one to the Trash with the system's own interface and looks again. It
-  # touches nothing but its own dummies. This is the only place where the binding to real macOS
-  # (crates/adapter-macos/src/real.rs) is executed. It must never be run on a developer's Mac: a release build
-  # passes the safety gate there. The tests return at once unless GITHUB_ACTIONS is "true" and
-  # SPIDERCLEANER_REAL_TESTS is "throwaway-machine".
-  # It also starts a dummy application and sees it refused while it runs, asks Launch Services about a second
-  # copy outside the Applications folders, and puts a dummy cask into Homebrew's Caskroom if the runner has one.
-  # What this job cannot show, and what stays for a test by hand on a Mac in daily use: the refusal for a
-  # missing "App Management" permission (the dummies are unsigned and made by the same user), "Full Disk
-  # Access" and the system's own question in front of ~/Library/Containers, and "Put Back" in Finder.
-  # The author's test by hand of the released 0.1.0 showed "Put Back". The other two are still not seen.
-  real-macos:
-    name: Real macOS (dummy application to the Trash)
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    # macos-26 is Apple silicon (actions/runner-images README, checked 2026-12-26). It stays here: this is
-    # the only job that runs the arm64 code on a real macOS, and it is short. The test job is on Intel.
-    runs-on: macos-26
-    # Measured on 2026-12-25: 88 seconds from an empty cache, 48 and 59 seconds with the cache. The time
-    # a job waits for a runner does not count.
-    timeout-minutes: 10
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # The version comes from rust-toolchain.toml.
-      - name: Rust toolchain
-        run: |
-          rustup toolchain install
-          rustc --version
-          cargo --version
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          key: real-macos
-          cache-on-failure: true
-          # Only a run on main saves a cache: see the test job.
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: What the runner is
+      # The real macOS tests: the macOS adapter against the macOS of this runner. Only the macOS entry of
+      # the matrix runs these four steps, after everything above passed. Until 2026-12-26 they were a job of
+      # their own (real-macos). They are steps here so that a run asks for one macOS runner and not for two.
+      # A release test build makes dummy applications (bundles named "Example ....app"), lists them, moves
+      # one to the Trash with the system's own interface and looks again. It touches nothing but its own
+      # dummies. This is the only place where the binding to real macOS (crates/adapter-macos/src/real.rs)
+      # is executed. It must never be run on a developer's Mac: a release build passes the safety gate
+      # there. The tests return at once unless GITHUB_ACTIONS is "true" and SPIDERCLEANER_REAL_TESTS is
+      # "throwaway-machine". The variable is set for the one step that runs them and for no other step of
+      # this job: everything above ran without it.
+      # It also starts a dummy application and sees it refused while it runs, asks Launch Services about a
+      # second copy outside the Applications folders, and puts a dummy cask into Homebrew's Caskroom if the
+      # runner has one.
+      # What these steps cannot show, and what stays for a test by hand on a Mac in daily use: the refusal
+      # for a missing "App Management" permission (the dummies are unsigned and made by the same user),
+      # "Full Disk Access" and the system's own question in front of ~/Library/Containers, and "Put Back"
+      # in Finder. The author's test by hand of the released 0.1.0 showed "Put Back". The other two are
+      # still not seen.
+      - name: 'Real macOS: what the runner is'
+        if: runner.os == 'macOS'
         run: |
           sw_vers
+          uname -m
           id
           ls -ld /Applications "$HOME/Applications" 2>&1 || true
       # A bundle that root owns, to see that it is listed read-only and refused. Only root can make one.
-      - name: A dummy application owned by root
+      # It is made here and not earlier, so the tests above never see it.
+      - name: 'Real macOS: a dummy application owned by root'
+        if: runner.os == 'macOS'
         run: |
           bundle="/Applications/Example Root Tool.app"
           sudo mkdir -p "$bundle/Contents"
@@ -339,16 +332,25 @@ jobs:
           PLIST
           sudo chown -R root:wheel "$bundle"
           ls -ld "$bundle"
-      # A release test build: the logic tests, the test that this build can name the binding, and the real
-      # tests, one at a time.
-      - name: cargo test (macOS adapter, release build, real tests)
+      # A release test build of the adapter alone, as the job real-macos ran it: the logic tests, the test
+      # that this build can name the binding, and the real tests, one at a time. It is not the build of
+      # the step "cargo test (release build)": the app in that build turns on more features of crates the
+      # adapter uses too (objc2, serde, libc), so the adapter and the crates below it are compiled once
+      # more here. About one minute, as in the job of its own.
+      # The last lines prove that the real tests ran: a variable that is lost on the way would turn them
+      # into tests that pass without testing.
+      - name: 'Real macOS: cargo test (macOS adapter, release build, real tests)'
+        if: runner.os == 'macOS'
         env:
           SPIDERCLEANER_REAL_TESTS: throwaway-machine
-        run: >-
-          cargo test --release --locked -p spidercleaner-adapter-macos
-          -- --test-threads=1 --nocapture
-      - name: What is left
-        if: always()
+        run: |
+          cargo test --release --locked -p spidercleaner-adapter-macos \
+            -- --test-threads=1 --nocapture 2>&1 | tee "$RUNNER_TEMP/real-macos.log"
+          if grep -q 'NOT RUN' "$RUNNER_TEMP/real-macos.log"; then
+            echo "::error::A real macOS test did not run"; exit 1
+          fi
+      - name: 'Real macOS: what is left'
+        if: always() && runner.os == 'macOS'
         run: |
           ls -lad /Applications/Example*.app 2>&1 || true
           ls -la "$HOME/Applications" 2>&1 || true
