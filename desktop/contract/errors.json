@@ -1,0 +1,94 @@
+{
+  "errors": [
+    {
+      "code": "busy",
+      "message": "another job is running",
+      "detail": null
+    },
+    {
+      "code": "unknown-plan",
+      "message": "there is no such plan",
+      "detail": null
+    },
+    {
+      "code": "plan-not-ready",
+      "message": "the plan is not ready, it is Discarded",
+      "detail": "discarded"
+    },
+    {
+      "code": "blocked",
+      "message": "the application may not be uninstalled: Running",
+      "detail": "running"
+    },
+    {
+      "code": "not-removed",
+      "message": "the application is still installed",
+      "detail": "still-installed"
+    },
+    {
+      "code": "unknown-scan",
+      "message": "there is no such scan",
+      "detail": null
+    },
+    {
+      "code": "item-not-ready",
+      "message": "the item is purged",
+      "detail": "purged"
+    },
+    {
+      "code": "not-changed",
+      "message": "the content of the item has not changed",
+      "detail": null
+    },
+    {
+      "code": "journal-damaged",
+      "message": "the journal is damaged at line 12",
+      "detail": "12"
+    },
+    {
+      "code": "unknown-app",
+      "message": "the application is not installed",
+      "detail": null
+    },
+    {
+      "code": "internal",
+      "message": "this engine has stopped",
+      "detail": null
+    },
+    {
+      "code": "job-running",
+      "message": "a job is running",
+      "detail": null
+    },
+    {
+      "code": "unavailable",
+      "message": "this build has no engine",
+      "detail": null
+    },
+    {
+      "code": "too-many-items",
+      "message": "more items than one confirmation can name",
+      "detail": "12"
+    },
+    {
+      "code": "permission-needed",
+      "message": "the system refused: a permission is missing (MacAppManagement)",
+      "detail": "mac-app-management"
+    },
+    {
+      "code": "preview-changed",
+      "message": "what the uninstall would remove has changed since it was confirmed",
+      "detail": null
+    },
+    {
+      "code": "not-prepared",
+      "message": "no preview was made for this uninstall",
+      "detail": null
+    },
+    {
+      "code": "system-failed",
+      "message": "the system did not answer: dpkg-query ended with 2",
+      "detail": null
+    }
+  ]
+}

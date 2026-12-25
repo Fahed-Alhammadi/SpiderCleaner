@@ -1,0 +1,38 @@
+{
+  "sizes": [
+    [0, "0 bytes"],
+    [1, "1 byte"],
+    [999, "999 bytes"],
+    [1000, "1 kB"],
+    [1500, "1.5 kB"],
+    [1999, "1.9 kB"],
+    [48000, "48 kB"],
+    [48500, "48.5 kB"],
+    [370250, "370.2 kB"],
+    [370299, "370.2 kB"],
+    [999999, "999.9 kB"],
+    [1000000, "1 MB"],
+    [2340000000, "2.3 GB"],
+    [1000000000000, "1 TB"],
+    [9007199254740991, "9 PB"]
+  ],
+  "source": {
+    "app-bundle": "Application bundle",
+    "pkg-receipt": "Installer package",
+    "homebrew": "Homebrew",
+    "deb": "Debian package",
+    "flatpak": "Flatpak",
+    "snap": "Snap",
+    "msi": "Windows Installer",
+    "uninstall-entry": "Installed program",
+    "msix": "App package"
+  },
+  "scope": {
+    "current-user": "This user",
+    "machine": "All users"
+  },
+  "installedFor": {
+    "this-user": "This user",
+    "not-this-user": "Not this user"
+  }
+}

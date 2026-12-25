@@ -1,0 +1,283 @@
+{
+  "uninstall": {
+    "id": "00000000000000000000000000000021",
+    "kind": "uninstall",
+    "digest": "abababababababababababababababababababababababababababababababab",
+    "createdAtMs": 1798100000000,
+    "expiresAtMs": 1798100300000,
+    "app": {
+      "key": {
+        "source": "app-bundle",
+        "scope": "current-user",
+        "id": "com.example.lumavane.notes"
+      },
+      "name": "Lumavane Notes",
+      "version": "4.2.1"
+    },
+    "actions": [
+      {
+        "type": "native-uninstall",
+        "app": {
+          "source": "app-bundle",
+          "scope": "current-user",
+          "id": "com.example.lumavane.notes"
+        },
+        "name": "Lumavane Notes",
+        "version": "4.2.1"
+      }
+    ],
+    "bytes": 0,
+    "preview": null
+  },
+  "cleanup": {
+    "id": "00000000000000000000000000000022",
+    "kind": "cleanup",
+    "digest": "abababababababababababababababababababababababababababababababab",
+    "createdAtMs": 1798100000000,
+    "expiresAtMs": 1798100300000,
+    "app": {
+      "key": {
+        "source": "app-bundle",
+        "scope": "current-user",
+        "id": "com.example.lumavane.notes"
+      },
+      "name": "Lumavane Notes",
+      "version": "4.2.1"
+    },
+    "actions": [
+      {
+        "type": "quarantine",
+        "item": "00000000000000000000000000000031",
+        "path": [
+          "home",
+          "Library",
+          "Caches",
+          "com.example.lumavane.notes"
+        ],
+        "displayPath": "~/Library/Caches/com.example.lumavane.notes",
+        "kind": "directory",
+        "category": "cache",
+        "class": "verified-transient",
+        "bytes": 48000,
+        "entries": 12
+      },
+      {
+        "type": "quarantine",
+        "item": "00000000000000000000000000000032",
+        "path": [
+          "home",
+          "Library",
+          "Preferences",
+          "com.example.lumavane.notes.plist"
+        ],
+        "displayPath": "~/Library/Preferences/com.example.lumavane.notes.plist",
+        "kind": "file",
+        "category": "settings",
+        "class": "verified-app-data",
+        "bytes": 1500,
+        "entries": 1
+      }
+    ],
+    "bytes": 49500,
+    "preview": null
+  },
+  "restore": {
+    "id": "00000000000000000000000000000022",
+    "kind": "restore",
+    "digest": "abababababababababababababababababababababababababababababababab",
+    "createdAtMs": 1798100000000,
+    "expiresAtMs": 1798100300000,
+    "app": null,
+    "actions": [
+      {
+        "type": "restore",
+        "item": "00000000000000000000000000000031",
+        "to": [
+          "home",
+          "Library",
+          "Caches",
+          "com.example.lumavane.notes"
+        ],
+        "displayPath": "~/Library/Caches/com.example.lumavane.notes",
+        "kind": "directory",
+        "bytes": 48000,
+        "entries": 12
+      }
+    ],
+    "bytes": 48000,
+    "preview": null
+  },
+  "purge": {
+    "id": "00000000000000000000000000000022",
+    "kind": "purge",
+    "digest": "abababababababababababababababababababababababababababababababab",
+    "createdAtMs": 1798100000000,
+    "expiresAtMs": 1798100300000,
+    "app": null,
+    "actions": [
+      {
+        "type": "purge",
+        "item": "00000000000000000000000000000031",
+        "original": [
+          "home",
+          "Library",
+          "Caches",
+          "com.example.lumavane.notes"
+        ],
+        "displayPath": "~/Library/Caches/com.example.lumavane.notes",
+        "kind": "directory",
+        "bytes": 48000,
+        "entries": 12,
+        "content": {
+          "is": "as-recorded"
+        }
+      }
+    ],
+    "bytes": 48000,
+    "preview": null
+  },
+  "purgeChanged": {
+    "id": "00000000000000000000000000000022",
+    "kind": "purge",
+    "digest": "abababababababababababababababababababababababababababababababab",
+    "createdAtMs": 1798100000000,
+    "expiresAtMs": 1798100300000,
+    "app": null,
+    "actions": [
+      {
+        "type": "purge",
+        "item": "00000000000000000000000000000031",
+        "original": [
+          "home",
+          "Library",
+          "Caches",
+          "com.example.lumavane.notes"
+        ],
+        "displayPath": "~/Library/Caches/com.example.lumavane.notes",
+        "kind": "directory",
+        "bytes": 48000,
+        "entries": 12,
+        "content": {
+          "is": "changed",
+          "found": {
+            "kind": "directory",
+            "bytes": 48512,
+            "entries": 13
+          }
+        }
+      },
+      {
+        "type": "purge",
+        "item": "00000000000000000000000000000032",
+        "original": [
+          "home",
+          "Library",
+          "Preferences",
+          "com.example.lumavane.notes.plist"
+        ],
+        "displayPath": "~/Library/Preferences/com.example.lumavane.notes.plist",
+        "kind": "file",
+        "bytes": 1500,
+        "entries": 1,
+        "content": {
+          "is": "changed",
+          "found": null
+        }
+      }
+    ],
+    "bytes": 49500,
+    "preview": null
+  },
+  "uninstallApt": {
+    "id": "00000000000000000000000000000023",
+    "kind": "uninstall",
+    "digest": "abababababababababababababababababababababababababababababababab",
+    "createdAtMs": 1798100000000,
+    "expiresAtMs": 1798100300000,
+    "app": {
+      "key": {
+        "source": "deb",
+        "scope": "machine",
+        "id": "lumavane-notes"
+      },
+      "name": "Lumavane Notes",
+      "version": "4.2.1-1"
+    },
+    "actions": [
+      {
+        "type": "native-uninstall",
+        "app": {
+          "source": "deb",
+          "scope": "machine",
+          "id": "lumavane-notes"
+        },
+        "name": "Lumavane Notes",
+        "version": "4.2.1-1"
+      }
+    ],
+    "bytes": 0,
+    "preview": {
+      "app": {
+        "source": "deb",
+        "scope": "machine",
+        "id": "lumavane-notes"
+      },
+      "method": "apt-remove",
+      "options": {
+        "removeSystemSettings": true
+      },
+      "removes": [
+        "lumavane-notes"
+      ],
+      "elevation": "system-prompt",
+      "installedFor": null,
+      "command": null
+    }
+  },
+  "uninstallMsiOwn": {
+    "id": "00000000000000000000000000000024",
+    "kind": "uninstall",
+    "digest": "abababababababababababababababababababababababababababababababab",
+    "createdAtMs": 1798100000000,
+    "expiresAtMs": 1798100300000,
+    "app": {
+      "key": {
+        "source": "msi",
+        "scope": "machine",
+        "id": "{1B2C3D4E-5F60-4172-8394-A5B6C7D8E9F0}"
+      },
+      "name": "Brightmere Tasks",
+      "version": "1.9.2"
+    },
+    "actions": [
+      {
+        "type": "native-uninstall",
+        "app": {
+          "source": "msi",
+          "scope": "machine",
+          "id": "{1B2C3D4E-5F60-4172-8394-A5B6C7D8E9F0}"
+        },
+        "name": "Brightmere Tasks",
+        "version": "1.9.2"
+      }
+    ],
+    "bytes": 0,
+    "preview": {
+      "app": {
+        "source": "msi",
+        "scope": "machine",
+        "id": "{1B2C3D4E-5F60-4172-8394-A5B6C7D8E9F0}"
+      },
+      "method": "windows-msi",
+      "options": {
+        "removeSystemSettings": false
+      },
+      "removes": [
+        "Brightmere Tasks"
+      ],
+      "elevation": "none",
+      "installedFor": "this-user",
+      "command": "msiexec.exe /x {1B2C3D4E-5F60-4172-8394-A5B6C7D8E9F0}"
+    }
+  }
+}

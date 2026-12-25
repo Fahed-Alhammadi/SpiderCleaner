@@ -1,0 +1,40 @@
+[package]
+name = "spidercleaner-fsops"
+description = "SpiderCleaner file operations inside one opened root: no link followed, nothing replaced."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+spidercleaner-core.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+
+# Directory handles on every system. `rustix` gives the rename that never replaces and the
+# sync of a folder, on macOS and Linux. On Windows the rename and the delete by handle come
+# from `spidercleaner-winsys`, the one crate of the workspace with `unsafe` (see
+# `src/windows.rs`).
+[target.'cfg(unix)'.dependencies]
+cap-std.workspace = true
+cap-fs-ext.workspace = true
+rustix.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+cap-std.workspace = true
+cap-fs-ext.workspace = true
+spidercleaner-winsys = { path = "../winsys", version = "0.1.0" }
+
+[features]
+# Places where a test of another crate can change the disk in the middle of an operation. Only
+# ever named in dev-dependencies. The application is built without it.
+test-hooks = []
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,225 @@
+# Features and limits
+
+> **Status:** nothing is released, and there is no download. The app is built for macOS, Linux and Windows, and
+> the table below says for each system what it lists, what it can uninstall, and what was really tested and
+> where. A development build still works only on **sample data**: made-up applications in a test folder. Only a
+> release build under the released identifier works on the computer it runs on.
+
+Three words are used with care on this page:
+
+- **Tested on a real system** means: a release build ran on that system and did it, with dummy applications that
+  the test installed itself. The place is named.
+- **Tested with made-up systems** means: the rules ran against scripted answers and made-up folders. That proves
+  the decisions, not that the system answers as expected.
+- **Not run** means: written and compiled, never executed.
+
+## What each system can do
+
+| | macOS 15 or later | Linux (Ubuntu 26.04, 24.04, Debian 13) | Windows 11 |
+| --- | --- | --- | --- |
+| **Listed** | Applications in `/Applications` and `~/Applications`, and one folder level below them | Debian packages that have an entry in the application menu, Flatpak applications, snaps | Programs with an entry in the list of installed programs, for all users and for this user |
+| **Can be uninstalled** | An application that belongs to you, is not from the App Store, was not put there by an installer package or by Homebrew, holds no system extension, and is not running. It is moved to the Trash by the system. | A Debian package whose removal takes nothing else along: apt is asked first, then `dpkg --remove` (or `--purge`) for that one package runs through the system's password prompt. A Flatpak of your own user: no password. | A program whose own uninstaller can be started safely, and Windows Installer (MSI) products by the product code of their own entry. The uninstaller's own windows run. |
+| **Listed only, with the reason** | App Store applications, applications of the system or of another user, package-installed ones, Homebrew casks, applications with a system extension, duplicates, running applications | Snaps, Flatpaks for all users, packages the system needs, the packages a desktop session is made of, packages on hold, packages whose removal would take others along | Entries without an uninstaller, entries whose command is not safe to run, entries that point to the product code of another entry, duplicates, and every entry of your own user while SpiderCleaner runs with administrator rights |
+| **Not listed** | iOS applications on a Mac | Packages without an entry in the application menu | Apps from the Microsoft Store (MSIX), system components, updates |
+| **Leftovers that can be moved** | Eight places in `~/Library`, by the exact identifier. A place that cannot be read is named. Not offered while macOS knows a second copy of the application somewhere else, or cannot be asked. | `~/.var/app/<id>` of a Flatpak | The install folder a program left behind in `AppData\Local\Programs` of your profile, when its own entry named that folder, its uninstaller lay in it and no installed program has anything in it. Never chosen for you. |
+| **Leftovers that are only shown** | Entries with a similar name, and anything another application may own | The same | A folder in `AppData\Roaming` or `AppData\Local` that is named like the program or its publisher. A folder in `Program Files` or in another place is named with the reason and never touched. |
+| **Tested on a real system** | **No. Tested with made-up systems only.** The part that talks to macOS was compiled and never run. Its tests are made for a GitHub-hosted Mac and run with the first upload of the project. The author tests it by hand on his own Mac after the first release, with the released app: [Testing on a Mac](testing-on-macos.md). Three things can be seen only there: a missing App Management permission, Full Disk Access, and what Finder shows for a trashed application. | **Yes**, in throwaway containers of all three systems, with dummy packages and a dummy Flatpak, also through the app and its window. The removal of a package ran through the real `pkexec` and polkit there, with the rule file the package ships: allowed, refused, no prompt to show, and a prompt that was cancelled. A typed password was tried with polkit's prompt for a terminal, on Debian 13 and Ubuntu 24.04. Not seen: the password dialog of a desktop, a typed password on Ubuntu 26.04, and a system with snaps. The list of snaps is read by rules that were tested against recorded output of snap 2.78 from Ubuntu 24.04 and 26.04. | **Yes**, on a Windows 11 test machine, with dummy programs and one real NSIS installer, with and without administrator rights, also through the app and its window: uninstall, the leftover, the move into the recovery folder and the restore. One Windows Installer (MSI) product was removed as well: a dummy made for the test, installed for the current user. Not seen: a prompt for administrator rights (so no MSI product for all users), a vendor's real MSI, and a second drive. |
+
+Never offered on any system: SpiderCleaner itself, the web view it runs on, parts of the system and security
+products. The lists that name such products are best effort and will miss some. The other barriers do not depend
+on a list: who owns an application and whether it holds a system extension on macOS, what dpkg and apt say about
+a package, how Windows marks an entry.
+
+**On macOS only two folders are read.** The list shows `/Applications`, `~/Applications` and one folder level
+below them. A copy of an application on the Desktop, in Downloads, deeper down or on another disk is not listed.
+Before leftovers can be chosen, SpiderCleaner asks macOS whether it knows the application anywhere else, and
+offers none if it does. A copy that macOS itself has never seen is not found that way.
+
+## The list of apps
+
+- One list, sorted by name, with search and a filter by source.
+- For each application its version, where it came from, and a short reason when it cannot be uninstalled.
+- Open an application to see the whole reason in a sentence, where it is installed, and what an uninstall will
+  do on this system.
+- When a part of the system could not be read, the screen says that the list may be incomplete. Then no removal
+  is called verified.
+
+## Uninstalling
+
+- One confirmation in a dialog of the system, opened by the app's native side. It shows the name, version,
+  identifier and source that the app itself holds, what will happen (to the Trash, which package is removed,
+  that the uninstaller's windows open and which program that is), whether the system will ask for a password,
+  and a short number of the plan.
+- SpiderCleaner starts the system's own method and nothing else. If that fails, it stops and says so. It does not
+  delete an application's files by hand.
+- On Linux you can also remove the package's settings for the whole system. Settings in your home folder are not
+  touched by that. Packages that only this application needed stay installed.
+- On Linux, when the password prompt does not let the removal through, the result says which of three things
+  happened: the password was not accepted or you are not an administrator, the session has no prompt to show,
+  or the request was refused for another reason. After a prompt that was closed or refused, SpiderCleaner
+  asks dpkg about the package again. Only when the package is as it was does the result say "Nothing was
+  changed" (or "cancelled" for a closed prompt). The comparison takes dpkg's three status
+  letters and the version. If anything of that changed meanwhile, or dpkg cannot be asked,
+  the uninstall is shown as failed and "Not verified". When dpkg refuses a removal, the result says that the
+  package is still installed and that dpkg keeps a note that its removal was asked for. The note removes
+  nothing by itself.
+- When an uninstall fails, the result shows what the uninstaller printed, with its own lines, up to 2000
+  characters.
+- Known limit on Linux: when SpiderCleaner was started from a terminal in a session that has no password
+  dialog, the system asks for the password in that terminal, and the window waits. This follows from how
+  `pkexec` behaves. It was not tried with the app.
+- SpiderCleaner never types or stores a password and never asks for administrator rights itself. On Linux the
+  system's own prompt appears. On Windows an uninstaller may ask by itself, and only for a program whose
+  entry lies in the list of the machine, which only an administrator can write. If SpiderCleaner itself was
+  started with administrator rights, entries of your own user's list are shown and not uninstalled.
+- On Windows the list of the machine also holds Windows Installer (MSI) products of one user. SpiderCleaner
+  asks Windows Installer for whom such a product is installed. Yours is shown as "This user", and the dialog
+  gives no hint about administrator rights (it keeps the hint when an administrator's policy installed the
+  product for you). One that Windows Installer does not have for your account
+  (another user installed it, or its entry is left over) is shown as "Not this user" with the reason and
+  cannot be uninstalled from here. If Windows Installer gives no clear answer, nothing changes: the product
+  is shown as "All users".
+- A running application is not closed for you. Quit it and try again.
+- Afterwards SpiderCleaner asks the system again. Only when the application is gone it says "Verified removed".
+  On Windows that means: the entry is gone from the list of installed programs. A folder the program left
+  behind is not hidden and not deleted. It is shown under Leftovers. A failed, cancelled or unclear uninstall is
+  shown as it is, and no leftovers are offered.
+- On macOS, when the system refuses the move, the app says so where it happened, names the usual reason (the
+  App Management permission) and the other ones (the application is locked, or your user may not change its
+  folder), and has a button that opens the system's settings. It never asks for a permission before it is
+  needed.
+- Not planned for the first release: several applications in one go. One at a time, each with its own review.
+
+## Reviewing leftovers
+
+- After a verified removal, a list of what the application left behind, in four groups: caches and logs,
+  settings and data, uncertain, protected.
+- Every entry says why SpiderCleaner ties it to the application, or why it cannot be chosen.
+- Only verified caches start chosen. Settings and data are never chosen for you. Uncertain and protected entries
+  cannot be chosen.
+- A place that could not be read is named: "Could not be read". The app then never says that nothing was left.
+  On macOS this is the data of other apps in `~/Library/Containers` without Full Disk Access.
+- On macOS no leftover can be chosen while the system knows a second copy of the application in another place,
+  or while the system cannot be asked.
+- On Windows a program has no identifier that folders are named after. There the one thing that can be chosen
+  is the install folder the program's own entry named, below `AppData\Local\Programs` of your profile, and only
+  when the program's uninstaller lay in that folder and no installed program names that folder, one inside it,
+  one around it or a file in it. It is not moved while a program is running from it. A folder that is only named
+  like the program is shown as uncertain. A folder in `Program Files` that stayed is named, with the reason
+  that changing it needs administrator rights. SpiderCleaner never asks for them.
+- Known limit: leftovers can be looked for only until the app is closed after the uninstall. The proof of the
+  removal is kept in memory and nowhere else.
+- Known limit: only places named exactly after the application's identifier are looked at. An application that
+  keeps its files under its display name leaves them behind.
+- Known limit on Windows: a program whose entry names no install folder, one whose uninstaller lies outside
+  its folder and a Windows Installer (MSI) product have nothing that can be chosen, and nothing in the registry
+  is looked at. A home folder on a network drive is not supported.
+
+[How SpiderCleaner decides](safety.md) explains the rules behind this list.
+
+## The recovery folder
+
+- Chosen leftovers are moved into a recovery folder. They are not deleted.
+- Each move is written down first, so that an interrupted move is sorted out at the next start.
+- Restore puts an item back where it was. Something that is there is never replaced.
+- Deleting for good is a separate step with its own dialog. It is the only step that cannot be undone. An item
+  whose content changed while it lay in the recovery folder is not deleted with the others.
+- An item with folders that are read-only or closed is deleted too. If something in an item cannot be deleted
+  for another reason (a file of another owner, a file locked against changes), the delete stops there. A part
+  of the item may be gone by then, and the item is marked "Needs attention".
+- Deleting for good works on a full disk. The recovery folder holds a file of 1 MiB named `reserve` that only
+  keeps room. SpiderCleaner gives that room back before a delete, and when it starts
+  on a full disk, and writes the file again when there is room. An uninstall keeps the room until one of
+  its records finds the disk full, so that it can still write down that the application is gone when the
+  disk filled up while the uninstaller ran. A move into the recovery folder frees
+  nothing, so it never uses the reserve and answers that the disk is full.
+- When SpiderCleaner cannot open its data because the disk is full, the window says "The disk is full" and
+  what to do: free some space, then quit SpiderCleaner and open it again. No application was changed, and
+  none of your files was moved away or deleted. The window does not try again by itself.
+- A second SpiderCleaner that is started on a full disk while the first runs a job leaves the `reserve`
+  file to the first.
+- Items stay usable when the system gives the disk another number after a restart, as encrypted and
+  logical volumes do.
+- Known limit: after a restore from a backup, or a move of your home folder to another disk by copying, every
+  file has a new number. The items then show as changed. They cannot be put back from the app, only deleted
+  for good as changed content. The files themselves are still in the recovery folder.
+- One "Delete for good" takes at most 12 items, so that its dialog names every one of them.
+- A history of all jobs with the outcome of each step.
+- The recovery folder is on the volume of your home folder. A leftover on another volume is shown and cannot be
+  moved. So is a folder that another volume is mounted in, and a folder that holds one.
+- Disk space becomes free only when an item is deleted for good.
+
+Tested with made-up systems on macOS, Linux and Windows. Tested on a real Linux with the data folder of a dummy
+Flatpak, and on a real Windows with the install folder of a dummy program. Not tested on a real Mac. The second
+drive of a Windows computer was tested with a virtual disk on the test machine: nothing is moved to it, from
+it or together with it, and a delete stops at it.
+The full disk was tested on Linux, on a volume of 6 MB without a free byte: start, plan and delete for good,
+an uninstall, and a start that cannot open its data. On Windows the same ran by hand on a small NTFS volume.
+Not tested: a full disk on macOS. The disk with another number
+was tested on Linux by mounting one volume through two devices.
+
+## The app itself
+
+- Light and dark appearance, or the system's. The screens can be used with the keyboard.
+- The window is at least 880 by 600. At that size and at 200 percent zoom the page does not scroll as a whole,
+  every button can be reached and no text is cut. Below 720 points of width the leftovers stand in one column,
+  the list of applications leaves out version and source (the panel of an application names both), and the
+  tables of Recovery and History scroll sideways. This was measured in a Chromium browser with the sample
+  backend, not in the web view of each system. Larger letters alone, without zoom, are not supported. A screen
+  reader was never listened to. The interface is in English only.
+- When the window is loaded again while a job runs, the job goes on. A notice then names the job and how it
+  ended, or points to History when that is not known. The keys that load a page again are taken away from
+  the web view. Whether each system's web view obeys that was not looked at in a packaged app.
+- Settings and About. About shows the version of the running build, what is new and the license text.
+- Each step that changes something is confirmed in a dialog of the system. Only a press of the confirming
+  button counts as a yes. The dialog was seen in the app on macOS (with sample data), on Linux and on Windows.
+  For an uninstall and a delete the Return key does not confirm: seen on macOS, tested on Linux, and typed
+  into the dialogs of the running app on Windows.
+- Updates through the built-in updater, checked against the project's update signature. A switch in Settings
+  turns automatic updates off. The app never restarts by itself. A development build never checks. A check
+  that gets no answer ends after 30 seconds, a download after a minute without a byte, or after two hours in
+  all. Then the step counts as failed and "Check now" is offered again. There is no button that cancels a
+  download.
+- Updates were tried with trial builds: version 0.1.0 updated itself to 0.1.1 from a `.deb`, an AppImage and
+  the Windows installer, with a throwaway key and a feed on the test machine. After the time limits were
+  added, the trial was run again on Windows only. Not tried: an update from a published release with the
+  project's key, the system's password prompt for the `.deb` update, and any update on macOS.
+- No account, no advertising, no telemetry. This is a rule of the project, not a setting.
+
+## What the first release will not do
+
+- **No uninstall for applications owned by the system administrator (root), App Store applications, installer
+  packages and Homebrew casks on macOS.** They are listed with the reason.
+- **No snaps and no Flatpaks for all users on Linux.** Listed only.
+- **No Microsoft Store apps on Windows.** Not listed.
+- **On Windows, no leftovers beyond the install folder.** Folders that are only named like the program are
+  shown and cannot be moved. Nothing in `Program Files` is touched.
+- **No registry cleaning.** SpiderCleaner will not search the Windows registry for entries that look unused.
+- **No forced removal.** If the system's own uninstall fails, SpiderCleaner stops and tells you.
+- **No guessing by name.** A folder that only has a similar name is not treated as a leftover.
+- **No bringing back an uninstalled app.** Restore returns leftovers from the recovery folder. On macOS the
+  application itself is in the Trash until you empty it. Elsewhere, install it again.
+- **No signed Windows installer.** Windows may show a SmartScreen warning. Each release will list checksums.
+- **No extras.** No memory booster, no duplicate finder, no secure erase, no driver cleaning, no startup manager.
+
+## What is still open around the first release
+
+- The checks of this project have never run on GitHub, because the project is not uploaded yet. With the first
+  upload they run on Linux, macOS and Windows, and the macOS part runs for the first time, on a GitHub-hosted
+  Mac with dummy applications.
+- The author tests macOS by hand on his own Mac **after** the first release, with the released app: an
+  uninstall, an uninstall without the App Management permission, a look for leftovers without Full Disk Access,
+  and the second-copy check. [Testing on a Mac](testing-on-macos.md) is his list. Until that is done, the macOS
+  build is not proven on a Mac in daily use.
+- The password dialog of a Linux desktop and a prompt for administrator rights on Windows have not been seen
+  by a person.
+- An update with the project's own key and from GitHub can be seen only with the second release. Trial builds
+  with a throwaway key did update themselves on Linux and Windows.
+
+## Later, maybe
+
+- A command line tool, `spidercleaner`, for listing apps and showing a plan.
+- More kinds of applications on each system, and more places for leftovers on Windows.
+- Rules for single apps that keep their files in unusual places.
+
+None of these has a date.

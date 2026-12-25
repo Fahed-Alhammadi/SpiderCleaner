@@ -1,0 +1,49 @@
+{
+  "states": [
+    {
+      "state": "unsupported",
+      "reason": "development-build"
+    },
+    {
+      "state": "idle",
+      "lastCheckedAtMs": null
+    },
+    {
+      "state": "idle",
+      "lastCheckedAtMs": 1798100000000
+    },
+    {
+      "state": "checking",
+      "manual": true
+    },
+    {
+      "state": "up-to-date",
+      "checkedAtMs": 1798100000000
+    },
+    {
+      "state": "available",
+      "version": "0.2.0"
+    },
+    {
+      "state": "downloading",
+      "version": "0.2.0",
+      "downloadedBytes": 1048576,
+      "totalBytes": null
+    },
+    {
+      "state": "downloading",
+      "version": "0.2.0",
+      "downloadedBytes": 1048576,
+      "totalBytes": 8388608
+    },
+    {
+      "state": "ready",
+      "version": "0.2.0"
+    },
+    {
+      "state": "failed",
+      "step": "download",
+      "lastCheckedAtMs": 1798100000000
+    }
+  ]
+}

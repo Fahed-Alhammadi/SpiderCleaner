@@ -1,0 +1,71 @@
+name: Bug report
+description: Something does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for taking the time. Please leave out passwords, tokens and personal data. A list of your apps or a path with your user name in it is personal data too.
+        **For a security problem, do not go on here:** [report it privately](https://github.com/Fahed-Alhammadi/SpiderCleaner/security/advisories/new).
+        **Did SpiderCleaner move or remove something it should not have?** Do not empty the recovery folder, and say so in the first line.
+  - type: input
+    id: version
+    attributes:
+      label: Version of SpiderCleaner
+      description: "The version shown in Settings, About SpiderCleaner. If you built it yourself, the commit from `git rev-parse --short HEAD`."
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what did you get instead? A picture helps.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it ourselves?
+      placeholder: |
+        1. Start the app
+        2. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Where is it?
+      options:
+        - The list of apps
+        - Uninstalling an app
+        - The review of leftovers
+        - The recovery folder or restoring
+        - Settings or the look of the app
+        - Building from source
+        - Installing or updating
+        - The website or the documentation
+        - Something else
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options:
+        - macOS
+        - Linux
+        - Windows
+    validations:
+      required: true
+  - type: textarea
+    id: around
+    attributes:
+      label: What is around it?
+      description: "The version of your system, for example macOS 15.4 on Apple silicon, Ubuntu 24.04 or Windows 11. If it is about one app: where that app came from, for example a disk image, apt, Flatpak or an installer."
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log
+      description: The lines around the problem, from the terminal where you started the app. Replace your user name and the names of apps you do not want to show.
+      render: text

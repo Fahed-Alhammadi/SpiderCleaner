@@ -1,0 +1,234 @@
+{
+  "declined": {
+    "status": "declined",
+    "plan": "00000000000000000000000000000021"
+  },
+  "uninstallVerified": {
+    "status": "finished",
+    "result": {
+      "kind": "uninstall",
+      "job": "00000000000000000000000000000011",
+      "plan": "00000000000000000000000000000021",
+      "outcome": "completed",
+      "app": {
+        "key": {
+          "source": "app-bundle",
+          "scope": "current-user",
+          "id": "com.example.lumavane.notes"
+        },
+        "name": "Lumavane Notes",
+        "version": "4.2.1"
+      },
+      "native": {
+        "outcome": "succeeded"
+      },
+      "verifiedRemoved": true,
+      "verifiedAtMs": 1798100000000,
+      "reason": null
+    }
+  },
+  "uninstallFailed": {
+    "status": "finished",
+    "result": {
+      "kind": "uninstall",
+      "job": "00000000000000000000000000000011",
+      "plan": "00000000000000000000000000000021",
+      "outcome": "failed",
+      "app": {
+        "key": {
+          "source": "app-bundle",
+          "scope": "current-user",
+          "id": "com.example.lumavane.notes"
+        },
+        "name": "Lumavane Notes",
+        "version": "4.2.1"
+      },
+      "native": {
+        "outcome": "failed",
+        "exitCode": 1,
+        "message": "exit code 1"
+      },
+      "verifiedRemoved": false,
+      "verifiedAtMs": null,
+      "reason": {
+        "kind": "not-removed",
+        "code": "native-failed"
+      }
+    }
+  },
+  "uninstallBlocked": {
+    "status": "finished",
+    "result": {
+      "kind": "uninstall",
+      "job": "00000000000000000000000000000011",
+      "plan": "00000000000000000000000000000021",
+      "outcome": "failed",
+      "app": {
+        "key": {
+          "source": "app-bundle",
+          "scope": "current-user",
+          "id": "com.example.lumavane.notes"
+        },
+        "name": "Lumavane Notes",
+        "version": "4.2.1"
+      },
+      "native": null,
+      "verifiedRemoved": false,
+      "verifiedAtMs": null,
+      "reason": {
+        "kind": "blocked",
+        "code": "running"
+      }
+    }
+  },
+  "cleanupPartial": {
+    "status": "finished",
+    "result": {
+      "kind": "cleanup",
+      "job": "00000000000000000000000000000012",
+      "plan": "00000000000000000000000000000022",
+      "outcome": "partial",
+      "actions": [
+        {
+          "index": 0,
+          "action": "quarantine",
+          "item": "00000000000000000000000000000031",
+          "path": [
+            "home",
+            "Library",
+            "Caches",
+            "com.example.lumavane.notes"
+          ],
+          "displayPath": "~/Library/Caches/com.example.lumavane.notes",
+          "result": "done",
+          "reason": null
+        },
+        {
+          "index": 1,
+          "action": "quarantine",
+          "item": "00000000000000000000000000000032",
+          "path": [
+            "home",
+            "Library",
+            "Preferences",
+            "com.example.lumavane.notes.plist"
+          ],
+          "displayPath": "~/Library/Preferences/com.example.lumavane.notes.plist",
+          "result": "skipped",
+          "reason": {
+            "kind": "skip",
+            "code": "stale"
+          }
+        },
+        {
+          "index": 2,
+          "action": "quarantine",
+          "item": "00000000000000000000000000000033",
+          "path": [
+            "home",
+            "Library",
+            "WebKit",
+            "com.example.lumavane.notes"
+          ],
+          "displayPath": "~/Library/WebKit/com.example.lumavane.notes",
+          "result": "done",
+          "reason": {
+            "kind": "needs-attention"
+          }
+        }
+      ],
+      "done": 2,
+      "bytes": 68000,
+      "needsAttention": [
+        "00000000000000000000000000000033"
+      ]
+    }
+  },
+  "cleanupSkipped": {
+    "status": "finished",
+    "result": {
+      "kind": "cleanup",
+      "job": "00000000000000000000000000000012",
+      "plan": "00000000000000000000000000000022",
+      "outcome": "skipped",
+      "actions": [
+        {
+          "index": 0,
+          "action": "quarantine",
+          "item": "00000000000000000000000000000031",
+          "path": [
+            "home",
+            "Library",
+            "Caches",
+            "com.example.lumavane.notes"
+          ],
+          "displayPath": "~/Library/Caches/com.example.lumavane.notes",
+          "result": "skipped",
+          "reason": {
+            "kind": "skip",
+            "code": "in-use"
+          }
+        }
+      ],
+      "done": 0,
+      "bytes": 0,
+      "needsAttention": []
+    }
+  },
+  "restoreChanged": {
+    "status": "finished",
+    "result": {
+      "kind": "restore",
+      "job": "00000000000000000000000000000012",
+      "plan": "00000000000000000000000000000022",
+      "outcome": "completed",
+      "actions": [
+        {
+          "index": 0,
+          "action": "restore",
+          "item": "00000000000000000000000000000031",
+          "path": [
+            "home",
+            "Library",
+            "Caches",
+            "com.example.lumavane.notes"
+          ],
+          "displayPath": "~/Library/Caches/com.example.lumavane.notes",
+          "result": "done",
+          "reason": {
+            "kind": "changed-in-recovery"
+          }
+        }
+      ],
+      "done": 1,
+      "bytes": 48000,
+      "needsAttention": []
+    }
+  },
+  "purgeSkipped": {
+    "status": "finished",
+    "result": {
+      "kind": "purge",
+      "job": "00000000000000000000000000000012",
+      "plan": "00000000000000000000000000000022",
+      "outcome": "skipped",
+      "actions": [
+        {
+          "index": 0,
+          "action": "purge",
+          "item": "00000000000000000000000000000031",
+          "path": null,
+          "displayPath": null,
+          "result": "skipped",
+          "reason": {
+            "kind": "skip",
+            "code": "stale"
+          }
+        }
+      ],
+      "done": 0,
+      "bytes": 0,
+      "needsAttention": []
+    }
+  }
+}

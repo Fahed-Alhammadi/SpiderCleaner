@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>SpiderCleaner: uninstall apps and review what they leave behind</title>
+  <meta name="description" content="SpiderCleaner is a free, open-source desktop app in development. It will uninstall applications with the system's own method, show what they left behind and move it to a recovery folder.">
+  <meta name="theme-color" content="#192433">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="SpiderCleaner">
+  <meta property="og:description" content="Uninstall an app, review what it left behind, and move it to a recovery folder. Free and open source. In development.">
+  <meta property="og:image" content="https://fahed-alhammadi.github.io/SpiderCleaner/images/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The SpiderCleaner icon, a golden brush sweeping a white web on a blue square, next to the name SpiderCleaner.">
+  <meta property="og:url" content="https://fahed-alhammadi.github.io/SpiderCleaner/">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://fahed-alhammadi.github.io/SpiderCleaner/">
+  <link rel="icon" href="images/favicon-64.png" type="image/png">
+  <link rel="apple-touch-icon" href="images/icon-180.png">
+  <link rel="preload" href="fonts/bricolage-700.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/atkinson-next-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <div class="band" id="top">
+    <svg class="web" viewBox="0 0 520 520" aria-hidden="true"><path d="M520 0L20 9M520 0L109 126M520 0L89 291M520 0L231 370M520 0L335 507M520 0L495 479M435 1Q455 10 450 21M450 21Q460 30 447 49M447 49Q469 47 471 63M471 63Q486 63 489 86M489 86Q505 70 516 81M355 3Q394 19 384 41M384 41Q403 58 378 96M378 96Q420 92 425 122M425 122Q454 122 459 167M459 167Q491 137 512 158M270 4Q329 28 314 63M314 63Q343 87 304 145M304 145Q369 139 375 185M375 185Q420 184 428 254M428 254Q476 207 507 240M180 6Q260 38 240 85M240 85Q279 119 227 198M227 198Q314 189 323 252M323 252Q385 251 394 345M394 345Q460 282 503 326M90 8Q191 49 166 108M166 108Q216 150 149 250M149 250Q260 239 271 319M271 319Q349 317 361 436M361 436Q444 356 498 412"/></svg>
+
+    <header class="site-header">
+      <div class="wrap header-row">
+        <a class="brand" href="./" aria-label="SpiderCleaner home">
+          <img src="images/favicon-64.png" alt="" width="32" height="32">
+          <span>SpiderCleaner</span>
+        </a>
+        <nav aria-label="Main">
+          <a class="opt" href="#how">How it will work</a>
+          <a class="opt" href="#screens">Screens</a>
+          <a class="opt" href="#platforms">Platforms</a>
+          <a class="opt" href="privacy.html">Privacy</a>
+          <a class="repo" href="https://github.com/Fahed-Alhammadi/SpiderCleaner">GitHub</a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="hero">
+      <div class="wrap hero-grid">
+        <div>
+          <h1>Uninstall an app. Then see what it left behind.</h1>
+          <p class="lede">SpiderCleaner will be a free desktop app for macOS, Linux and Windows. It removes an application with the system's own uninstall method, checks that it is gone, and shows you the files that stayed. What you choose moves to a recovery folder, so you can put it back.</p>
+          <div class="status">
+            <p><strong>In development.</strong> There is no download yet. The app is built for all three systems and was tested with dummy applications on Linux and on Windows. The part for macOS was tested with made-up systems only and has not run on a real Mac yet.</p>
+          </div>
+          <div class="actions">
+            <a class="button solid" href="https://github.com/Fahed-Alhammadi/SpiderCleaner">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></svg>
+              Follow the work on GitHub
+            </a>
+            <a class="button line" href="#how">How it will work</a>
+          </div>
+        </div>
+        <img class="hero-icon" src="images/icon-512.webp" width="512" height="512" alt="The SpiderCleaner icon: a golden brush sweeping a white web off a blue square." fetchpriority="high">
+      </div>
+    </div>
+  </div>
+
+  <main id="main">
+    <section class="section" id="how" aria-labelledby="how-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="how-title">Three steps, in this order</h2>
+          <p>An uninstaller that guesses can break other apps. So SpiderCleaner is planned around a fixed order, and you confirm each step.</p>
+        </div>
+        <ol class="steps">
+          <li>
+            <h3>Uninstall with the system's own method</h3>
+            <p>SpiderCleaner asks the system or the app's own uninstaller to remove the application. Then it checks that the application is really gone. If the uninstall fails, nothing else happens.</p>
+          </li>
+          <li>
+            <h3>Review what is left</h3>
+            <p>You get a list of what the app left behind, such as caches, logs and settings. Each entry shows where it is and why it is on the list. Nothing is removed without your choice.</p>
+          </li>
+          <li>
+            <h3>Move it to recovery, restore if needed</h3>
+            <p>The leftovers you choose are moved into a recovery folder, not deleted. If something is missing later, you restore it to its old place.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="section tint" id="screens" aria-labelledby="screens-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="screens-title">What it looks like today</h2>
+          <p>These pictures show the app's own interface with sample data. A browser drew them, so that they are sharp, and so they have no window frame. Every application in them is made up, and the app says so in the bar at the top.</p>
+        </div>
+        <ul class="shots">
+          <li>
+            <picture>
+              <source srcset="images/screen-applications-dark.webp" media="(prefers-color-scheme: dark)">
+              <img src="images/screen-applications.webp" width="1120" height="760" loading="lazy" alt="The SpiderCleaner interface with a list of sample applications: name, publisher, version, source, and a status for those that cannot be uninstalled.">
+            </picture>
+            <div>
+              <h3>The list</h3>
+              <p>Every application with its version and source, and the reason when it cannot be uninstalled.</p>
+            </div>
+          </li>
+          <li>
+            <picture>
+              <source srcset="images/screen-leftovers-dark.webp" media="(prefers-color-scheme: dark)">
+              <img src="images/screen-leftovers.webp" width="1120" height="760" loading="lazy" alt="The leftovers of a removed sample application in groups. The two caches are chosen. Logs, settings and data are listed and not chosen. Each entry has its path, size and the reason.">
+            </picture>
+            <div>
+              <h3>The review</h3>
+              <p>What the application left behind, in groups, each entry with the reason it is on the list.</p>
+            </div>
+          </li>
+          <li>
+            <picture>
+              <source srcset="images/screen-recovery-dark.webp" media="(prefers-color-scheme: dark)">
+              <img src="images/screen-recovery.webp" width="1120" height="760" loading="lazy" alt="The recovery folder with the two items that were moved: original place, application, category, size and date, and the buttons Restore and Delete for good.">
+            </picture>
+            <div>
+              <h3>The recovery folder</h3>
+              <p>What you moved, with the place it came from. Restore puts it back. Deleting for good is a step of its own.</p>
+            </div>
+          </li>
+        </ul>
+        <p class="note">These pictures show sample data. On a real computer the app lists what is installed there, and says for each application whether it can uninstall it and why not.</p>
+      </div>
+    </section>
+
+    <section class="section" id="leftovers" aria-labelledby="leftovers-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="leftovers-title">Careful by default</h2>
+          <p>Not every leftover is safe to remove. The review sorts them into groups and selects only verified caches for you.</p>
+        </div>
+        <div class="table-scroll">
+          <table role="table" aria-labelledby="leftovers-title">
+            <thead role="rowgroup">
+              <tr role="row"><th scope="col" role="columnheader">Group</th><th scope="col" role="columnheader">What it is</th><th scope="col" role="columnheader">In the review</th></tr>
+            </thead>
+            <tbody role="rowgroup">
+              <tr role="row">
+                <th scope="row" role="rowheader">Caches</th>
+                <td class="what" role="cell" data-label="What it is">Files the removed app could make again at any time.</td>
+                <td role="cell" data-label="In the review"><span class="choice">Selected for you</span> You can clear the selection.</td>
+              </tr>
+              <tr role="row">
+                <th scope="row" role="rowheader">Logs</th>
+                <td class="what" role="cell" data-label="What it is">Records the removed app wrote while it ran. Shown in the same group as the caches.</td>
+                <td role="cell" data-label="In the review"><span class="choice">Not selected</span> You decide for each entry.</td>
+              </tr>
+              <tr role="row">
+                <th scope="row" role="rowheader">Settings and app data</th>
+                <td class="what" role="cell" data-label="What it is">Preferences and data the app saved for itself. You may want them if you install the app again.</td>
+                <td role="cell" data-label="In the review"><span class="choice">Not selected</span> You decide for each entry.</td>
+              </tr>
+              <tr role="row">
+                <th scope="row" role="rowheader">Unclear owner</th>
+                <td class="what" role="cell" data-label="What it is">Files that look related but could belong to another app.</td>
+                <td role="cell" data-label="In the review"><span class="choice">Shown only</span> They cannot be selected.</td>
+              </tr>
+              <tr role="row">
+                <th scope="row" role="rowheader">Protected</th>
+                <td class="what" role="cell" data-label="What it is">System files, files of other apps and your own documents.</td>
+                <td role="cell" data-label="In the review"><span class="choice">Never touched</span> SpiderCleaner leaves them alone.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="note">The review works this way with sample data today. Details can change before the first release.</p>
+      </div>
+    </section>
+
+    <section class="section tint" id="rules" aria-labelledby="rules-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="rules-title">What the app is built on</h2>
+        </div>
+        <dl class="rules">
+          <div>
+            <dt>No account, no ads, no telemetry</dt>
+            <dd>The app will not ask you to sign up and will not report what you do. The only network request is the update check, and you can switch it off. See <a href="privacy.html">Privacy</a>.</dd>
+          </div>
+          <div>
+            <dt>Recovery, with clear limits</dt>
+            <dd>Restore brings back the leftover files you moved. It does not bring back the application itself. For that, install the app again.</dd>
+          </div>
+          <div>
+            <dt>No scores and no scare screens</dt>
+            <dd>There will be no health score, no countdown and no upgrade banner. The app shows what it found and what it did, including what failed.</dd>
+          </div>
+          <div>
+            <dt>Free and open source</dt>
+            <dd>The code is under the <a href="https://github.com/Fahed-Alhammadi/SpiderCleaner/blob/main/LICENSE">MIT license</a>. You can read what the app does before you trust it with your computer.</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="section" id="platforms" aria-labelledby="platforms-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="platforms-title">What each system can do</h2>
+          <p>One app for three systems. It uses the way each system has for removing an application, and lists the rest with the reason.</p>
+        </div>
+        <ol class="platforms">
+          <li>
+            <span class="order">Tested with made-up systems only</span>
+            <h3>macOS</h3>
+            <p>macOS 15 or later. Applications that belong to you are moved to the Trash by the system. App Store applications, installer packages, Homebrew casks and applications of the system are listed only. Leftovers are looked for in eight places of your Library folder. This part has not run on a real Mac yet: the author tests it by hand after the first release.</p>
+          </li>
+          <li>
+            <span class="order">Tested with dummy packages</span>
+            <h3>Linux</h3>
+            <p>Ubuntu 26.04 and 24.04, and Debian 13. Debian packages are removed by the package system through the system's password prompt, Flatpaks of your user without one. Snaps and Flatpaks for all users are listed only. The data folder of a Flatpak is the one place looked at for leftovers.</p>
+          </li>
+          <li>
+            <span class="order">Tested with dummy programs</span>
+            <h3>Windows</h3>
+            <p>Windows 11. The program's own uninstaller runs, with its own windows, or Windows Installer for an MSI product. Apps from the Microsoft Store are not listed. The install folder a program left behind in your profile can be moved to the recovery folder. Folders that are only named like the program are shown and cannot be chosen, and nothing in Program Files is touched.</p>
+          </li>
+        </ol>
+        <p class="note">No release exists yet. "Tested" means: a build ran on that system and removed dummy applications that the test had installed itself. On Windows one MSI product was removed too: a dummy made for the test, installed for the current user. The password dialog of a Linux desktop and a prompt for administrator rights on Windows have not been seen yet.</p>
+      </div>
+    </section>
+
+    <section class="section tint" id="status" aria-labelledby="status-title">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 id="status-title">Where the project is</h2>
+          <p>The app exists for macOS, Linux and Windows. It is not released, and there is no release date.</p>
+        </div>
+        <ul class="progress">
+          <li><span class="state">Done</span><p>The foundation: the project layout, the automatic checks and this website. The checks run on GitHub from the first upload on.</p></li>
+          <li><span class="state">Done</span><p>The engine and every screen: uninstall, check, the leftover review, the recovery folder, restore and history. Tested with made-up applications in a test folder.</p></li>
+          <li><span class="state">Done</span><p>The parts that read and uninstall real applications on Linux and Windows, and move their leftovers. Tested with dummy applications in throwaway containers and on a test machine.</p></li>
+          <li><span class="state">Written</span><p>The part for macOS. It was tested with made-up systems only and has not run on a real Mac yet. Its test on a hosted test machine runs with the first upload of the project, and the author tests it by hand on his own Mac after the first release.</p></li>
+          <li><span class="state">No download</span><p>The first release will appear on GitHub. Until then there is nothing to install.</p></li>
+        </ul>
+        <a class="text-link" href="https://github.com/Fahed-Alhammadi/SpiderCleaner">See the source code and the progress on GitHub</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-row">
+      <p>© 2026 Fahed Alhammadi</p>
+      <nav aria-label="Footer">
+        <a href="https://github.com/Fahed-Alhammadi/SpiderCleaner">Source code</a>
+        <a href="https://github.com/Fahed-Alhammadi/SpiderCleaner/blob/main/LICENSE">MIT license</a>
+        <a href="privacy.html">Privacy</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

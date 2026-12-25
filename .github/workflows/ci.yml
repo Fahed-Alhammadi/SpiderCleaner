@@ -1,0 +1,502 @@
+name: CI
+
+# Runs on every push to a branch and every pull request, with no path filter. A tag starts no run: its commit
+# was tested when it was pushed to main, and the release workflow asks for that run.
+# - test (Ubuntu, macOS, Windows): frontend type check, unit tests and build, then rustfmt (Ubuntu only),
+#   clippy and cargo test for the whole workspace (crates/ and desktop/src-tauri), and the crates that have
+#   code only a release build contains once more as a release build. On Windows some tests make symbolic
+#   links: a hosted runner may (it works as an administrator), a normal account needs Developer Mode.
+#   On Ubuntu it also checks that the third-party notices fit the lock files, and mounts a small volume and a
+#   folder on several volumes for the full-disk tests and the cross-volume tests, and one volume behind two
+#   loop devices for the remount test. A step after each proves that these tests ran and did not only pass.
+# - real-macos, real-linux, real-linux-app, real-windows: the adapters against a real system, with dummy
+#   applications the tests make themselves, on machines that are thrown away afterwards (a hosted runner, or a
+#   container on one). These are the only places where the bindings to a real system are executed for macOS,
+#   and they never run on a developer's own computer.
+# - window-layout: the interface in a small window and at 200 percent, drawn by Chromium in the Playwright
+#   container image with the sample backend (desktop/tests/window-measure.mjs). It measures a browser, not
+#   the web view of each system. The same job measures the website (Website/) at every width from 320 to
+#   1440 px (scripts/website-measure.mjs).
+# - lint: actionlint over the workflow files, shellcheck over the scripts the real tests use.
+# - audit: cargo audit and npm audit (runtime dependencies) on every run and weekly; the weekly run opens one
+#   issue when it finds an advisory.
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer run of the same branch or pull request cancels the older one. The event name is part of the group, so
+# the weekly audit and a push to main do not cancel each other.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    if: github.event_name != 'schedule'
+    runs-on: ${{ matrix.os }}
+    # Long on purpose until a first run was timed: from an empty cache this job compiles the workspace as a
+    # debug build and then nine packages once more as a release build (one codegen unit and link-time
+    # optimisation, Cargo.toml). Nobody has measured that on a hosted Windows runner. Lower it when the
+    # first runs show the real numbers (docs/releasing.md, "The first runs on GitHub").
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        # ubuntu-latest is Ubuntu 26.04 and macos-26 is Apple silicon (runner-images, checked 2026-12-24).
+        os: [ubuntu-latest, macos-26, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # What Tauri 2 needs to compile on Debian and Ubuntu (tauri.app, Prerequisites).
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential curl wget file libwebkit2gtk-4.1-dev \
+            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      # The version comes from rust-toolchain.toml. rustfmt and clippy are added here in case the file does not
+      # list them.
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install
+          rustup component add rustfmt clippy
+          rustc --version
+          cargo --version
+      # cache-on-failure: what was compiled is kept when a later step fails, so a failed first run does not
+      # start from nothing again.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-on-failure: true
+      - run: npm ci
+        working-directory: desktop
+      - run: npm run typecheck
+        working-directory: desktop
+      - run: npm test
+        working-directory: desktop
+      # A release build of the Tauri crate embeds desktop/dist; the debug builds and tests below do not need it.
+      - run: npm run build
+        working-directory: desktop
+      - name: cargo fmt
+        if: runner.os == 'Linux'
+        run: cargo fmt --all --check
+      # The notices the app shows in About must list exactly the packages of the two lock files. The sources
+      # of the crates are needed to read their license files. A pull request of Dependabot that changes a
+      # crate the app links or a package of the interface fails here until the file is written again on its
+      # branch: docs/releasing.md, "A pull request of Dependabot".
+      - name: Third-party notices are up to date
+        if: runner.os == 'Linux'
+        run: |
+          cargo fetch --locked
+          node scripts/third-party-notices.mjs --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      # A volume of 6 MB for the four tests that fill a disk to the last byte (crates/engine/tests/e2e/review.rs).
+      # Without the variable those tests print that they did not run.
+      - name: A small volume for the full-disk tests
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p "$RUNNER_TEMP/small"
+          sudo mount -t tmpfs -o "size=6m,uid=$(id -u),gid=$(id -g),mode=700" tmpfs "$RUNNER_TEMP/small"
+          echo "SPIDERCLEANER_TEST_SMALL_ROOT=$RUNNER_TEMP/small" >> "$GITHUB_ENV"
+      # A folder that spans three volumes for the cross-volume tests (crates/fsops and crates/recovery): the
+      # rule "a leftover on another volume is shown and never moved, and nothing is copied". Without the
+      # variable those tests print that they did not run.
+      - name: A folder on several volumes for the cross-volume tests
+        if: runner.os == 'Linux'
+        run: |
+          split="$RUNNER_TEMP/split"
+          mkdir -p "$split/other" "$split/priv/items/mnt"
+          for mount in "$split/other" "$split/priv/items/mnt"; do
+            sudo mount -t tmpfs -o "size=16m,uid=$(id -u),gid=$(id -g),mode=700" tmpfs "$mount"
+          done
+          echo "SPIDERCLEANER_TEST_SPLIT_ROOT=$split" >> "$GITHUB_ENV"
+      - run: cargo test --workspace --locked
+      # The two tests above must really have run on Linux: a variable that is not passed on would turn them
+      # into tests that pass without testing.
+      - name: The cross-volume tests ran
+        if: runner.os == 'Linux'
+        run: |
+          cargo test --locked -p spidercleaner-fsops -p spidercleaner-recovery -- --nocapture another_volume 2>&1 | tee "$RUNNER_TEMP/split.log"
+          if grep -q 'did not run' "$RUNNER_TEMP/split.log"; then
+            echo "::error::A cross-volume test did not run"; exit 1
+          fi
+          [ "$(grep -c 'another_volume.* ok$' "$RUNNER_TEMP/split.log")" -ge 2 ] \
+            || { echo "::error::Expected two cross-volume tests to pass"; exit 1; }
+      # The same for the four tests on the small volume: one fills it and checks that a move loses nothing,
+      # one opens, plans and deletes for good on the full volume, one uninstalls on it, one starts a second
+      # time on it. The number is the number of tests in that file that ask for the variable (a test of the
+      # interface counts them).
+      - name: The full-disk tests ran
+        if: runner.os == 'Linux'
+        run: |
+          cargo test --locked -p spidercleaner-engine --test e2e -- --nocapture full_disk 2>&1 | tee "$RUNNER_TEMP/small.log"
+          if grep -q 'did not run' "$RUNNER_TEMP/small.log"; then
+            echo "::error::A full-disk test did not run"; exit 1
+          fi
+          [ "$(grep -c 'full_disk.* ok$' "$RUNNER_TEMP/small.log")" -ge 4 ] \
+            || { echo "::error::Expected four full-disk tests to pass"; exit 1; }
+      # The remount test of the recovery crate (crates/recovery/src/tests/volume.rs): one ext4 image behind
+      # two loop devices. The test mounts it through the first, moves items into the recovery folder,
+      # unmounts, mounts it through the second, and restores and deletes. The files keep their numbers and
+      # the volume gets another one. The test calls mount and umount itself and runs as the normal user, so
+      # two small wrappers in front of PATH hand exactly these two programs to sudo, for this step only. The
+      # top folder of the image belongs to the user who runs the tests. A loop device keeps its own copy of
+      # blocks it has read, so the wrapper drops that copy before a mount: the second device must read what
+      # was written through the first.
+      # The variable is set for this step only: in the run of the whole workspace above this test prints
+      # that it did not run, and that is expected there.
+      - name: The remount test (one volume behind two devices)
+        if: runner.os == 'Linux'
+        run: |
+          work="$RUNNER_TEMP/remount"
+          mkdir -p "$work/bin" "$work/mnt"
+          truncate -s 32M "$work/volume.img"
+          mkfs.ext4 -q -F -E "root_owner=$(id -u):$(id -g)" "$work/volume.img"
+          first="$(sudo losetup --find --show "$work/volume.img")"
+          second="$(sudo losetup --find --show "$work/volume.img")"
+          mount_real="$(command -v mount)"
+          umount_real="$(command -v umount)"
+          cat > "$work/bin/mount" <<WRAP
+          #!/bin/sh
+          for arg in "\$@"; do if [ -b "\$arg" ]; then sudo blockdev --flushbufs "\$arg"; fi; done
+          exec sudo $mount_real "\$@"
+          WRAP
+          cat > "$work/bin/umount" <<WRAP
+          #!/bin/sh
+          exec sudo $umount_real "\$@"
+          WRAP
+          chmod +x "$work/bin/mount" "$work/bin/umount"
+          status=0
+          PATH="$work/bin:$PATH" SPIDERCLEANER_TEST_REMOUNT="$first:$second:$work/mnt" \
+            cargo test --locked -p spidercleaner-recovery --lib -- --nocapture a_volume_mounted_again 2>&1 \
+            | tee "$RUNNER_TEMP/remount.log" || status=$?
+          # Whatever happened: nothing stays mounted and both devices are given back.
+          sudo umount -R "$work/mnt" 2>/dev/null || true
+          sudo losetup -d "$first" "$second"
+          [ "$status" = 0 ] || exit "$status"
+          if grep -q 'did not run' "$RUNNER_TEMP/remount.log"; then
+            echo "::error::The remount test did not run"; exit 1
+          fi
+          [ "$(grep -c 'a_volume_mounted_again.* ok$' "$RUNNER_TEMP/remount.log")" -ge 1 ] \
+            || { echo "::error::Expected the remount test to pass"; exit 1; }
+      # Once more as a release build, for the crates that have code only a release build contains: the
+      # function that opens a real folder, the runner that starts real programs, the binding of each adapter
+      # and the app's module for a real system. The app's release build embeds desktop/dist (built above).
+      # Some rules are different there: a release build with the released identifier passes the safety gate,
+      # and must still open nothing it was not handed and show no sample data. These tests use temporary
+      # folders and a consent that answers by itself. SPIDERCLEANER_REAL_TESTS is not set here, so every test
+      # that would touch the real system of the runner prints "NOT RUN" and returns: those run in the jobs
+      # below.
+      - name: cargo test (release build)
+        run: >-
+          cargo test --release --locked
+          -p spidercleaner-core -p spidercleaner-fsops -p spidercleaner-platform -p spidercleaner-engine
+          -p spidercleaner-adapter-macos -p spidercleaner-adapter-linux -p spidercleaner-adapter-windows
+          -p spidercleaner-winsys -p spidercleaner
+
+  # The macOS adapter against a real macOS. A release test build makes dummy applications (bundles named
+  # "Example ....app"), lists them, moves one to the Trash with the system's own interface and looks again. It
+  # touches nothing but its own dummies. This is the only place where the binding to real macOS
+  # (crates/adapter-macos/src/real.rs) is executed. It must never be run on a developer's Mac: a release build
+  # passes the safety gate there. The tests return at once unless GITHUB_ACTIONS is "true" and
+  # SPIDERCLEANER_REAL_TESTS is "throwaway-machine".
+  # It also starts a dummy application and sees it refused while it runs, asks Launch Services about a second
+  # copy outside the Applications folders, and puts a dummy cask into Homebrew's Caskroom if the runner has one.
+  # What this job cannot show, and what stays for a test by hand on a Mac in daily use: the refusal for a
+  # missing "App Management" permission (the dummies are unsigned and made by the same user), "Full Disk
+  # Access" and the system's own question in front of ~/Library/Containers, and "Put Back" in Finder.
+  real-macos:
+    name: Real macOS (dummy application to the Trash)
+    if: github.event_name != 'schedule'
+    # macos-26 is Apple silicon (runner-images, checked 2026-12-24).
+    runs-on: macos-26
+    # A release build from an empty cache. Not timed on a hosted runner yet: see the test job.
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The version comes from rust-toolchain.toml.
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install
+          rustc --version
+          cargo --version
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: real-macos
+          cache-on-failure: true
+      - name: What the runner is
+        run: |
+          sw_vers
+          id
+          ls -ld /Applications "$HOME/Applications" 2>&1 || true
+      # A bundle that root owns, to see that it is listed read-only and refused. Only root can make one.
+      - name: A dummy application owned by root
+        run: |
+          bundle="/Applications/Example Root Tool.app"
+          sudo mkdir -p "$bundle/Contents"
+          sudo tee "$bundle/Contents/Info.plist" > /dev/null <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleIdentifier</key>
+            <string>com.example.spidercleaner-real-test.root-tool</string>
+            <key>CFBundleName</key>
+            <string>Example Root Tool</string>
+            <key>CFBundleShortVersionString</key>
+            <string>1.0</string>
+          </dict>
+          </plist>
+          PLIST
+          sudo chown -R root:wheel "$bundle"
+          ls -ld "$bundle"
+      # A release test build: the logic tests, the test that this build can name the binding, and the real
+      # tests, one at a time.
+      - name: cargo test (macOS adapter, release build, real tests)
+        env:
+          SPIDERCLEANER_REAL_TESTS: throwaway-machine
+        run: >-
+          cargo test --release --locked -p spidercleaner-adapter-macos
+          -- --test-threads=1 --nocapture
+      - name: What is left
+        if: always()
+        run: |
+          ls -lad /Applications/Example*.app 2>&1 || true
+          ls -la "$HOME/Applications" 2>&1 || true
+          ls -la "$HOME/.Trash" 2>&1 || true
+
+  # The Linux adapter against real dpkg, apt and Flatpak, with dummy packages that the test builds itself.
+  # Each distribution gets a throwaway container that is removed afterwards. The runner itself is not changed.
+  # Each container makes two passes. First with a stand-in for /usr/bin/pkexec that runs its arguments as
+  # root: it proves the exact command. Then with the real pkexec, a real polkitd and the action file the
+  # .deb ships, and a rule that exists only in that container and answers for the tester.
+  # What it does not test: the password dialog of a desktop. A container has no desktop session.
+  # The same script runs by hand: crates/adapter-linux/tests/real/run.sh
+  real-linux:
+    name: Real Linux (${{ matrix.image }})
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    # No build cache here: the release test build is compiled in a container on every run.
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['ubuntu:26.04', 'ubuntu:24.04', 'debian:13']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Builds the release test binary in an ubuntu:24.04 container, then runs it in a container of the
+      # distribution under test. Docker is part of the runner image.
+      - name: Run the real tests in a throwaway container
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: sh crates/adapter-linux/tests/real/run.sh "$IMAGE"
+
+  # The apt flow through the app layer: a release build of the app's own tests, built and run inside one
+  # throwaway container, uninstalls a dummy package (through the stand-in for pkexec) and a dummy Flatpak as
+  # the window would, and checks the text of the confirmation, the exact command and what dpkg says afterwards.
+  # The same script runs by hand: scripts/real-linux-app.sh
+  real-linux-app:
+    name: Real Linux (apt flow through the app, container)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    # No build cache here either: the app's release test build is compiled in the container on every run.
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and run in a throwaway container
+        run: sh scripts/real-linux-app.sh
+
+  # The Windows adapter against a real Windows: the registry of the runner is read, and dummy applications
+  # that the test registers are uninstalled through their own uninstaller. Nothing else on the runner is
+  # uninstalled. winsys starts real programs in a Job Object here. A hosted runner works with administrator
+  # rights, and SpiderCleaner runs no entry of the current user then: so here the dummies are entries of the
+  # machine (64-bit view), and one test sees an entry of the current user refused. Without administrator
+  # rights (the test machine's desktop session) the same tests use entries of the current user.
+  # tests/real_windows_cleanup.rs also runs here: a dummy leaves its install folder in the runner's own
+  # AppData\Local\Programs, and the engine finds it, moves it into a recovery folder, restores it and
+  # deletes it for good. The command has no --test filter on purpose: the dummy uninstaller is an example
+  # of the crate, and cargo builds examples only for a whole test run of the package.
+  real-windows:
+    name: Real Windows (dummy applications)
+    if: github.event_name != 'schedule'
+    runs-on: windows-latest
+    # A release build from an empty cache. Not timed on a hosted runner yet: see the test job.
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install
+          rustc --version
+          cargo --version
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: real-windows
+          cache-on-failure: true
+      - name: cargo test (Windows adapter and winsys, release build, real tests)
+        env:
+          SPIDERCLEANER_REAL_TESTS: throwaway-machine
+        run: >-
+          cargo test --release --locked -p spidercleaner-adapter-windows -p spidercleaner-winsys
+          -- --test-threads=1 --nocapture
+
+  # The interface in a small window and at 200 percent (desktop/tests/window-measure.mjs): the page never
+  # scrolls as a whole, every control can be reached and is not cut or covered, no text is cut, and the Tab
+  # key reaches every control. Chromium draws the app's own screens from a build with the sample backend
+  # (vite build --mode mock). It ends with an error on any finding and names each one in the log.
+  # It runs in the Playwright container image, which brings Chromium and its fonts, so the result does not
+  # change with the runner image. The image has no playwright-core: the step installs the version the image
+  # was made for. The image is pinned by tag and digest, and PLAYWRIGHT_VERSION must be the version in the
+  # tag (a test in desktop/tests/release-scripts.test.ts holds them together). Dependabot does not see this
+  # pin: raise the tag, the digest and the version together by hand (docs/releasing.md).
+  # The digest is the one of the image index: docker buildx imagetools inspect <image>:<tag>
+  # What it does not show: the web view of each system (WebKitGTK, WKWebView, WebView2) and a screen reader.
+  # The website is measured in the same job, with the same browser and library
+  # (scripts/website-measure.mjs): both pages at every width from 320 to 1440 px. No sideways scroll, a
+  # header in one row with nothing on top of another thing, no text cut, no table wider than the page.
+  # It is a step here and not a job of its own, so the release gate asks for it with this job. The job's
+  # name stays as it is: the gate in release.yml looks for the name.
+  # The workflow Website (pages.yml) publishes on a push to main without waiting for this job. A finding
+  # here means the page that is already public has the fault: fix it with the next push.
+  window-layout:
+    name: Window layout (small window and 200 percent)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      # Playwright v1.66.1 (the newest stable, looked up 2026-12-25). It brings Node 26, as the test job uses.
+      image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+      # The user of the runner, not root (Playwright's own advice for this image on GitHub).
+      options: --user 1001
+    env:
+      PLAYWRIGHT_VERSION: 1.66.1
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm ci
+        working-directory: desktop
+      - name: The interface with the sample backend
+        working-directory: desktop
+        run: npx vite build --mode mock --outDir "$RUNNER_TEMP/mock"
+      # Only the library, exactly the version of the image. It downloads no browser and runs no script.
+      - name: playwright-core, the version of the image
+        id: playwright
+        run: >-
+          npm install --prefix "$RUNNER_TEMP/playwright" --no-save --no-audit --no-fund --ignore-scripts
+          "playwright-core@$PLAYWRIGHT_VERSION"
+      # RUNNER_TEMP from the shell: inside a container the runner.temp of an expression is the path outside.
+      - name: Measure the window
+        working-directory: desktop
+        run: PLAYWRIGHT_CORE="$RUNNER_TEMP/playwright/" node tests/window-measure.mjs "$RUNNER_TEMP/mock" "$RUNNER_TEMP/measure"
+      # It runs when the window had a finding too: the two measurements do not depend on each other.
+      - name: Measure the website
+        if: ${{ !cancelled() && steps.playwright.outcome == 'success' }}
+        run: PLAYWRIGHT_CORE="$RUNNER_TEMP/playwright/" node scripts/website-measure.mjs Website "$RUNNER_TEMP/website-measure"
+
+  lint:
+    name: Lint workflows
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      # actionlint v1.7.12 (commit 914e7df21a07ef503a81201c76d2b11c789d3fca). The checksum is the one of
+      # actionlint_1.7.12_linux_amd64.tar.gz in the release's checksums file. Dependabot does not see this pin:
+      # raise the version and the checksum together by hand.
+      ACTIONLINT_VERSION: 1.7.12
+      ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: actionlint
+        run: |
+          file="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -sSfL -o "$RUNNER_TEMP/$file" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/$file"
+          echo "$ACTIONLINT_SHA256  $RUNNER_TEMP/$file" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/$file" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color
+      # The scripts that prepare and run the real tests. shellcheck is part of the runner image.
+      - name: shellcheck
+        run: shellcheck crates/adapter-linux/tests/real/*.sh scripts/*.sh
+
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # The weekly run opens an issue when it finds an advisory.
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
+        with:
+          tool: cargo-audit
+      # The advisory database is fetched first, so a fetch failure does not count as an advisory below.
+      - name: Fetch the advisory database
+        run: git clone --depth 1 https://github.com/rustsec/advisory-db.git ~/.cargo/advisory-db
+      # Fails on vulnerabilities only; "unmaintained" warnings are printed but do not fail.
+      - name: cargo audit
+        id: cargo
+        run: cargo audit --no-fetch --file Cargo.lock
+      # Runtime dependencies only (what package.json lists under "dependencies": the packages bundled into the
+      # web UI). Build tools do not ship in the app. Fails from "moderate" up.
+      - name: npm audit (runtime dependencies)
+        id: npm
+        if: always()
+        working-directory: desktop
+        run: npm audit --omit=dev --audit-level=moderate
+      # Only when an audit itself failed (not an install or advisory-database fetch failure). One open issue at a
+      # time: a later weekly failure with the issue still open adds nothing.
+      - name: Open an issue for the advisory
+        if: >-
+          always() && github.event_name == 'schedule' &&
+          (steps.cargo.outcome == 'failure' || steps.npm.outcome == 'failure')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Security audit: vulnerable dependency"
+          open="$(gh issue list --state open --search "\"$title\" in:title" --json number --jq 'length')"
+          if [ "$open" != "0" ]; then echo "An audit issue is already open"; exit 0; fi
+          gh issue create --title "$title" --body "The weekly \`cargo audit\` / \`npm audit --omit=dev\` found an advisory: $RUN_URL"

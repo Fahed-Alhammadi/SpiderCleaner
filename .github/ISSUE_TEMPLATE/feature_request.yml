@@ -1,0 +1,26 @@
+name: Suggestion
+description: Something SpiderCleaner should do, or do better.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        SpiderCleaner is at its beginning. The planned features and the things it will not do are in [docs/features.md](https://github.com/Fahed-Alhammadi/SpiderCleaner/blob/main/docs/features.md). Please look there first.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Tell us about the situation, not only about the solution. Often there is more than one way.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: How do you manage today?
+      description: Another tool, a workaround, or not at all.

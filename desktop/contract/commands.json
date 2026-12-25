@@ -1,0 +1,39 @@
+{
+  "commands": [
+    "app_state",
+    "refresh_state",
+    "list_apps",
+    "list_removals",
+    "list_recovery",
+    "list_history",
+    "app_detail",
+    "plan_uninstall",
+    "scan_leftovers",
+    "plan_cleanup",
+    "plan_restore",
+    "plan_purge",
+    "plan_purge_changed",
+    "discard_plan",
+    "run_plan",
+    "cancel_job",
+    "rebuild_journal",
+    "reset_sample_data",
+    "sample_play_restart",
+    "get_settings",
+    "set_settings",
+    "about_info",
+    "about_document",
+    "open_link",
+    "open_settings",
+    "update_state",
+    "update_check",
+    "update_download",
+    "update_restart"
+  ],
+  "events": [
+    "app-state",
+    "job-progress",
+    "update-state",
+    "navigate"
+  ]
+}

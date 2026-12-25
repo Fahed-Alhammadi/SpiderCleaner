@@ -1,0 +1,1121 @@
+{
+  "macos": {
+    "com.example.brightmere.calendar": {
+      "candidates": [
+        {
+          "blocked": null,
+          "bytes": 46080,
+          "category": "data",
+          "class": "verified-app-data",
+          "displayPath": "~/Library/Application Support/com.example.brightmere.calendar",
+          "entries": 3,
+          "evidence": {
+            "contradictions": [],
+            "identity": "authoritative",
+            "inspectionComplete": true,
+            "root": "dedicated-app-data"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "Application Support",
+            "com.example.brightmere.calendar"
+          ],
+          "place": "mac-application-support",
+          "preselected": false,
+          "selectable": true
+        },
+        {
+          "blocked": null,
+          "bytes": 77824,
+          "category": "cache",
+          "class": "verified-transient",
+          "displayPath": "~/Library/Caches/com.example.brightmere.calendar",
+          "entries": 3,
+          "evidence": {
+            "contradictions": [],
+            "identity": "authoritative",
+            "inspectionComplete": true,
+            "root": "dedicated-transient"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "Caches",
+            "com.example.brightmere.calendar"
+          ],
+          "place": "mac-caches",
+          "preselected": true,
+          "selectable": true
+        },
+        {
+          "blocked": null,
+          "bytes": 46080,
+          "category": "data",
+          "class": "verified-app-data",
+          "displayPath": "~/Library/Containers/com.example.brightmere.calendar",
+          "entries": 3,
+          "evidence": {
+            "contradictions": [],
+            "identity": "authoritative",
+            "inspectionComplete": true,
+            "root": "dedicated-app-data"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "Containers",
+            "com.example.brightmere.calendar"
+          ],
+          "place": "mac-containers",
+          "preselected": false,
+          "selectable": true
+        },
+        {
+          "blocked": null,
+          "bytes": 77824,
+          "category": "cache",
+          "class": "verified-transient",
+          "displayPath": "~/Library/HTTPStorages/com.example.brightmere.calendar",
+          "entries": 3,
+          "evidence": {
+            "contradictions": [],
+            "identity": "authoritative",
+            "inspectionComplete": true,
+            "root": "dedicated-transient"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "HTTPStorages",
+            "com.example.brightmere.calendar"
+          ],
+          "place": "mac-http-storages",
+          "preselected": true,
+          "selectable": true
+        },
+        {
+          "blocked": null,
+          "bytes": 30720,
+          "category": "logs",
+          "class": "verified-transient",
+          "displayPath": "~/Library/Logs/com.example.brightmere.calendar",
+          "entries": 1,
+          "evidence": {
+            "contradictions": [],
+            "identity": "authoritative",
+            "inspectionComplete": true,
+            "root": "dedicated-transient"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "Logs",
+            "com.example.brightmere.calendar"
+          ],
+          "place": "mac-logs",
+          "preselected": false,
+          "selectable": true
+        },
+        {
+          "blocked": null,
+          "bytes": 3636,
+          "category": "settings",
+          "class": "verified-app-data",
+          "displayPath": "~/Library/Preferences/com.example.brightmere.calendar.plist",
+          "entries": 1,
+          "evidence": {
+            "contradictions": [],
+            "identity": "authoritative",
+            "inspectionComplete": true,
+            "root": "dedicated-app-data"
+          },
+          "kind": "file",
+          "path": [
+            "home",
+            "Library",
+            "Preferences",
+            "com.example.brightmere.calendar.plist"
+          ],
+          "place": "mac-preferences",
+          "preselected": false,
+          "selectable": true
+        },
+        {
+          "blocked": null,
+          "bytes": 8192,
+          "category": "settings",
+          "class": "verified-app-data",
+          "displayPath": "~/Library/Saved Application State/com.example.brightmere.calendar.savedState",
+          "entries": 1,
+          "evidence": {
+            "contradictions": [],
+            "identity": "authoritative",
+            "inspectionComplete": true,
+            "root": "dedicated-app-data"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "Saved Application State",
+            "com.example.brightmere.calendar.savedState"
+          ],
+          "place": "mac-saved-state",
+          "preselected": false,
+          "selectable": true
+        },
+        {
+          "blocked": null,
+          "bytes": 46080,
+          "category": "data",
+          "class": "verified-app-data",
+          "displayPath": "~/Library/WebKit/com.example.brightmere.calendar",
+          "entries": 3,
+          "evidence": {
+            "contradictions": [],
+            "identity": "authoritative",
+            "inspectionComplete": true,
+            "root": "dedicated-app-data"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "WebKit",
+            "com.example.brightmere.calendar"
+          ],
+          "place": "mac-web-kit",
+          "preselected": false,
+          "selectable": true
+        }
+      ],
+      "outside": []
+    },
+    "com.example.brightmere.tasks": {
+      "candidates": [
+        {
+          "blocked": null,
+          "bytes": 46080,
+          "category": "data",
+          "class": "uncertain",
+          "displayPath": "~/Library/Application Support/com.example.brightmere.tasks-backup",
+          "entries": 3,
+          "evidence": {
+            "contradictions": [],
+            "identity": "supporting",
+            "inspectionComplete": true,
+            "root": "dedicated-app-data"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "Application Support",
+            "com.example.brightmere.tasks-backup"
+          ],
+          "place": "mac-application-support",
+          "preselected": false,
+          "selectable": false
+        },
+        {
+          "blocked": null,
+          "bytes": 77824,
+          "category": "cache",
+          "class": "verified-transient",
+          "displayPath": "~/Library/Caches/com.example.brightmere.tasks",
+          "entries": 3,
+          "evidence": {
+            "contradictions": [],
+            "identity": "authoritative",
+            "inspectionComplete": true,
+            "root": "dedicated-transient"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "Caches",
+            "com.example.brightmere.tasks"
+          ],
+          "place": "mac-caches",
+          "preselected": true,
+          "selectable": true
+        },
+        {
+          "blocked": null,
+          "bytes": 30720,
+          "category": "logs",
+          "class": "uncertain",
+          "displayPath": "~/Library/Logs/com.example.brightmere.Tasks",
+          "entries": 1,
+          "evidence": {
+            "contradictions": [],
+            "identity": "supporting",
+            "inspectionComplete": true,
+            "root": "dedicated-transient"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "Logs",
+            "com.example.brightmere.Tasks"
+          ],
+          "place": "mac-logs",
+          "preselected": false,
+          "selectable": false
+        },
+        {
+          "blocked": null,
+          "bytes": 3309,
+          "category": "settings",
+          "class": "verified-app-data",
+          "displayPath": "~/Library/Preferences/com.example.brightmere.tasks.plist",
+          "entries": 1,
+          "evidence": {
+            "contradictions": [],
+            "identity": "authoritative",
+            "inspectionComplete": true,
+            "root": "dedicated-app-data"
+          },
+          "kind": "file",
+          "path": [
+            "home",
+            "Library",
+            "Preferences",
+            "com.example.brightmere.tasks.plist"
+          ],
+          "place": "mac-preferences",
+          "preselected": false,
+          "selectable": true
+        }
+      ],
+      "outside": []
+    },
+    "com.example.lumavane.notes": {
+      "candidates": [
+        {
+          "blocked": null,
+          "bytes": 52224,
+          "category": "data",
+          "class": "protected",
+          "displayPath": "~/Library/Application Support/com.example.lumavane.notes",
+          "entries": 3,
+          "evidence": {
+            "contradictions": [
+              "other-owner"
+            ],
+            "identity": "authoritative",
+            "inspectionComplete": true,
+            "root": "dedicated-app-data"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "Application Support",
+            "com.example.lumavane.notes"
+          ],
+          "place": "mac-application-support",
+          "preselected": false,
+          "selectable": false
+        },
+        {
+          "blocked": null,
+          "bytes": 58368,
+          "category": "data",
+          "class": "protected",
+          "displayPath": "~/Library/Application Support/com.example.lumavane.notes.helper",
+          "entries": 3,
+          "evidence": {
+            "contradictions": [
+              "other-owner"
+            ],
+            "identity": "supporting",
+            "inspectionComplete": true,
+            "root": "dedicated-app-data"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "Application Support",
+            "com.example.lumavane.notes.helper"
+          ],
+          "place": "mac-application-support",
+          "preselected": false,
+          "selectable": false
+        },
+        {
+          "blocked": null,
+          "bytes": 83968,
+          "category": "cache",
+          "class": "protected",
+          "displayPath": "~/Library/Caches/com.example.lumavane.notes",
+          "entries": 3,
+          "evidence": {
+            "contradictions": [
+              "other-owner"
+            ],
+            "identity": "authoritative",
+            "inspectionComplete": true,
+            "root": "dedicated-transient"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "Caches",
+            "com.example.lumavane.notes"
+          ],
+          "place": "mac-caches",
+          "preselected": false,
+          "selectable": false
+        },
+        {
+          "blocked": null,
+          "bytes": 90112,
+          "category": "cache",
+          "class": "protected",
+          "displayPath": "~/Library/Caches/com.example.lumavane.notes.helper",
+          "entries": 3,
+          "evidence": {
+            "contradictions": [
+              "other-owner"
+            ],
+            "identity": "supporting",
+            "inspectionComplete": true,
+            "root": "dedicated-transient"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "Caches",
+            "com.example.lumavane.notes.helper"
+          ],
+          "place": "mac-caches",
+          "preselected": false,
+          "selectable": false
+        },
+        {
+          "blocked": null,
+          "bytes": 52224,
+          "category": "data",
+          "class": "protected",
+          "displayPath": "~/Library/Containers/com.example.lumavane.notes",
+          "entries": 3,
+          "evidence": {
+            "contradictions": [
+              "other-owner"
+            ],
+            "identity": "authoritative",
+            "inspectionComplete": true,
+            "root": "dedicated-app-data"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "Containers",
+            "com.example.lumavane.notes"
+          ],
+          "place": "mac-containers",
+          "preselected": false,
+          "selectable": false
+        },
+        {
+          "blocked": null,
+          "bytes": 58368,
+          "category": "data",
+          "class": "protected",
+          "displayPath": "~/Library/Containers/com.example.lumavane.notes.helper",
+          "entries": 3,
+          "evidence": {
+            "contradictions": [
+              "other-owner"
+            ],
+            "identity": "supporting",
+            "inspectionComplete": true,
+            "root": "dedicated-app-data"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "Containers",
+            "com.example.lumavane.notes.helper"
+          ],
+          "place": "mac-containers",
+          "preselected": false,
+          "selectable": false
+        },
+        {
+          "blocked": null,
+          "bytes": 83968,
+          "category": "cache",
+          "class": "protected",
+          "displayPath": "~/Library/HTTPStorages/com.example.lumavane.notes",
+          "entries": 3,
+          "evidence": {
+            "contradictions": [
+              "other-owner"
+            ],
+            "identity": "authoritative",
+            "inspectionComplete": true,
+            "root": "dedicated-transient"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "HTTPStorages",
+            "com.example.lumavane.notes"
+          ],
+          "place": "mac-http-storages",
+          "preselected": false,
+          "selectable": false
+        },
+        {
+          "blocked": null,
+          "bytes": 90112,
+          "category": "cache",
+          "class": "protected",
+          "displayPath": "~/Library/HTTPStorages/com.example.lumavane.notes.helper",
+          "entries": 3,
+          "evidence": {
+            "contradictions": [
+              "other-owner"
+            ],
+            "identity": "supporting",
+            "inspectionComplete": true,
+            "root": "dedicated-transient"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "HTTPStorages",
+            "com.example.lumavane.notes.helper"
+          ],
+          "place": "mac-http-storages",
+          "preselected": false,
+          "selectable": false
+        },
+        {
+          "blocked": null,
+          "bytes": 33792,
+          "category": "logs",
+          "class": "protected",
+          "displayPath": "~/Library/Logs/com.example.lumavane.notes",
+          "entries": 1,
+          "evidence": {
+            "contradictions": [
+              "other-owner"
+            ],
+            "identity": "authoritative",
+            "inspectionComplete": true,
+            "root": "dedicated-transient"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "Logs",
+            "com.example.lumavane.notes"
+          ],
+          "place": "mac-logs",
+          "preselected": false,
+          "selectable": false
+        },
+        {
+          "blocked": null,
+          "bytes": 36864,
+          "category": "logs",
+          "class": "protected",
+          "displayPath": "~/Library/Logs/com.example.lumavane.notes.helper",
+          "entries": 1,
+          "evidence": {
+            "contradictions": [
+              "other-owner"
+            ],
+            "identity": "supporting",
+            "inspectionComplete": true,
+            "root": "dedicated-transient"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "Logs",
+            "com.example.lumavane.notes.helper"
+          ],
+          "place": "mac-logs",
+          "preselected": false,
+          "selectable": false
+        },
+        {
+          "blocked": null,
+          "bytes": 2238,
+          "category": "settings",
+          "class": "protected",
+          "displayPath": "~/Library/Preferences/com.example.lumavane.notes.helper.plist",
+          "entries": 1,
+          "evidence": {
+            "contradictions": [
+              "other-owner"
+            ],
+            "identity": "supporting",
+            "inspectionComplete": true,
+            "root": "dedicated-app-data"
+          },
+          "kind": "file",
+          "path": [
+            "home",
+            "Library",
+            "Preferences",
+            "com.example.lumavane.notes.helper.plist"
+          ],
+          "place": "mac-preferences",
+          "preselected": false,
+          "selectable": false
+        },
+        {
+          "blocked": null,
+          "bytes": 1026,
+          "category": "settings",
+          "class": "protected",
+          "displayPath": "~/Library/Preferences/com.example.lumavane.notes.plist",
+          "entries": 1,
+          "evidence": {
+            "contradictions": [
+              "other-owner"
+            ],
+            "identity": "authoritative",
+            "inspectionComplete": true,
+            "root": "dedicated-app-data"
+          },
+          "kind": "file",
+          "path": [
+            "home",
+            "Library",
+            "Preferences",
+            "com.example.lumavane.notes.plist"
+          ],
+          "place": "mac-preferences",
+          "preselected": false,
+          "selectable": false
+        },
+        {
+          "blocked": null,
+          "bytes": 14336,
+          "category": "settings",
+          "class": "protected",
+          "displayPath": "~/Library/Saved Application State/com.example.lumavane.notes.helper.savedState",
+          "entries": 1,
+          "evidence": {
+            "contradictions": [
+              "other-owner"
+            ],
+            "identity": "supporting",
+            "inspectionComplete": true,
+            "root": "dedicated-app-data"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "Saved Application State",
+            "com.example.lumavane.notes.helper.savedState"
+          ],
+          "place": "mac-saved-state",
+          "preselected": false,
+          "selectable": false
+        },
+        {
+          "blocked": null,
+          "bytes": 11264,
+          "category": "settings",
+          "class": "protected",
+          "displayPath": "~/Library/Saved Application State/com.example.lumavane.notes.savedState",
+          "entries": 1,
+          "evidence": {
+            "contradictions": [
+              "other-owner"
+            ],
+            "identity": "authoritative",
+            "inspectionComplete": true,
+            "root": "dedicated-app-data"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "Saved Application State",
+            "com.example.lumavane.notes.savedState"
+          ],
+          "place": "mac-saved-state",
+          "preselected": false,
+          "selectable": false
+        },
+        {
+          "blocked": null,
+          "bytes": 52224,
+          "category": "data",
+          "class": "protected",
+          "displayPath": "~/Library/WebKit/com.example.lumavane.notes",
+          "entries": 3,
+          "evidence": {
+            "contradictions": [
+              "other-owner"
+            ],
+            "identity": "authoritative",
+            "inspectionComplete": true,
+            "root": "dedicated-app-data"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "WebKit",
+            "com.example.lumavane.notes"
+          ],
+          "place": "mac-web-kit",
+          "preselected": false,
+          "selectable": false
+        },
+        {
+          "blocked": null,
+          "bytes": 58368,
+          "category": "data",
+          "class": "protected",
+          "displayPath": "~/Library/WebKit/com.example.lumavane.notes.helper",
+          "entries": 3,
+          "evidence": {
+            "contradictions": [
+              "other-owner"
+            ],
+            "identity": "supporting",
+            "inspectionComplete": true,
+            "root": "dedicated-app-data"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "WebKit",
+            "com.example.lumavane.notes.helper"
+          ],
+          "place": "mac-web-kit",
+          "preselected": false,
+          "selectable": false
+        }
+      ],
+      "outside": []
+    },
+    "com.example.lumavane.notes.helper": {
+      "candidates": [
+        {
+          "blocked": null,
+          "bytes": 58368,
+          "category": "data",
+          "class": "verified-app-data",
+          "displayPath": "~/Library/Application Support/com.example.lumavane.notes.helper",
+          "entries": 3,
+          "evidence": {
+            "contradictions": [],
+            "identity": "authoritative",
+            "inspectionComplete": true,
+            "root": "dedicated-app-data"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "Application Support",
+            "com.example.lumavane.notes.helper"
+          ],
+          "place": "mac-application-support",
+          "preselected": false,
+          "selectable": true
+        },
+        {
+          "blocked": null,
+          "bytes": 90112,
+          "category": "cache",
+          "class": "verified-transient",
+          "displayPath": "~/Library/Caches/com.example.lumavane.notes.helper",
+          "entries": 3,
+          "evidence": {
+            "contradictions": [],
+            "identity": "authoritative",
+            "inspectionComplete": true,
+            "root": "dedicated-transient"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "Caches",
+            "com.example.lumavane.notes.helper"
+          ],
+          "place": "mac-caches",
+          "preselected": true,
+          "selectable": true
+        },
+        {
+          "blocked": null,
+          "bytes": 58368,
+          "category": "data",
+          "class": "verified-app-data",
+          "displayPath": "~/Library/Containers/com.example.lumavane.notes.helper",
+          "entries": 3,
+          "evidence": {
+            "contradictions": [],
+            "identity": "authoritative",
+            "inspectionComplete": true,
+            "root": "dedicated-app-data"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "Containers",
+            "com.example.lumavane.notes.helper"
+          ],
+          "place": "mac-containers",
+          "preselected": false,
+          "selectable": true
+        },
+        {
+          "blocked": null,
+          "bytes": 90112,
+          "category": "cache",
+          "class": "verified-transient",
+          "displayPath": "~/Library/HTTPStorages/com.example.lumavane.notes.helper",
+          "entries": 3,
+          "evidence": {
+            "contradictions": [],
+            "identity": "authoritative",
+            "inspectionComplete": true,
+            "root": "dedicated-transient"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "HTTPStorages",
+            "com.example.lumavane.notes.helper"
+          ],
+          "place": "mac-http-storages",
+          "preselected": true,
+          "selectable": true
+        },
+        {
+          "blocked": null,
+          "bytes": 36864,
+          "category": "logs",
+          "class": "verified-transient",
+          "displayPath": "~/Library/Logs/com.example.lumavane.notes.helper",
+          "entries": 1,
+          "evidence": {
+            "contradictions": [],
+            "identity": "authoritative",
+            "inspectionComplete": true,
+            "root": "dedicated-transient"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "Logs",
+            "com.example.lumavane.notes.helper"
+          ],
+          "place": "mac-logs",
+          "preselected": false,
+          "selectable": true
+        },
+        {
+          "blocked": null,
+          "bytes": 2238,
+          "category": "settings",
+          "class": "verified-app-data",
+          "displayPath": "~/Library/Preferences/com.example.lumavane.notes.helper.plist",
+          "entries": 1,
+          "evidence": {
+            "contradictions": [],
+            "identity": "authoritative",
+            "inspectionComplete": true,
+            "root": "dedicated-app-data"
+          },
+          "kind": "file",
+          "path": [
+            "home",
+            "Library",
+            "Preferences",
+            "com.example.lumavane.notes.helper.plist"
+          ],
+          "place": "mac-preferences",
+          "preselected": false,
+          "selectable": true
+        },
+        {
+          "blocked": null,
+          "bytes": 14336,
+          "category": "settings",
+          "class": "verified-app-data",
+          "displayPath": "~/Library/Saved Application State/com.example.lumavane.notes.helper.savedState",
+          "entries": 1,
+          "evidence": {
+            "contradictions": [],
+            "identity": "authoritative",
+            "inspectionComplete": true,
+            "root": "dedicated-app-data"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "Saved Application State",
+            "com.example.lumavane.notes.helper.savedState"
+          ],
+          "place": "mac-saved-state",
+          "preselected": false,
+          "selectable": true
+        },
+        {
+          "blocked": null,
+          "bytes": 58368,
+          "category": "data",
+          "class": "verified-app-data",
+          "displayPath": "~/Library/WebKit/com.example.lumavane.notes.helper",
+          "entries": 3,
+          "evidence": {
+            "contradictions": [],
+            "identity": "authoritative",
+            "inspectionComplete": true,
+            "root": "dedicated-app-data"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "WebKit",
+            "com.example.lumavane.notes.helper"
+          ],
+          "place": "mac-web-kit",
+          "preselected": false,
+          "selectable": true
+        }
+      ],
+      "outside": []
+    },
+    "com.example.tidewick.mail": {
+      "candidates": [
+        {
+          "blocked": null,
+          "bytes": 48128,
+          "category": "data",
+          "class": "verified-app-data",
+          "displayPath": "~/Library/Application Support/com.example.tidewick.mail",
+          "entries": 3,
+          "evidence": {
+            "contradictions": [],
+            "identity": "authoritative",
+            "inspectionComplete": true,
+            "root": "dedicated-app-data"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "Application Support",
+            "com.example.tidewick.mail"
+          ],
+          "place": "mac-application-support",
+          "preselected": false,
+          "selectable": true
+        },
+        {
+          "blocked": null,
+          "bytes": 79872,
+          "category": "cache",
+          "class": "verified-transient",
+          "displayPath": "~/Library/Caches/com.example.tidewick.mail",
+          "entries": 3,
+          "evidence": {
+            "contradictions": [],
+            "identity": "authoritative",
+            "inspectionComplete": true,
+            "root": "dedicated-transient"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "Caches",
+            "com.example.tidewick.mail"
+          ],
+          "place": "mac-caches",
+          "preselected": true,
+          "selectable": true
+        },
+        {
+          "blocked": null,
+          "bytes": 48128,
+          "category": "data",
+          "class": "verified-app-data",
+          "displayPath": "~/Library/Containers/com.example.tidewick.mail",
+          "entries": 3,
+          "evidence": {
+            "contradictions": [],
+            "identity": "authoritative",
+            "inspectionComplete": true,
+            "root": "dedicated-app-data"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "Containers",
+            "com.example.tidewick.mail"
+          ],
+          "place": "mac-containers",
+          "preselected": false,
+          "selectable": true
+        },
+        {
+          "blocked": null,
+          "bytes": 79872,
+          "category": "cache",
+          "class": "verified-transient",
+          "displayPath": "~/Library/HTTPStorages/com.example.tidewick.mail",
+          "entries": 3,
+          "evidence": {
+            "contradictions": [],
+            "identity": "authoritative",
+            "inspectionComplete": true,
+            "root": "dedicated-transient"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "HTTPStorages",
+            "com.example.tidewick.mail"
+          ],
+          "place": "mac-http-storages",
+          "preselected": true,
+          "selectable": true
+        },
+        {
+          "blocked": null,
+          "bytes": 31744,
+          "category": "logs",
+          "class": "verified-transient",
+          "displayPath": "~/Library/Logs/com.example.tidewick.mail",
+          "entries": 1,
+          "evidence": {
+            "contradictions": [],
+            "identity": "authoritative",
+            "inspectionComplete": true,
+            "root": "dedicated-transient"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "Logs",
+            "com.example.tidewick.mail"
+          ],
+          "place": "mac-logs",
+          "preselected": false,
+          "selectable": true
+        },
+        {
+          "blocked": null,
+          "bytes": 1645,
+          "category": "settings",
+          "class": "verified-app-data",
+          "displayPath": "~/Library/Preferences/com.example.tidewick.mail.plist",
+          "entries": 1,
+          "evidence": {
+            "contradictions": [],
+            "identity": "authoritative",
+            "inspectionComplete": true,
+            "root": "dedicated-app-data"
+          },
+          "kind": "file",
+          "path": [
+            "home",
+            "Library",
+            "Preferences",
+            "com.example.tidewick.mail.plist"
+          ],
+          "place": "mac-preferences",
+          "preselected": false,
+          "selectable": true
+        },
+        {
+          "blocked": null,
+          "bytes": 9216,
+          "category": "settings",
+          "class": "verified-app-data",
+          "displayPath": "~/Library/Saved Application State/com.example.tidewick.mail.savedState",
+          "entries": 1,
+          "evidence": {
+            "contradictions": [],
+            "identity": "authoritative",
+            "inspectionComplete": true,
+            "root": "dedicated-app-data"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "Saved Application State",
+            "com.example.tidewick.mail.savedState"
+          ],
+          "place": "mac-saved-state",
+          "preselected": false,
+          "selectable": true
+        },
+        {
+          "blocked": null,
+          "bytes": 48128,
+          "category": "data",
+          "class": "verified-app-data",
+          "displayPath": "~/Library/WebKit/com.example.tidewick.mail",
+          "entries": 3,
+          "evidence": {
+            "contradictions": [],
+            "identity": "authoritative",
+            "inspectionComplete": true,
+            "root": "dedicated-app-data"
+          },
+          "kind": "directory",
+          "path": [
+            "home",
+            "Library",
+            "WebKit",
+            "com.example.tidewick.mail"
+          ],
+          "place": "mac-web-kit",
+          "preselected": false,
+          "selectable": true
+        }
+      ],
+      "outside": []
+    },
+    "fennick-terminal": {
+      "candidates": [],
+      "outside": []
+    }
+  }
+}

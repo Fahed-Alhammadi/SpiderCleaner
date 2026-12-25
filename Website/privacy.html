@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Privacy: SpiderCleaner</title>
+  <meta name="description" content="What SpiderCleaner and its website do with your data: the app collects nothing, has no account and no telemetry, and the website sets no cookies.">
+  <meta name="theme-color" content="#192433">
+  <link rel="canonical" href="https://fahed-alhammadi.github.io/SpiderCleaner/privacy.html">
+  <link rel="icon" href="images/favicon-64.png" type="image/png">
+  <link rel="apple-touch-icon" href="images/icon-180.png">
+  <link rel="preload" href="fonts/bricolage-700.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/atkinson-next-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <div class="band">
+    <svg class="web" viewBox="0 0 520 520" aria-hidden="true"><path d="M520 0L20 9M520 0L109 126M520 0L89 291M520 0L231 370M520 0L335 507M520 0L495 479M435 1Q455 10 450 21M450 21Q460 30 447 49M447 49Q469 47 471 63M471 63Q486 63 489 86M489 86Q505 70 516 81M355 3Q394 19 384 41M384 41Q403 58 378 96M378 96Q420 92 425 122M425 122Q454 122 459 167M459 167Q491 137 512 158M270 4Q329 28 314 63M314 63Q343 87 304 145M304 145Q369 139 375 185M375 185Q420 184 428 254M428 254Q476 207 507 240M180 6Q260 38 240 85M240 85Q279 119 227 198M227 198Q314 189 323 252M323 252Q385 251 394 345M394 345Q460 282 503 326M90 8Q191 49 166 108M166 108Q216 150 149 250M149 250Q260 239 271 319M271 319Q349 317 361 436M361 436Q444 356 498 412"/></svg>
+
+    <header class="site-header">
+      <div class="wrap header-row">
+        <a class="brand" href="./" aria-label="SpiderCleaner home">
+          <img src="images/favicon-64.png" alt="" width="32" height="32">
+          <span>SpiderCleaner</span>
+        </a>
+        <nav aria-label="Main">
+          <a class="opt" href="./#how">How it will work</a>
+          <a class="opt" href="./#platforms">Platforms</a>
+          <a class="opt" href="privacy.html" aria-current="page">Privacy</a>
+          <a class="repo" href="https://github.com/Fahed-Alhammadi/SpiderCleaner">GitHub</a>
+        </nav>
+      </div>
+    </header>
+
+    <div class="page-title">
+      <div class="wrap">
+        <h1>Privacy</h1>
+        <p>SpiderCleaner collects nothing. It has no account, no ads and no telemetry.</p>
+      </div>
+    </div>
+  </div>
+
+  <main id="main">
+    <article class="wrap legal">
+      <p class="updated">Last updated 25 December 2026</p>
+      <p class="notice">SpiderCleaner is in development and not released yet. This page says how the app behaves. It was checked against the app as it is built on 25 December 2026, and will be checked again before the first release.</p>
+
+      <h2>The app</h2>
+
+      <h3>What the app sends</h3>
+      <p>Nothing about you. The app has no account, no analytics, no crash reports and no ads, and it does not contact the developer.</p>
+      <p>The only network request the app makes is the update check:</p>
+      <ul>
+        <li>The app downloads one small file, <code>latest.json</code>, from the latest SpiderCleaner release on GitHub. If there is a newer version, it downloads the update from the same place.</li>
+        <li>No information about you, your computer or your applications is sent with this request. GitHub sees your IP address, as with any download.</li>
+        <li>You can switch the automatic update check off in Settings. Then the app makes no network request by itself.</li>
+      </ul>
+      <p>On Windows, the installer downloads Microsoft's WebView2 from Microsoft if your computer does not have it.</p>
+      <p>The links on the About screen open in your browser, and only when you click one.</p>
+
+      <h3>What the app reads and keeps</h3>
+      <ul>
+        <li>To do its work, the app reads the list of applications installed on your computer and looks for files they left behind. This happens on your computer only.</li>
+        <li>Its settings, its record of what it did, and the recovery folder with the files you moved there are kept on your computer.</li>
+        <li>None of this is uploaded to the developer or to any cloud service.</li>
+      </ul>
+
+      <h2>This website</h2>
+      <ul>
+        <li><strong>No cookies and no tracking.</strong> The site sets no cookies, uses no local storage and has no analytics.</li>
+        <li><strong>Nothing from other servers.</strong> The pages, pictures and fonts all come from this site. The pages run no scripts.</li>
+        <li><strong>Hosting.</strong> The site is hosted on GitHub Pages. GitHub may log your IP address and browser details when you visit. See the <a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">GitHub General Privacy Statement</a>.</li>
+        <li><strong>Links.</strong> Links to GitHub open GitHub's own site, which has its own rules.</li>
+      </ul>
+
+      <h2>Reporting a problem</h2>
+      <p>If you open a <a href="https://github.com/Fahed-Alhammadi/SpiderCleaner/issues">GitHub issue</a>, it is public and handled under GitHub's terms. Leave out personal details, such as your user name in file paths. Security problems go through a private report. See the <a href="https://github.com/Fahed-Alhammadi/SpiderCleaner/blob/main/SECURITY.md">security policy</a>.</p>
+
+      <h2>Changes</h2>
+      <p>If this page changes, the date at the top changes with it. The history is in the <a href="https://github.com/Fahed-Alhammadi/SpiderCleaner/commits/main/Website/privacy.html">source code</a>.</p>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-row">
+      <p>© 2026 Fahed Alhammadi</p>
+      <nav aria-label="Footer">
+        <a href="https://github.com/Fahed-Alhammadi/SpiderCleaner">Source code</a>
+        <a href="https://github.com/Fahed-Alhammadi/SpiderCleaner/blob/main/LICENSE">MIT license</a>
+        <a href="privacy.html" aria-current="page">Privacy</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

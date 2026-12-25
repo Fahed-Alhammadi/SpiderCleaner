@@ -1,0 +1,247 @@
+{
+  "scan": {
+    "id": "00000000000000000000000000000041",
+    "removal": "00000000000000000000000000000011",
+    "app": {
+      "key": {
+        "source": "app-bundle",
+        "scope": "current-user",
+        "id": "com.example.lumavane.notes"
+      },
+      "name": "Lumavane Notes",
+      "version": "4.2.1"
+    },
+    "takenAtMs": 1798100000000,
+    "candidates": [
+      {
+        "id": "00000000000000000000000000000051",
+        "place": "mac-caches",
+        "path": [
+          "home",
+          "Library",
+          "Caches",
+          "com.example.lumavane.notes"
+        ],
+        "displayPath": "~/Library/Caches/com.example.lumavane.notes",
+        "kind": "directory",
+        "category": "cache",
+        "class": "verified-transient",
+        "evidence": {
+          "inspectionComplete": true,
+          "identity": "authoritative",
+          "root": "dedicated-transient",
+          "contradictions": []
+        },
+        "selectable": true,
+        "preselected": true,
+        "blocked": null,
+        "bytes": 48000,
+        "entries": 12
+      },
+      {
+        "id": "00000000000000000000000000000052",
+        "place": "mac-preferences",
+        "path": [
+          "home",
+          "Library",
+          "Preferences",
+          "com.example.lumavane.notes.plist"
+        ],
+        "displayPath": "~/Library/Preferences/com.example.lumavane.notes.plist",
+        "kind": "file",
+        "category": "settings",
+        "class": "verified-app-data",
+        "evidence": {
+          "inspectionComplete": true,
+          "identity": "authoritative",
+          "root": "dedicated-app-data",
+          "contradictions": []
+        },
+        "selectable": true,
+        "preselected": false,
+        "blocked": null,
+        "bytes": 1500,
+        "entries": 1
+      },
+      {
+        "id": "00000000000000000000000000000053",
+        "place": "mac-logs",
+        "path": [
+          "home",
+          "Library",
+          "Logs",
+          "com.example.lumavane.Notes"
+        ],
+        "displayPath": "~/Library/Logs/com.example.lumavane.Notes",
+        "kind": "directory",
+        "category": "logs",
+        "class": "uncertain",
+        "evidence": {
+          "inspectionComplete": true,
+          "identity": "supporting",
+          "root": "dedicated-transient",
+          "contradictions": []
+        },
+        "selectable": false,
+        "preselected": false,
+        "blocked": null,
+        "bytes": 900,
+        "entries": 2
+      },
+      {
+        "id": "00000000000000000000000000000054",
+        "place": "mac-application-support",
+        "path": [
+          "home",
+          "Library",
+          "Application Support",
+          "com.example.lumavane.notes"
+        ],
+        "displayPath": "~/Library/Application Support/com.example.lumavane.notes",
+        "kind": "directory",
+        "category": "data",
+        "class": "protected",
+        "evidence": {
+          "inspectionComplete": true,
+          "identity": "authoritative",
+          "root": "dedicated-app-data",
+          "contradictions": [
+            "other-owner"
+          ]
+        },
+        "selectable": false,
+        "preselected": false,
+        "blocked": null,
+        "bytes": null,
+        "entries": null
+      },
+      {
+        "id": "00000000000000000000000000000055",
+        "place": "mac-web-kit",
+        "path": [
+          "home",
+          "Library",
+          "WebKit",
+          "com.example.lumavane.notes"
+        ],
+        "displayPath": "~/Library/WebKit/com.example.lumavane.notes",
+        "kind": "directory",
+        "category": "data",
+        "class": "verified-app-data",
+        "evidence": {
+          "inspectionComplete": true,
+          "identity": "authoritative",
+          "root": "dedicated-app-data",
+          "contradictions": []
+        },
+        "selectable": false,
+        "preselected": false,
+        "blocked": "hard-linked",
+        "bytes": 20000,
+        "entries": 4
+      }
+    ],
+    "unreadable": [],
+    "accessGap": null,
+    "outside": [],
+    "cleanupAvailable": true
+  },
+  "scanUnreadable": {
+    "id": "00000000000000000000000000000042",
+    "removal": "00000000000000000000000000000011",
+    "app": {
+      "key": {
+        "source": "app-bundle",
+        "scope": "current-user",
+        "id": "com.example.lumavane.notes"
+      },
+      "name": "Lumavane Notes",
+      "version": "4.2.1"
+    },
+    "takenAtMs": 1798100000000,
+    "candidates": [],
+    "unreadable": [
+      {
+        "place": "mac-containers",
+        "displayPath": "~/Library/Containers"
+      }
+    ],
+    "accessGap": "mac-full-disk-access",
+    "outside": [],
+    "cleanupAvailable": true
+  },
+  "scanWindows": {
+    "id": "00000000000000000000000000000043",
+    "removal": "00000000000000000000000000000012",
+    "app": {
+      "key": {
+        "source": "uninstall-entry",
+        "scope": "current-user",
+        "id": "ExampleNotes"
+      },
+      "name": "Example Notes",
+      "version": "1.0.0"
+    },
+    "takenAtMs": 1798100000000,
+    "candidates": [
+      {
+        "id": "00000000000000000000000000000056",
+        "place": "win-install-folder",
+        "path": [
+          "AppData",
+          "Local",
+          "Programs",
+          "Example Notes"
+        ],
+        "displayPath": "~\\AppData\\Local\\Programs\\Example Notes",
+        "kind": "directory",
+        "category": "data",
+        "class": "verified-app-data",
+        "evidence": {
+          "inspectionComplete": true,
+          "identity": "authoritative",
+          "root": "dedicated-app-data",
+          "contradictions": []
+        },
+        "selectable": true,
+        "preselected": false,
+        "blocked": null,
+        "bytes": 4135,
+        "entries": 4
+      },
+      {
+        "id": "00000000000000000000000000000057",
+        "place": "win-roaming-app-data",
+        "path": [
+          "AppData",
+          "Roaming",
+          "Example Notes"
+        ],
+        "displayPath": "~\\AppData\\Roaming\\Example Notes",
+        "kind": "directory",
+        "category": "data",
+        "class": "uncertain",
+        "evidence": {
+          "inspectionComplete": true,
+          "identity": "supporting",
+          "root": "dedicated-app-data",
+          "contradictions": []
+        },
+        "selectable": false,
+        "preselected": false,
+        "blocked": null,
+        "bytes": 820,
+        "entries": 2
+      }
+    ],
+    "unreadable": [],
+    "accessGap": null,
+    "outside": [
+      {
+        "displayPath": "C:\\Program Files\\Example Notes",
+        "reason": "needs-administrator"
+      }
+    ],
+    "cleanupAvailable": true
+  }
+}

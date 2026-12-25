@@ -1,0 +1,260 @@
+{
+  "sample": {
+    "engine": {
+      "mode": "sample",
+      "platform": "macos",
+      "readOnly": false,
+      "journalDamaged": null,
+      "sandboxPath": "/Users/example/Library/Application Support/io.spidercleaner.desktop.dev/sandbox",
+      "report": {
+        "interruptedJobs": 0,
+        "interruptedPlans": 0,
+        "changedItems": 0,
+        "needsAttention": [],
+        "orphans": [],
+        "adopted": [],
+        "expiredPlans": 0,
+        "indexRebuilt": false,
+        "journalRebuilt": null
+      }
+    },
+    "job": null
+  },
+  "running": {
+    "engine": {
+      "mode": "sample",
+      "platform": "macos",
+      "readOnly": false,
+      "journalDamaged": null,
+      "sandboxPath": "/Users/example/Library/Application Support/io.spidercleaner.desktop.dev/sandbox",
+      "report": {
+        "interruptedJobs": 0,
+        "interruptedPlans": 0,
+        "changedItems": 0,
+        "needsAttention": [],
+        "orphans": [],
+        "adopted": [],
+        "expiredPlans": 0,
+        "indexRebuilt": false,
+        "journalRebuilt": null
+      }
+    },
+    "job": {
+      "plan": "00000000000000000000000000000022",
+      "kind": "cleanup",
+      "job": "00000000000000000000000000000012",
+      "stage": "quarantine",
+      "done": 1,
+      "total": 3,
+      "cancelRequested": true,
+      "startedAtMs": 1798100000000
+    }
+  },
+  "starting": {
+    "engine": {
+      "mode": "sample",
+      "platform": "macos",
+      "readOnly": false,
+      "journalDamaged": null,
+      "sandboxPath": "/Users/example/Library/Application Support/io.spidercleaner.desktop.dev/sandbox",
+      "report": {
+        "interruptedJobs": 0,
+        "interruptedPlans": 0,
+        "changedItems": 0,
+        "needsAttention": [],
+        "orphans": [],
+        "adopted": [],
+        "expiredPlans": 0,
+        "indexRebuilt": false,
+        "journalRebuilt": null
+      }
+    },
+    "job": {
+      "plan": "00000000000000000000000000000021",
+      "kind": "uninstall",
+      "job": null,
+      "stage": null,
+      "done": 0,
+      "total": 1,
+      "cancelRequested": false,
+      "startedAtMs": 1798100000000
+    }
+  },
+  "readOnly": {
+    "engine": {
+      "mode": "sample",
+      "platform": "macos",
+      "readOnly": true,
+      "journalDamaged": null,
+      "sandboxPath": "/Users/example/Library/Application Support/io.spidercleaner.desktop.dev/sandbox",
+      "report": {
+        "interruptedJobs": 0,
+        "interruptedPlans": 0,
+        "changedItems": 0,
+        "needsAttention": [],
+        "orphans": [],
+        "adopted": [],
+        "expiredPlans": 0,
+        "indexRebuilt": false,
+        "journalRebuilt": null
+      }
+    },
+    "job": null
+  },
+  "journalDamaged": {
+    "engine": {
+      "mode": "sample",
+      "platform": "macos",
+      "readOnly": false,
+      "journalDamaged": 12,
+      "sandboxPath": "/Users/example/Library/Application Support/io.spidercleaner.desktop.dev/sandbox",
+      "report": {
+        "interruptedJobs": 0,
+        "interruptedPlans": 0,
+        "changedItems": 0,
+        "needsAttention": [],
+        "orphans": [],
+        "adopted": [],
+        "expiredPlans": 0,
+        "indexRebuilt": false,
+        "journalRebuilt": null
+      }
+    },
+    "job": null
+  },
+  "afterRebuild": {
+    "engine": {
+      "mode": "sample",
+      "platform": "macos",
+      "readOnly": false,
+      "journalDamaged": null,
+      "sandboxPath": "/Users/example/Library/Application Support/io.spidercleaner.desktop.dev/sandbox",
+      "report": {
+        "interruptedJobs": 1,
+        "interruptedPlans": 1,
+        "changedItems": 2,
+        "needsAttention": [
+          "00000000000000000000000000000032"
+        ],
+        "orphans": [
+          "not-an-item"
+        ],
+        "adopted": [
+          "00000000000000000000000000000031"
+        ],
+        "expiredPlans": 1,
+        "indexRebuilt": true,
+        "journalRebuilt": {
+          "line": 12,
+          "keptAs": "journal.corrupt-1798100000000.jsonl"
+        }
+      }
+    },
+    "job": null
+  },
+  "system": {
+    "engine": {
+      "mode": "system",
+      "platform": "linux",
+      "readOnly": false,
+      "journalDamaged": null,
+      "homePath": "/home/example",
+      "report": {
+        "interruptedJobs": 0,
+        "interruptedPlans": 0,
+        "changedItems": 0,
+        "needsAttention": [],
+        "orphans": [],
+        "adopted": [],
+        "expiredPlans": 0,
+        "indexRebuilt": false,
+        "journalRebuilt": null
+      },
+      "cleanupAvailable": true
+    },
+    "job": null
+  },
+  "systemWindows": {
+    "engine": {
+      "mode": "system",
+      "platform": "windows",
+      "readOnly": false,
+      "journalDamaged": null,
+      "homePath": "C:\\Users\\example",
+      "report": {
+        "interruptedJobs": 0,
+        "interruptedPlans": 0,
+        "changedItems": 0,
+        "needsAttention": [],
+        "orphans": [],
+        "adopted": [],
+        "expiredPlans": 0,
+        "indexRebuilt": false,
+        "journalRebuilt": null
+      },
+      "cleanupAvailable": true
+    },
+    "job": null
+  },
+  "unavailableRelease": {
+    "engine": {
+      "mode": "unavailable",
+      "reason": "no-adapter",
+      "canResetSample": false
+    },
+    "job": null
+  },
+  "unavailableDamaged": {
+    "engine": {
+      "mode": "unavailable",
+      "reason": "sample-damaged",
+      "canResetSample": true
+    },
+    "job": null
+  },
+  "unavailableDiskFull": {
+    "engine": {
+      "mode": "unavailable",
+      "reason": "disk-full",
+      "canResetSample": false
+    },
+    "job": null
+  },
+  "jobProgress": {
+    "job": "00000000000000000000000000000012",
+    "kind": "cleanup",
+    "stage": "quarantine",
+    "done": 1,
+    "total": 3
+  },
+  "confirmedDeclined": {
+    "status": "declined"
+  },
+  "confirmedDone": {
+    "status": "done",
+    "state": {
+      "engine": {
+        "mode": "sample",
+        "platform": "macos",
+        "readOnly": false,
+        "journalDamaged": null,
+        "sandboxPath": "/Users/example/Library/Application Support/io.spidercleaner.desktop.dev/sandbox",
+        "report": {
+          "interruptedJobs": 0,
+          "interruptedPlans": 0,
+          "changedItems": 0,
+          "needsAttention": [],
+          "orphans": [],
+          "adopted": [],
+          "expiredPlans": 0,
+          "indexRebuilt": false,
+          "journalRebuilt": null
+        }
+      },
+      "job": null
+    }
+  },
+  "navigate": {
+    "to": "about"
+  }
+}

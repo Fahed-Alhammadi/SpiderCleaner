@@ -1,0 +1,65 @@
+[package]
+name = "spidercleaner"
+description = "Uninstalls applications with the system's own method, then shows what they left behind"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+name = "spidercleaner_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.8.1", features = [] }
+
+[dependencies]
+spidercleaner-core.workspace = true
+# The flows. The app talks to the engine and to nothing below it, except for the lines after this one.
+spidercleaner-engine.workspace = true
+# To build and open the made-up system of a development run (the fixture adapter), for its error type,
+# and for what an adapter says about an application (why it is read-only, what an uninstall will do).
+spidercleaner-platform.workspace = true
+# Only in src/system_mode.rs, which is compiled into release builds only: opens the user's home
+# folder as the root of the engine.
+spidercleaner-fsops.workspace = true
+# No "devtools" feature: the web inspector exists in debug builds only.
+tauri = { version = "2.13.1", features = [] }
+tauri-plugin-single-instance = "2.5.5"
+tauri-plugin-updater = "2.14.1"
+# Opens one of the app's own links in the browser. Only its function is used: the plugin is
+# not registered, so the window cannot reach it.
+tauri-plugin-opener = "2.7.3"
+serde.workspace = true
+# Also used by the code that tauri::generate_context! writes.
+serde_json.workspace = true
+
+# The adapter for the system the app is built for. Named only in src/system_mode.rs, which is
+# compiled into release builds only. The module `real` of each crate does not exist in a debug build.
+[target.'cfg(target_os = "macos")'.dependencies]
+spidercleaner-adapter-macos = { path = "../../crates/adapter-macos", version = "0.1.0" }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+spidercleaner-adapter-windows = { path = "../../crates/adapter-windows", version = "0.1.0" }
+
+# The native confirmations are opened by the app itself, without a plugin: what a dialog that
+# ended without a button means must not depend on a layer in between (src/consent.rs).
+# macOS and Windows: the system's alert. Same features as Tauri's own dialog code used.
+[target.'cfg(any(target_os = "macos", windows))'.dependencies]
+rfd = { version = "0.18.0", default-features = false, features = ["common-controls-v6"] }
+
+# Linux: a GTK dialog that names its default button. The version Tauri itself uses.
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19.0"
+spidercleaner-adapter-linux = { path = "../../crates/adapter-linux", version = "0.1.0" }
+
+[dev-dependencies]
+# The mock runtime: commands are tested against the real configuration without opening a window.
+tauri = { version = "2.13.1", features = ["test"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true

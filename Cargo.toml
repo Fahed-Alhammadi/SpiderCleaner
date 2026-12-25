@@ -1,0 +1,55 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/adapter-linux",
+    "crates/adapter-macos",
+    "crates/adapter-windows",
+    "crates/core",
+    "crates/engine",
+    "crates/fsops",
+    "crates/platform",
+    "crates/recovery",
+    "crates/storage",
+    "crates/winsys",
+    "desktop/src-tauri",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+authors = ["Fahed Alhammadi"]
+license = "MIT"
+repository = "https://github.com/Fahed-Alhammadi/SpiderCleaner"
+
+[workspace.dependencies]
+spidercleaner-core = { path = "crates/core", version = "0.1.0" }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+thiserror = "2.0.24"
+spidercleaner-fsops = { path = "crates/fsops", version = "0.1.0" }
+spidercleaner-recovery = { path = "crates/recovery", version = "0.1.0" }
+spidercleaner-storage = { path = "crates/storage", version = "0.1.0" }
+spidercleaner-platform = { path = "crates/platform", version = "0.1.0" }
+spidercleaner-engine = { path = "crates/engine", version = "0.1.0" }
+getrandom = "0.4.4"
+sha2 = "0.11.3"
+cap-std = "4.0.3"
+cap-fs-ext = "4.0.3"
+rustix = { version = "1.1.7", features = ["fs"] }
+tempfile = "3.27.0"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

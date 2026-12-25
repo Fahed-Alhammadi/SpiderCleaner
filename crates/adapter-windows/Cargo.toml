@@ -1,0 +1,37 @@
+[package]
+name = "spidercleaner-adapter-windows"
+description = "SpiderCleaner's adapter for Windows: the uninstall entries of the registry, uninstalled with their own uninstaller. MSIX packages are not listed yet."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+# The logic of this crate is plain Rust over injected roots and traits. It builds and is tested
+# on every system. Only the module `real` talks to Windows, and it is compiled only into a
+# release build for Windows. Dependencies that only `real` needs go into a target table.
+[dependencies]
+spidercleaner-core.workspace = true
+spidercleaner-fsops.workspace = true
+spidercleaner-platform.workspace = true
+thiserror.workspace = true
+
+# Only `real` uses these two. `windows-registry` reads both views of the registry without
+# `unsafe` in this crate. `spidercleaner-winsys` is the one crate that calls Windows directly.
+# Versions looked up at crates.io on 2026-12-24.
+[target.'cfg(windows)'.dependencies]
+spidercleaner-winsys = { path = "../winsys", version = "0.1.0" }
+windows-registry = "0.101.0"
+
+[dev-dependencies]
+# The engine, for the test of the whole way on the test machine (`tests/real_windows_cleanup.rs`).
+spidercleaner-engine.workspace = true
+spidercleaner-platform = { workspace = true, features = ["test-support"] }
+# For the test that a parsed command, written as a command line again, reads the same.
+spidercleaner-winsys = { path = "../winsys", version = "0.1.0" }
+tempfile.workspace = true
+
+[lints]
+workspace = true

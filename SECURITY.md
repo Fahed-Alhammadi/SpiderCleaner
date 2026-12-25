@@ -1,0 +1,83 @@
+# Security Policy
+
+SpiderCleaner is built to uninstall apps and to move files out of your folders. A mistake in it can cost somebody
+their data, so security reports are taken seriously. Thank you for helping keep its users safe.
+
+## Supported versions
+
+There is no release yet. Until the first one, reports about the code on the `main` branch are welcome. After that, only
+the [latest release](https://github.com/Fahed-Alhammadi/SpiderCleaner/releases/latest) will receive security fixes.
+
+| Version | Supported |
+| --- | --- |
+| `main`, before the first release | Reports welcome |
+| 0.1.x | Not released yet |
+
+## Reporting a vulnerability
+
+**Please do not open a public issue, discussion or pull request for a security problem.**
+
+Report it privately through GitHub instead:
+
+1. Go to [Report a vulnerability](https://github.com/Fahed-Alhammadi/SpiderCleaner/security/advisories/new).
+2. Fill in the form. Only the maintainer can see it.
+
+What to include:
+
+- The version or the commit, and your operating system and its version.
+- Steps to reproduce, or a small proof of concept. A made-up app in a test folder is ideal.
+- What an attacker could achieve, and under which conditions. For example: a file with a hostile name, a link placed
+  in a folder, an app that lies about its identifier, or a changed update file.
+
+What not to include: the real list of apps on your computer, paths with your user name, or files from your recovery
+folder. Replace them with made-up ones.
+
+## What happens next
+
+SpiderCleaner is maintained by one person in their spare time, so these are goals and not guarantees:
+
+- An acknowledgement within **7 days**.
+- An assessment, and a fix plan if the report is confirmed, within **30 days**.
+- A fix as soon as practical, followed by a published
+  [security advisory](https://github.com/Fahed-Alhammadi/SpiderCleaner/security/advisories). You will be credited unless
+  you prefer not to be.
+
+Please give us a reasonable chance to release a fix before disclosing the problem publicly.
+
+## Scope
+
+In scope:
+
+- The app for macOS, Windows and Linux (`desktop/`) and the crates it is built from (`crates/`).
+- Anything that makes SpiderCleaner move, change or delete a file it should not touch: links that lead out of a
+  folder, a file swapped between the review and the move, a wrong match between a leftover and an app.
+- A way to start an uninstall or a cleanup that the user did not confirm, also from the app's own web view.
+- A way to make a development build act on real apps or real user folders. It must only ever see test data.
+- The recovery folder: who can read it, and restoring to a place that was not the original one.
+- The update mechanism (the Tauri updater) and the workflows in `.github/workflows/`.
+- The project website in `Website/`.
+
+Out of scope:
+
+- Attacks that need an already compromised user account or administrator access to your computer.
+- What an app's own uninstaller does. SpiderCleaner starts the system's method and checks the result. It does not
+  control what the uninstaller of another vendor removes.
+- Files that stay behind because SpiderCleaner could not prove whose they are. That is the intended behaviour,
+  see [How SpiderCleaner decides](docs/safety.md).
+- Problems in third-party dependencies that do not affect SpiderCleaner. If they do, a report here is welcome; please
+  also report them upstream.
+
+## Running SpiderCleaner safely
+
+There is nothing to install yet. These points describe the plan for the first release and will be updated with it.
+
+- **Download it only from the [releases page](https://github.com/Fahed-Alhammadi/SpiderCleaner/releases).** Each release
+  will list a SHA-256 checksum for every file.
+- **Keep automatic updates on.** An update will be installed only if it carries the project's update signature.
+- **The Windows installer will not be code-signed** at first, so Windows may show a SmartScreen warning. Compare the
+  checksum if you want to be sure.
+- **Read the review before you confirm.** Only caches that were verified will be preselected. Settings and data are
+  your choice.
+- **Keep the recovery folder until you are sure.** Emptying it will be the only step that cannot be undone.
+- **Building from source:** a development build cannot act on real apps or folders, and will work on test data only. Do not try to change that to test on your
+  own apps.

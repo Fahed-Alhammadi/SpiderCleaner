@@ -1,0 +1,33 @@
+[package]
+name = "spidercleaner-adapter-linux"
+description = "SpiderCleaner's adapter for Linux: Debian packages, Flatpak applications and snaps, uninstalled with apt and flatpak."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+# The logic of this crate is plain Rust over injected roots and traits. It builds and is tested
+# on every system. Only the module `real` talks to Linux, and it is compiled only into a
+# release build for Linux. Dependencies that only `real` needs go into a target table.
+[dependencies]
+spidercleaner-core.workspace = true
+spidercleaner-fsops.workspace = true
+spidercleaner-platform.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+spidercleaner-platform = { workspace = true, features = ["test-support"] }
+serde_json.workspace = true
+tempfile.workspace = true
+
+# The real tests (release builds for Linux only, throwaway containers only) run the whole flow
+# through the engine.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+spidercleaner-engine.workspace = true
+
+[lints]
+workspace = true

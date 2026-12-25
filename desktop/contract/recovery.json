@@ -1,0 +1,168 @@
+{
+  "journal": {
+    "source": "journal",
+    "items": [
+      {
+        "item": "00000000000000000000000000000031",
+        "state": "committed",
+        "app": {
+          "source": "app-bundle",
+          "scope": "current-user",
+          "id": "com.example.lumavane.notes"
+        },
+        "appName": "Lumavane Notes",
+        "category": "cache",
+        "original": [
+          "home",
+          "Library",
+          "Caches",
+          "com.example.lumavane.notes"
+        ],
+        "displayPath": "~/Library/Caches/com.example.lumavane.notes",
+        "kind": "directory",
+        "bytes": 48000,
+        "entries": 12,
+        "quarantinedAtMs": 1798100000000,
+        "plan": "00000000000000000000000000000022"
+      },
+      {
+        "item": "00000000000000000000000000000032",
+        "state": "needs-attention",
+        "app": {
+          "source": "app-bundle",
+          "scope": "current-user",
+          "id": "com.example.lumavane.notes"
+        },
+        "appName": null,
+        "category": "settings",
+        "original": [
+          "home",
+          "Library",
+          "Preferences",
+          "com.example.lumavane.notes.plist"
+        ],
+        "displayPath": "~/Library/Preferences/com.example.lumavane.notes.plist",
+        "kind": "file",
+        "bytes": 1500,
+        "entries": 1,
+        "quarantinedAtMs": 1798100000000,
+        "plan": "00000000000000000000000000000022"
+      }
+    ],
+    "unreadable": [],
+    "orphans": [
+      "not-an-item"
+    ]
+  },
+  "manifests": {
+    "source": "manifests",
+    "items": [
+      {
+        "item": "00000000000000000000000000000031",
+        "state": "committed",
+        "app": {
+          "source": "app-bundle",
+          "scope": "current-user",
+          "id": "com.example.lumavane.notes"
+        },
+        "appName": "Lumavane Notes",
+        "category": "cache",
+        "original": [
+          "home",
+          "Library",
+          "Caches",
+          "com.example.lumavane.notes"
+        ],
+        "displayPath": "~/Library/Caches/com.example.lumavane.notes",
+        "kind": "directory",
+        "bytes": 48000,
+        "entries": 12,
+        "quarantinedAtMs": 1798100000000,
+        "plan": "00000000000000000000000000000022"
+      }
+    ],
+    "unreadable": [
+      "00000000000000000000000000000033"
+    ],
+    "orphans": []
+  },
+  "history": {
+    "jobs": [
+      {
+        "id": "00000000000000000000000000000013",
+        "kind": "reconcile",
+        "plan": null,
+        "state": "running",
+        "outcome": null,
+        "startedAtMs": 1798100002000,
+        "finishedAtMs": null,
+        "app": null,
+        "actions": []
+      },
+      {
+        "id": "00000000000000000000000000000012",
+        "kind": "cleanup",
+        "plan": "00000000000000000000000000000022",
+        "state": "finished",
+        "outcome": "partial",
+        "startedAtMs": 1798100001000,
+        "finishedAtMs": 1798100001500,
+        "app": {
+          "key": {
+            "source": "app-bundle",
+            "scope": "current-user",
+            "id": "com.example.lumavane.notes"
+          },
+          "name": "Lumavane Notes",
+          "version": "4.2.1"
+        },
+        "actions": [
+          {
+            "index": 0,
+            "action": "quarantine",
+            "result": "done",
+            "reason": null,
+            "item": "00000000000000000000000000000031",
+            "displayPath": "~/Library/Caches/com.example.lumavane.notes"
+          },
+          {
+            "index": 1,
+            "action": "quarantine",
+            "result": "skipped",
+            "reason": "stale",
+            "item": null,
+            "displayPath": "~/Library/Preferences/com.example.lumavane.notes.plist"
+          }
+        ]
+      },
+      {
+        "id": "00000000000000000000000000000011",
+        "kind": "uninstall",
+        "plan": "00000000000000000000000000000021",
+        "state": "finished",
+        "outcome": "completed",
+        "startedAtMs": 1798100000000,
+        "finishedAtMs": 1798100000600,
+        "app": {
+          "key": {
+            "source": "app-bundle",
+            "scope": "current-user",
+            "id": "com.example.lumavane.notes"
+          },
+          "name": "Lumavane Notes",
+          "version": "4.2.1"
+        },
+        "actions": [
+          {
+            "index": 0,
+            "action": "native-uninstall",
+            "result": "done",
+            "reason": null,
+            "item": null,
+            "displayPath": null
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,22 @@
+# Text files are stored with LF and checked out with LF on every system, also on Windows.
+# The formatters and the tests then see the same bytes everywhere.
+* text=auto eol=lf
+
+# Windows scripts keep CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# Never converted, never diffed as text.
+*.png binary
+*.jpg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.icns binary
+*.woff2 binary
+
+# Lock files are made by tools. Keep them out of language statistics and collapsed in diffs.
+Cargo.lock linguist-generated
+desktop/package-lock.json linguist-generated
+desktop/src-tauri/THIRD-PARTY-NOTICES.txt linguist-generated

@@ -1,0 +1,630 @@
+name: Release
+
+# Push a tag like v0.1.0 to build every package and put them into a DRAFT release on GitHub. A person
+# publishes the draft (docs/releasing.md). Until then no installed app sees the new version: the apps read
+# releases/latest/download/latest.json, and a draft is not "latest".
+#
+# - check: the tag must be "v" + the version in Cargo.toml, desktop/package.json and the lock files, and
+#   CHANGELOG.md must have a part for it (scripts/release-version.mjs). The workflow never rewrites a version.
+#   On a tag it also asks that the About links are on and the third-party notices are there, that this
+#   repository is the one the app asks for updates, that the commit is on main, and that a push run of the
+#   CI workflow passed for it with every testing job (not the weekly run, which only audits).
+# - build: the Tauri app for Windows x64 (NSIS, for the current user, not code signed) and Linux x64 (AppImage
+#   and .deb, built on Ubuntu 24.04, the oldest system the app supports, so they also run on Ubuntu 26.04 and
+#   Debian 13). No secrets and no environment: build scripts, proc-macros, npm build tools and the AppImage
+#   tools that Tauri downloads run here, so no key is ever present.
+# - macos: one universal build (Apple silicon and Intel), not signed. No secrets and no environment, for the
+#   same reason as `build`.
+# - macos-package: takes that app and makes SpiderCleaner_<v>_universal.dmg to download and
+#   SpiderCleaner_<v>_universal.app.tar.gz for the updater. It checks nothing out and runs no npm and no
+#   cargo. On a tag it runs in the `desktop-release` environment: the app and the dmg are Developer ID
+#   signed (hardened runtime, no entitlement), notarized and stapled.
+# - sign: a fresh job that runs no dependency code except the Tauri CLI (installed with --ignore-scripts). It
+#   signs each package for the updater (*.sig, bound to the version), writes latest.json
+#   (scripts/latest-json.mjs), checks all of it the way the app will (scripts/verify-update.mjs) and writes
+#   SHA256SUMS.txt. On a tag it runs in `desktop-release` with a key derived at run time from
+#   UPDATE_SIGNING_KEY (scripts/tauri-update-key.mjs, which refuses a key that does not match
+#   plugins.updater.pubkey in tauri.conf.json).
+# - draft (tags only): the one job with a write token. It makes the draft release, uploads the files, downloads
+#   them again and checks them once more.
+#
+# "Run workflow" (manual) is a dry run at the version in Cargo.toml: the same builds (the Mac app not
+# Developer ID signed), signed for the updater with a throwaway key, latest.json written and checked, all kept
+# on the run as artifacts. No environment, no secrets, no release.
+#
+# Secrets, all in the environment `desktop-release` (tags v* only): MACOS_CERTIFICATE_P12 (base64),
+# MACOS_CERTIFICATE_PASSWORD, APP_STORE_CONNECT_API_KEY_P8, APP_STORE_CONNECT_API_KEY_ID,
+# APP_STORE_CONNECT_API_ISSUER_ID, UPDATE_SIGNING_KEY.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One release run per tag at a time. A running release is never cancelled half way.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: Check the version
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # To ask whether the CI workflow passed for this commit.
+      actions: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - name: The tag, Cargo.toml, package.json and the changelog agree
+        id: version
+        env:
+          TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
+        run: |
+          if [ -n "$TAG" ]; then
+            version="$(node scripts/release-version.mjs --tag "$TAG" --repository "$GITHUB_REPOSITORY")"
+          else
+            version="$(node scripts/release-version.mjs)"
+            # A dry run in a fork is fine. In any repository it says when the app would ask another one.
+            node scripts/release-version.mjs --repository "$GITHUB_REPOSITORY" > /dev/null 2>&1 \
+              || echo "::warning::The app asks another repository than $GITHUB_REPOSITORY for updates. A tag here would be refused."
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Version $version" >> "$GITHUB_STEP_SUMMARY"
+      # A release is cut from main, and only from a commit whose checks passed (ci.yml: tests on three
+      # systems and the adapters against real systems). Push the commit, wait for CI, then push the tag.
+      - name: The commit is on main and CI passed for it
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          status="$(gh api "repos/$GH_REPO/compare/$DEFAULT_BRANCH...$GITHUB_SHA" --jq .status)"
+          case "$status" in
+            identical | behind) ;;
+            *) echo "::error::The tagged commit is not on $DEFAULT_BRANCH (compare says: $status)"; exit 1 ;;
+          esac
+          # Only a run for a push counts. The weekly run of ci.yml has the newest commit of main as its
+          # commit too, runs nothing but the audit, and still ends as a success.
+          run="$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --event push --status success \
+            --json databaseId --jq '.[0].databaseId // empty')"
+          if [ -z "$run" ]; then
+            echo "::error::No successful push run of ci.yml for $GITHUB_SHA. Wait for CI on main, then run this again."
+            exit 1
+          fi
+          # And in that run every job that tests must have run and passed. The number is how many jobs
+          # of that name ci.yml has (its matrix). A skipped job is not a pass.
+          gh api --paginate "repos/$GH_REPO/actions/runs/$run/jobs?per_page=100" \
+            --jq '.jobs[] | "\(.conclusion)\t\(.name)"' > "$RUNNER_TEMP/ci-jobs.txt"
+          cat "$RUNNER_TEMP/ci-jobs.txt"
+          failed=0
+          tab="$(printf '\t')"
+          while IFS='|' read -r count name; do
+            found="$(grep -c -F "success${tab}${name}" "$RUNNER_TEMP/ci-jobs.txt" || true)"
+            if [ "$found" -lt "$count" ]; then
+              echo "::error::CI run $run: \"$name\" passed $found times, expected $count"
+              failed=1
+            fi
+          done <<'JOBS'
+          3|Test (
+          1|Real macOS (
+          4|Real Linux (
+          1|Real Linux (apt flow
+          1|Real Windows (
+          1|Window layout (
+          1|Lint workflows
+          1|audit
+          JOBS
+          if grep -v -E "^(success|skipped)${tab}" "$RUNNER_TEMP/ci-jobs.txt"; then
+            echo "::error::CI run $run has a job that did not pass"
+            failed=1
+          fi
+          [ "$failed" = 0 ]
+
+  build:
+    name: Build ${{ matrix.name }}
+    needs: check
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false # see every failing target; sign and draft still need all of them
+      matrix:
+        include:
+          - name: windows-x64
+            os: windows-latest
+            bundles: nsis
+          # Ubuntu 24.04 on purpose, not ubuntu-latest: a package runs on the system it was built on and on
+          # newer ones (glibc, WebKitGTK), not on older ones.
+          - name: linux-x64
+            os: ubuntu-24.04
+            bundles: appimage,deb
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # What Tauri 2 needs to compile and to pack on Ubuntu (tauri.app, Prerequisites).
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential curl wget file libwebkit2gtk-4.1-dev \
+            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils desktop-file-utils
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      # The version comes from rust-toolchain.toml. No build cache: a release is built from nothing.
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install
+          rustc --version
+          cargo --version
+      - run: npm ci
+        working-directory: desktop
+      # No key here: the sign job signs the packages. createUpdaterArtifacts stays off: for NSIS, AppImage and
+      # .deb the package itself is the update, and the option would only add the .sig files.
+      - name: Build
+        working-directory: desktop
+        env:
+          BUNDLES: ${{ matrix.bundles }}
+          # The AppImage tools Tauri downloads are AppImages themselves. With this they unpack and run
+          # without FUSE, which is how the build was tried (scripts/release-build-linux.sh). Windows ignores it.
+          APPIMAGE_EXTRACT_AND_RUN: 1
+        run: npm run tauri -- build --ci --bundles "$BUNDLES"
+      # Exactly one package per bundle type of this runner, named for this version.
+      - name: Collect the packages
+        env:
+          BUNDLES: ${{ matrix.bundles }}
+          NAME: ${{ matrix.name }}
+        run: |
+          out="$RUNNER_TEMP/packages"
+          mkdir -p "$out"
+          shopt -s nullglob
+          b=target/release/bundle
+          for bundle in ${BUNDLES//,/ }; do
+            case "$bundle" in
+              nsis) files=("$b"/nsis/*.exe) ;;
+              appimage) files=("$b"/appimage/*.AppImage) ;;
+              deb) files=("$b"/deb/*.deb) ;;
+              *) echo "::error::Unknown bundle $bundle"; exit 1 ;;
+            esac
+            if [ "${#files[@]}" -ne 1 ]; then
+              echo "::error::Expected one $bundle package, found ${#files[@]}: ${files[*]}"; exit 1
+            fi
+            case "$(basename "${files[0]}")" in
+              "SpiderCleaner_${VERSION}_"*) ;;
+              *) echo "::error::${files[0]} is not named for version $VERSION"; exit 1 ;;
+            esac
+            cp "${files[0]}" "$out/"
+          done
+          {
+            echo "### $NAME packages"
+            echo
+            echo '| File | Size |'
+            echo '| --- | --- |'
+            for f in "$out"/*; do
+              bytes=$(wc -c < "$f" | tr -d ' ')
+              echo "| $(basename "$f") | $(( bytes / 1024 / 1024 )) MiB ($bytes bytes) |"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+      # The .deb must carry the program, the desktop entry, the icons and the polkit action, and nothing in
+      # a place that is not its own.
+      - name: Check the .deb
+        if: runner.os == 'Linux'
+        run: sh scripts/release-check-deb.sh "$RUNNER_TEMP/packages/SpiderCleaner_${VERSION}_amd64.deb" "$VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-${{ matrix.name }}
+          path: ${{ runner.temp }}/packages
+          if-no-files-found: error
+
+  # Two jobs for the Mac, so that the Developer ID certificate and the App Store Connect key are never
+  # present while code of other people runs. `macos` builds (npm install scripts, cargo build scripts,
+  # proc-macros and the Tauri CLI run there) with no environment and no secret. `macos-package` signs,
+  # notarizes and packs what was built: it checks nothing out and runs only tools of macOS itself.
+  macos:
+    name: Build macOS (universal, unsigned)
+    needs: check
+    # macos-26 is Apple silicon with Xcode 26 (runner-images, checked 2026-12-25). The app has no Swift and no
+    # app extension and is not sent to the App Store: it needs the linker here, and codesign, notarytool and
+    # stapler in the next job.
+    runs-on: macos-26
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      # The version comes from rust-toolchain.toml; the two Mac targets are added to it.
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          rustc --version
+          xcodebuild -version
+      - run: npm ci
+        working-directory: desktop
+      # Never signed here: no certificate exists in this job. The linker's own ad-hoc signature is replaced
+      # in the next job.
+      - name: Build
+        working-directory: desktop
+        run: npm run tauri -- build --ci --no-sign --target universal-apple-darwin --bundles app
+      - name: Check the app and pack it for the next job
+        run: |
+          app=target/universal-apple-darwin/release/bundle/macos/SpiderCleaner.app
+          plist="$app/Contents/Info.plist"
+          exe="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")"
+          # `lipo -archs` and not `-verify_arch a b`: the lipo of this Xcode refuses two names there.
+          archs=" $(lipo -archs "$app/Contents/MacOS/$exe") "
+          case "$archs" in *" x86_64 "*) ;; *) echo "::error::The app has no Intel part:$archs"; exit 1 ;; esac
+          case "$archs" in *" arm64 "*) ;; *) echo "::error::The app has no Apple silicon part:$archs"; exit 1 ;; esac
+          [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = io.spidercleaner.desktop ] \
+            || { echo "::error::The app does not have the released identifier"; exit 1; }
+          [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" = "$VERSION" ] \
+            || { echo "::error::The app is not version $VERSION"; exit 1; }
+          [ "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$plist")" = 15.0 ] \
+            || { echo "::error::The app does not ask for macOS 15.0"; exit 1; }
+          # A tar, because an artifact does not keep the "may be run" bit of a file.
+          mkdir -p "$RUNNER_TEMP/unsigned"
+          COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata -cf "$RUNNER_TEMP/unsigned/SpiderCleaner.app.tar" \
+            -C "$(dirname "$app")" SpiderCleaner.app
+      # Not named desktop-*: the sign job takes every artifact of that name as a package to publish.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-macos-app
+          path: ${{ runner.temp }}/unsigned
+          if-no-files-found: error
+          retention-days: 3
+
+  macos-package:
+    name: Sign and pack macOS
+    needs: [check, macos]
+    runs-on: macos-26
+    timeout-minutes: 60
+    # Tag runs only: the environment holds the signing certificate and the App Store Connect key. A manual run
+    # packs the app as it was built, not signed and not notarized.
+    environment: ${{ github.event_name == 'push' && 'desktop-release' || '' }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    # No checkout, no npm, no cargo: nothing from the repository or from a package registry runs in this job.
+    # Its steps call only security, codesign, notarytool, stapler, spctl, hdiutil, ditto and tar.
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned-macos-app
+          path: ${{ runner.temp }}/unsigned
+      - name: Unpack the app
+        run: |
+          mkdir -p "$RUNNER_TEMP/app"
+          tar -xf "$RUNNER_TEMP/unsigned/SpiderCleaner.app.tar" -C "$RUNNER_TEMP/app"
+          [ "$(find "$RUNNER_TEMP/app" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')" = 1 ] \
+            || { echo "::error::The artifact holds more than the app"; exit 1; }
+          test -d "$RUNNER_TEMP/app/SpiderCleaner.app/Contents/MacOS"
+          echo "APP=$RUNNER_TEMP/app/SpiderCleaner.app" >> "$GITHUB_ENV"
+      # Releases are signed with the Developer ID certificate in the MACOS_CERTIFICATE_P12 secret (base64 .p12),
+      # which goes into a throwaway keychain for this run only.
+      - name: Import signing certificate
+        if: github.event_name == 'push'
+        env:
+          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          [ -n "$MACOS_CERTIFICATE_P12" ] || { echo "::error::The MACOS_CERTIFICATE_P12 secret is not set"; exit 1; }
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD=$(openssl rand -hex 16)
+          echo "$MACOS_CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/cert.p12"
+          # Both Developer ID intermediates (the original and G2), so the certificate's chain to Apple's root is complete.
+          for ca in DeveloperIDCA DeveloperIDG2CA; do
+            curl -fsSL -o "$RUNNER_TEMP/$ca.cer" "https://www.apple.com/certificateauthority/$ca.cer"
+            security import "$RUNNER_TEMP/$ca.cer" -k "$KEYCHAIN" || true
+          done
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+          # shellcheck disable=SC2046 # one argument per keychain that is already listed
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          IDENTITY=$(security find-identity -v -p codesigning "$KEYCHAIN" | grep -o '"Developer ID Application: [^"]*"' | head -1 | tr -d '"')
+          if [ -z "$IDENTITY" ]; then
+            security find-identity -p codesigning "$KEYCHAIN"
+            echo "::error::No valid Developer ID Application identity in the certificate"
+            exit 1
+          fi
+          echo "SIGN_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+      # Hardened runtime, a secure timestamp, and no entitlement: the app asks for none. Every program file
+      # inside the bundle first, then the bundle, which signs its main program.
+      - name: Sign, notarize and staple the app
+        if: github.event_name == 'push'
+        env:
+          API_KEY_P8: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8 }}
+          API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+        run: |
+          for v in API_KEY_P8 API_KEY_ID API_ISSUER_ID; do
+            [ -n "${!v}" ] || { echo "::error::The APP_STORE_CONNECT_$v secret is not set"; exit 1; }
+          done
+          (umask 077; printf '%s\n' "$API_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8")
+          unset API_KEY_P8
+          exe="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")"
+          while IFS= read -r -d '' f; do
+            [ "$f" = "$APP/Contents/MacOS/$exe" ] && continue
+            case "$(file -b "$f")" in
+              *Mach-O*) codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$f" ;;
+            esac
+          done < <(find "$APP/Contents" -type f -print0)
+          codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$APP"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/app.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/app.zip" --key "$RUNNER_TEMP/AuthKey.p8" --key-id "$API_KEY_ID" \
+            --issuer "$API_ISSUER_ID" --wait --timeout 30m | tee "$RUNNER_TEMP/notary-app.log"
+          grep -q 'status: Accepted' "$RUNNER_TEMP/notary-app.log" || { echo "::error::The app was not notarized"; exit 1; }
+          rm "$RUNNER_TEMP/app.zip"
+          # Apple's ticket server is sometimes slow to answer right after notarization.
+          for i in 1 2 3 4 5; do xcrun stapler staple "$APP" && break; [ "$i" = 5 ] && exit 1; sleep 20; done
+      # A plain disk image: the app and a link to /Applications to drag it to.
+      - name: Make the dmg
+        run: |
+          stage="$RUNNER_TEMP/dmg"
+          mkdir -p "$stage" "$RUNNER_TEMP/packages"
+          ditto "$APP" "$stage/SpiderCleaner.app"
+          ln -s /Applications "$stage/Applications"
+          dmg="$RUNNER_TEMP/packages/SpiderCleaner_${VERSION}_universal.dmg"
+          # On a hosted runner hdiutil sometimes fails with "Resource busy". By now the app is notarized, so
+          # it is tried again here and the job does not have to start over. A half-written image goes first.
+          for i in 1 2 3 4 5; do
+            rm -f "$dmg"
+            hdiutil create -volname SpiderCleaner -srcfolder "$stage" -fs HFS+ -format UDZO -ov "$dmg" && break
+            [ "$i" = 5 ] && exit 1
+            sleep 10
+          done
+          test -s "$dmg"
+      # The dmg is signed and notarized too, so Gatekeeper accepts it when it is opened, not only the app inside.
+      - name: Sign, notarize and check the dmg
+        if: github.event_name == 'push'
+        env:
+          API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+        run: |
+          dmg="$RUNNER_TEMP/packages/SpiderCleaner_${VERSION}_universal.dmg"
+          codesign --force --timestamp --sign "$SIGN_IDENTITY" "$dmg"
+          xcrun notarytool submit "$dmg" --key "$RUNNER_TEMP/AuthKey.p8" --key-id "$API_KEY_ID" \
+            --issuer "$API_ISSUER_ID" --wait --timeout 30m | tee "$RUNNER_TEMP/notary.log"
+          grep -q 'status: Accepted' "$RUNNER_TEMP/notary.log" || { echo "::error::The dmg was not notarized"; exit 1; }
+          for i in 1 2 3 4 5; do xcrun stapler staple "$dmg" && break; [ "$i" = 5 ] && exit 1; sleep 20; done
+          xcrun stapler validate "$dmg"
+          xcrun stapler validate "$APP"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          # Hardened runtime on, and no entitlement at all: the app asks for none.
+          signed="$(codesign -d --verbose=2 "$APP" 2>&1)"
+          grep -q 'flags=.*runtime' <<< "$signed" || { echo "::error::No hardened runtime"; exit 1; }
+          entitlements="$(codesign -d --entitlements - --xml "$APP" 2>/dev/null || true)"
+          if grep -q '<key>' <<< "$entitlements"; then
+            echo "::error::The app is signed with an entitlement nobody asked for"; echo "$entitlements"; exit 1
+          fi
+          spctl -a -vv --type execute "$APP"
+          spctl -a -vv -t open --context context:primary-signature "$dmg"
+      - name: Remove the signing keychain and API key
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/AuthKey.p8"
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
+      # The app as .app.tar.gz for the updater (the sign job signs it for the updater), next to the dmg.
+      - name: Collect the packages
+        run: |
+          out="$RUNNER_TEMP/packages"
+          exe="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")"
+          tgz="$out/SpiderCleaner_${VERSION}_universal.app.tar.gz"
+          COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata -czf "$tgz" -C "$(dirname "$APP")" SpiderCleaner.app
+          grep -qx "SpiderCleaner.app/Contents/MacOS/$exe" < <(tar -tzf "$tgz") \
+            || { echo "::error::$tgz does not hold the app"; exit 1; }
+          {
+            echo "### macOS packages"
+            echo
+            echo '| File | Size |'
+            echo '| --- | --- |'
+            for f in "$out"/*; do
+              bytes=$(wc -c < "$f" | tr -d ' ')
+              echo "| $(basename "$f") | $(( bytes / 1024 / 1024 )) MiB ($bytes bytes) |"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-macos
+          path: ${{ runner.temp }}/packages
+          if-no-files-found: error
+
+  sign:
+    name: Sign the updater packages
+    needs: [check, build, macos-package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Tag runs only: the environment holds UPDATE_SIGNING_KEY. A manual run uses no environment and a throwaway key.
+    environment: ${{ github.event_name == 'push' && 'desktop-release' || '' }}
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - name: Where the packages go
+        run: echo "PACKAGES=$RUNNER_TEMP/packages" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      # Only the Tauri CLI runs from node_modules, and no install script runs (the CLI needs none).
+      - name: Install the Tauri CLI
+        working-directory: desktop
+        run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: desktop-*
+          path: ${{ runner.temp }}/packages
+          merge-multiple: true
+      # The key exists only in this step: a 0600 file under RUNNER_TEMP, removed by the trap. Tag: derived from
+      # UPDATE_SIGNING_KEY by scripts/tauri-update-key.mjs (masked before anything is printed, never printed,
+      # refused unless it matches plugins.updater.pubkey). Manual run: a throwaway key from `tauri signer
+      # generate`; its public half is kept for the check below. The signature binds the app version
+      # (requireSignedVersion), as `tauri build` with createUpdaterArtifacts does.
+      - name: Sign
+        env:
+          RELEASE: ${{ github.event_name == 'push' }}
+          UPDATE_SIGNING_KEY: ${{ github.event_name == 'push' && secrets.UPDATE_SIGNING_KEY || '' }}
+        run: |
+          key="$RUNNER_TEMP/tauri.key"
+          trap 'rm -f -- "${key:?}" "${key:?}.pub"' EXIT
+          tauri=desktop/node_modules/.bin/tauri
+          if [ "$RELEASE" = true ]; then
+            [ -n "$UPDATE_SIGNING_KEY" ] || { echo "::error::The UPDATE_SIGNING_KEY secret is not set"; exit 1; }
+            printf '%s\n' "$UPDATE_SIGNING_KEY" | node scripts/tauri-update-key.mjs --out "$key"
+            cp desktop/src-tauri/tauri.conf.json "$RUNNER_TEMP/pubkey.conf.json"
+          else
+            echo "Dry run: signing with a throwaway key"
+            "$tauri" signer generate --ci --password "" --write-keys "$key" > /dev/null
+            PUB="$(cat "$key.pub")" node -e \
+              'process.stdout.write(JSON.stringify({ plugins: { updater: { pubkey: process.env.PUB.trim() } } }))' \
+              > "$RUNNER_TEMP/pubkey.conf.json"
+          fi
+          unset UPDATE_SIGNING_KEY
+          shopt -s nullglob
+          files=("$PACKAGES"/*.exe "$PACKAGES"/*.AppImage "$PACKAGES"/*.deb "$PACKAGES"/*.app.tar.gz)
+          [ "${#files[@]}" -eq 4 ] || { echo "::error::Expected 4 packages, found ${#files[@]}"; exit 1; }
+          for f in "${files[@]}"; do
+            "$tauri" signer sign --private-key-path "$key" --password "" --app-version "$VERSION" "$f" > /dev/null
+            [ -s "$f.sig" ] || { echo "::error::No signature for $f"; exit 1; }
+            echo "Signed $(basename "$f")"
+          done
+      - name: Write latest.json
+        run: |
+          node scripts/latest-json.mjs --dir "$PACKAGES" --version "$VERSION" \
+            --changelog CHANGELOG.md --out "$PACKAGES/latest.json"
+      # The same check the app does before it installs an update: the key in the app, the file, the version.
+      - name: Check latest.json the way the app will
+        run: |
+          node scripts/verify-update.mjs --dir "$PACKAGES" --latest "$PACKAGES/latest.json" \
+            --version "$VERSION" --config "$RUNNER_TEMP/pubkey.conf.json"
+      # latest.json carries the signatures, so the .sig files are not published themselves.
+      - name: Checksums
+        run: |
+          cd "$PACKAGES"
+          rm -f -- ./*.sig
+          sha256sum -- * > "$RUNNER_TEMP/SHA256SUMS.txt"
+          mv "$RUNNER_TEMP/SHA256SUMS.txt" .
+          cat SHA256SUMS.txt
+          ls -l
+      # Not named desktop-*: this job takes every artifact of that name as a package. When all jobs of a run
+      # are run again, the result of the earlier attempt must not come back in as one.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-signed
+          path: ${{ runner.temp }}/packages
+          if-no-files-found: error
+
+  # The release stays a draft. Publishing it is a person's step (docs/releasing.md): look at the draft, then
+  # "Publish release" with "Set as the latest release". From that moment the installed apps find it.
+  draft:
+    name: Draft release
+    if: github.event_name == 'push'
+    needs: [check, sign]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Where the files go
+        run: echo "FILES=$RUNNER_TEMP/release" >> "$GITHUB_ENV"
+      # Only for scripts/verify-update.mjs and the public key in tauri.conf.json. Nothing is installed or built.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-signed
+          path: ${{ runner.temp }}/release
+      - name: Check the files
+        run: |
+          cd "$FILES"
+          for f in latest.json SHA256SUMS.txt "SpiderCleaner_${VERSION}_universal.dmg" \
+            "SpiderCleaner_${VERSION}_universal.app.tar.gz" "SpiderCleaner_${VERSION}_x64-setup.exe" \
+            "SpiderCleaner_${VERSION}_amd64.AppImage" "SpiderCleaner_${VERSION}_amd64.deb"; do
+            test -f "$f" || { echo "::error::$f is missing"; exit 1; }
+          done
+          [ "$(find . -type f | wc -l)" -eq 7 ] || { echo "::error::Unexpected files"; ls -l; exit 1; }
+          sha256sum --check --strict SHA256SUMS.txt
+          ls -l
+      # A release that is already published is never touched. A draft left by an earlier try of this run is
+      # replaced.
+      - name: Make the draft
+        run: |
+          state="$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || echo none)"
+          case "$state" in
+            none) ;;
+            true) gh release delete "$TAG" --yes ;;
+            *) echo "::error::Release $TAG is already published. Publish a new version instead."; exit 1 ;;
+          esac
+          node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).notes + "\n")' \
+            "$FILES/latest.json" > "$RUNNER_TEMP/notes.md"
+          flags=(--draft --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md")
+          case "$TAG" in *-*) flags+=(--prerelease) ;; esac
+          gh release create "$TAG" "${flags[@]}" "$FILES"/*
+      # What GitHub now holds is what was built: every file again, byte for byte, and the update check again.
+      - name: Download the draft and check it again
+        run: |
+          mkdir "$RUNNER_TEMP/again"
+          gh release download "$TAG" --dir "$RUNNER_TEMP/again"
+          cd "$RUNNER_TEMP/again"
+          [ "$(find . -type f | wc -l)" -eq 7 ] || { echo "::error::The draft does not hold 7 files"; ls -l; exit 1; }
+          sha256sum --check --strict "$FILES/SHA256SUMS.txt"
+          cmp SHA256SUMS.txt "$FILES/SHA256SUMS.txt"
+          node "$GITHUB_WORKSPACE/scripts/verify-update.mjs" --dir . --latest latest.json --version "$VERSION"
+      - name: What to do next
+        run: |
+          {
+            echo "### Draft release $TAG is ready"
+            echo
+            echo "Nothing is published yet. Follow docs/releasing.md, part \"Publish\":"
+            echo
+            echo '```'
+            case "$TAG" in
+              *-*) echo "gh release edit $TAG --draft=false --prerelease" ;;
+              *) echo "gh release edit $TAG --draft=false --latest" ;;
+            esac
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

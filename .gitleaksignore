@@ -1,0 +1,3 @@
+# The public minisign key that checks update signatures (plugins.updater.pubkey). Public on purpose, not a secret.
+# The last number is the line in the file: keep it in step when tauri.conf.json changes.
+desktop/src-tauri/tauri.conf.json:generic-api-key:60

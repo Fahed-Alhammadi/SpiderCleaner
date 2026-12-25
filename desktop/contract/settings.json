@@ -1,0 +1,51 @@
+{
+  "defaults": {
+    "automaticUpdates": true,
+    "appearance": "system"
+  },
+  "change": {
+    "automaticUpdates": false,
+    "appearance": "dark"
+  },
+  "changed": {
+    "automaticUpdates": false,
+    "appearance": "dark"
+  },
+  "about": {
+    "name": "SpiderCleaner",
+    "version": "0.1.0",
+    "tagline": null,
+    "licenseName": "MIT",
+    "year": 2026,
+    "links": [],
+    "documents": [
+      "license",
+      "whats-new",
+      "third-party"
+    ]
+  },
+  "aboutWithLinks": {
+    "name": "SpiderCleaner",
+    "version": "0.1.0",
+    "tagline": null,
+    "licenseName": "MIT",
+    "year": 2026,
+    "links": [
+      "help",
+      "feedback",
+      "website",
+      "source",
+      "privacy",
+      "releases"
+    ],
+    "documents": [
+      "license",
+      "whats-new",
+      "third-party"
+    ]
+  },
+  "document": {
+    "document": "license",
+    "text": "MIT License\n\nCopyright (c) 2026 Fahed Alhammadi\n"
+  }
+}

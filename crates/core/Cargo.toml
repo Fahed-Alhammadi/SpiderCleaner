@@ -1,0 +1,20 @@
+[package]
+name = "spidercleaner-core"
+description = "SpiderCleaner domain types and rules. Pure Rust: no Tauri, no file access, no clock."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+serde.workspace = true
+# The canonical form of a plan is JSON, so this is a real dependency, not only one of the tests.
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

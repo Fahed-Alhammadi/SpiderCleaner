@@ -1,0 +1,171 @@
+{
+  "apps": {
+    "generation": 3,
+    "takenAtMs": 1798100000000,
+    "complete": true,
+    "sample": true,
+    "apps": [
+      {
+        "key": {
+          "source": "app-bundle",
+          "scope": "current-user",
+          "id": "com.example.lumavane.notes"
+        },
+        "name": "Lumavane Notes",
+        "version": "4.2.1",
+        "publisher": "Lumavane Labs",
+        "blockers": [],
+        "installedFor": null
+      },
+      {
+        "key": {
+          "source": "pkg-receipt",
+          "scope": "machine",
+          "id": "com.example.ironbriar.shield"
+        },
+        "name": "Ironbriar Shield",
+        "version": "11.4",
+        "publisher": "Ironbriar Security",
+        "blockers": [
+          "security-product",
+          "needs-admin"
+        ],
+        "installedFor": null
+      },
+      {
+        "key": {
+          "source": "homebrew",
+          "scope": "current-user",
+          "id": "fennick-terminal"
+        },
+        "name": "Fennick Terminal",
+        "version": null,
+        "publisher": null,
+        "blockers": [],
+        "installedFor": null
+      }
+    ]
+  },
+  "appsWindowsMsi": {
+    "generation": 4,
+    "takenAtMs": 1798100000000,
+    "complete": true,
+    "sample": false,
+    "apps": [
+      {
+        "key": {
+          "source": "msi",
+          "scope": "machine",
+          "id": "{6F1D2C3B-4A5E-4F60-8B7A-9C0D1E2F3A4B}"
+        },
+        "name": "Brightmere Calendar",
+        "version": "1.9.2",
+        "publisher": "Brightmere",
+        "blockers": [],
+        "installedFor": null
+      },
+      {
+        "key": {
+          "source": "msi",
+          "scope": "machine",
+          "id": "{1B2C3D4E-5F60-4172-8394-A5B6C7D8E9F0}"
+        },
+        "name": "Brightmere Tasks",
+        "version": "1.9.2",
+        "publisher": "Brightmere",
+        "blockers": [],
+        "installedFor": "this-user"
+      },
+      {
+        "key": {
+          "source": "msi",
+          "scope": "machine",
+          "id": "{2C3D4E5F-6071-4283-94A5-B6C7D8E9F0A1}"
+        },
+        "name": "Brightmere Notes",
+        "version": "1.9.2",
+        "publisher": "Brightmere",
+        "blockers": [
+          "unsupported-source"
+        ],
+        "installedFor": "not-this-user"
+      }
+    ]
+  },
+  "removals": {
+    "removed": [
+      {
+        "job": "00000000000000000000000000000011",
+        "app": {
+          "source": "app-bundle",
+          "scope": "current-user",
+          "id": "com.example.lumavane.notes"
+        },
+        "name": "Lumavane Notes",
+        "version": "4.2.1",
+        "verifiedAtMs": 1798100000000,
+        "canScan": true
+      },
+      {
+        "job": "00000000000000000000000000000013",
+        "app": {
+          "source": "app-bundle",
+          "scope": "current-user",
+          "id": "com.example.brightmere.calendar"
+        },
+        "name": "Brightmere Calendar",
+        "version": null,
+        "verifiedAtMs": 1798013600000,
+        "canScan": false
+      }
+    ]
+  },
+  "detailOffered": {
+    "key": {
+      "source": "app-bundle",
+      "scope": "current-user",
+      "id": "com.example.lumavane.notes"
+    },
+    "readOnly": [],
+    "method": "mac-trash",
+    "location": "/Applications/Lumavane Notes.app"
+  },
+  "detailReadOnly": {
+    "key": {
+      "source": "pkg-receipt",
+      "scope": "machine",
+      "id": "com.example.ironbriar.shield"
+    },
+    "readOnly": [
+      {
+        "denied": "security-product"
+      },
+      "not-owned-by-user",
+      "installed-by-package"
+    ],
+    "method": null,
+    "location": "/Applications/Ironbriar Shield.app"
+  },
+  "detailNotThisUser": {
+    "key": {
+      "source": "msi",
+      "scope": "machine",
+      "id": "{2C3D4E5F-6071-4283-94A5-B6C7D8E9F0A1}"
+    },
+    "readOnly": [
+      "not-installed-for-this-user"
+    ],
+    "method": null,
+    "location": "C:\\Users\\Public\\Brightmere Notes"
+  },
+  "detailSample": {
+    "key": {
+      "source": "app-bundle",
+      "scope": "current-user",
+      "id": "com.example.lumavane.notes"
+    },
+    "readOnly": [],
+    "method": null,
+    "location": null
+  }
+}

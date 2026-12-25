@@ -1,0 +1,56 @@
+[package]
+name = "spidercleaner-winsys"
+description = "The one SpiderCleaner crate that may call Windows directly: starting an uninstaller and waiting for everything it starts, and file operations by handle."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+# One dependency of ours, for one type: the permit. This crate knows nothing about applications
+# or plans. It is given a program and arguments and reports how the start ended, or a handle and
+# one name and does one file operation. Every decision is made by its caller: the `real` module
+# of `spidercleaner-adapter-windows` for a start, `spidercleaner-fsops` for a file. Every
+# changing function takes a `MutationPermit`: `start` works only with a permit for real
+# folders, which only a release build under the released identifier can get.
+[dependencies]
+spidercleaner-core.workspace = true
+
+# The raw declarations of the Windows functions this crate calls. Looked up at crates.io on
+# 2026-12-24. Only what is named here is compiled.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.101.0", features = [
+    "Wdk_Foundation",
+    "Wdk_Storage_FileSystem",
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_ApplicationInstallationAndServicing",
+    "Win32_System_Com",
+    "Win32_System_IO",
+    "Win32_System_JobObjects",
+    "Win32_System_Registry",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+# This crate has its own lints, because it is the only one of the workspace where `unsafe` can
+# be allowed at all. `deny` and not `forbid`: the one module that calls Windows allows it for
+# itself, with a comment that says why, and every block carries a SAFETY comment.
+[lints.rust]
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+undocumented_unsafe_blocks = "deny"
+multiple_unsafe_ops_per_block = "deny"

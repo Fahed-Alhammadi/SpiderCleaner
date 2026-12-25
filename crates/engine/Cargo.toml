@@ -1,0 +1,29 @@
+[package]
+name = "spidercleaner-engine"
+description = "SpiderCleaner's flows: uninstall, verify, leftover scan, cleanup into the recovery folder, restore, purge. Jobs and the lock."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+spidercleaner-core.workspace = true
+spidercleaner-fsops.workspace = true
+spidercleaner-recovery.workspace = true
+spidercleaner-storage.workspace = true
+spidercleaner-platform.workspace = true
+# Random 128-bit IDs for plans, jobs, items, scans and candidates.
+getrandom.workspace = true
+# Only to read the stored text of an enum of the core (its kebab-case name).
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

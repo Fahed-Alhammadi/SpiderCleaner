@@ -1,0 +1,2641 @@
+//! The Linux logic against scripted command output and made-up folders. No program is started
+//! and nothing outside a temporary folder is read: these tests run in every build, on every
+//! system that has folders the way unix has them.
+#![cfg(unix)]
+
+use spidercleaner_adapter_linux::{LinuxAdapter, LinuxPorts, ToolPaths};
+use spidercleaner_core::{
+    AppId, AppKey, AppRecord, BlockReason, BuildSafety, CancelToken, DEV_IDENTIFIER, InstallSource,
+    MutationPermit, NativeOutcome, PLAN_TTL_MS, Platform, RelPath, Scope,
+};
+use spidercleaner_fsops::FsRoot;
+use spidercleaner_platform::scripted::{Call, ScriptedRunner, TestClock};
+use spidercleaner_platform::{
+    AdapterKind, CommandEnd, CommandError, CommandOutput, CommandRunner, CommandSpec, Elevation,
+    PlatformAdapter, PlatformError, QueryError, ReadOnlyReason, UninstallMethod, UninstallOptions,
+};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+const DPKG: &str = "/usr/bin/dpkg-query";
+const APT: &str = "/usr/bin/apt-get";
+const DPKG_TOOL: &str = "/usr/bin/dpkg";
+const FLATPAK: &str = "/usr/bin/flatpak";
+const SNAP: &str = "/usr/bin/snap";
+const PKEXEC: &str = "/usr/bin/pkexec";
+
+// The exact arguments, written out here and not taken from the crate: a change of a command
+// must fail a test.
+const LIST: &[&str] = &[
+    "-W",
+    "-f",
+    "${binary:Package}\\t${Version}\\t${db:Status-Abbrev}\\t${Essential}\\t${Protected}\\t${Priority}\\t${Maintainer}\\n",
+];
+const OWNERS: &[&str] = &["-S", "/usr/share/applications/*.desktop"];
+const FLATPAK_LIST: &[&str] = &[
+    "list",
+    "--app",
+    "--columns=application,name,version,branch,arch,installation",
+];
+const SNAP_LIST: &[&str] = &["list", "--color=never", "--unicode=never"];
+
+/// The simulation. A plain remove also tells apt not to purge, whatever its settings say.
+fn sim_args<'a>(verb: &'a str, package: &'a str) -> Vec<&'a str> {
+    let mut args = vec!["-s", "-o", "APT::Get::AutomaticRemove=false"];
+    if verb == "remove" {
+        args.extend(["-o", "APT::Get::Purge=false"]);
+    }
+    args.extend([verb, package]);
+    args
+}
+
+/// What reaches the password prompt: dpkg, one verb, one package.
+fn run_args<'a>(verb: &'a str, package: &'a str) -> [&'a str; 3] {
+    let verb = match verb {
+        "remove" => "--remove",
+        "purge" => "--purge",
+        other => panic!("{other}"),
+    };
+    [DPKG_TOOL, verb, package]
+}
+
+fn status_args(package: &str) -> [&str; 4] {
+    ["-W", "-f", "${db:Status-Abbrev}\\t${Version}\\n", package]
+}
+
+fn flatpak_run_args(reference: &str) -> [&str; 5] {
+    ["uninstall", "--user", "--noninteractive", "-y", reference]
+}
+
+/// A scripted runner in which some tools do not exist, or end in a way a script cannot say.
+#[derive(Default)]
+struct Runner {
+    script: ScriptedRunner,
+    missing: Mutex<Vec<PathBuf>>,
+    /// The end the next changing call reports instead of an exit code.
+    act_end: Mutex<Option<CommandEnd>>,
+    /// Every reading call answers with this flag.
+    truncate: Mutex<bool>,
+}
+
+impl Runner {
+    fn is_missing(&self, spec: &CommandSpec) -> bool {
+        self.missing.lock().unwrap().contains(&spec.program)
+    }
+}
+
+impl CommandRunner for Runner {
+    fn query(&self, spec: &CommandSpec) -> Result<CommandOutput, CommandError> {
+        if self.is_missing(spec) {
+            return Err(CommandError::NotFound);
+        }
+        let mut out = self.script.query(spec)?;
+        out.truncated = *self.truncate.lock().unwrap();
+        Ok(out)
+    }
+
+    fn act(
+        &self,
+        permit: &MutationPermit,
+        spec: &CommandSpec,
+        cancel: &CancelToken,
+    ) -> Result<CommandOutput, CommandError> {
+        if self.is_missing(spec) {
+            return Err(CommandError::NotFound);
+        }
+        let mut out = self.script.act(permit, spec, cancel)?;
+        if let Some(end) = self.act_end.lock().unwrap().take() {
+            out.end = end;
+        }
+        Ok(out)
+    }
+}
+
+/// A made-up Linux: a home folder, a folder of desktop files, and scripted tools.
+struct World {
+    _home_dir: tempfile::TempDir,
+    desktop_dir: tempfile::TempDir,
+    runner: Arc<Runner>,
+    clock: Arc<TestClock>,
+    adapter: LinuxAdapter,
+    permit: MutationPermit,
+}
+
+impl World {
+    fn new() -> Self {
+        Self::build(true)
+    }
+
+    fn build(with_desktop_root: bool) -> Self {
+        let permit = BuildSafety::current(DEV_IDENTIFIER).sandbox_permit();
+        let home_dir = tempfile::tempdir().unwrap();
+        let desktop_dir = tempfile::tempdir().unwrap();
+        let home = Arc::new(FsRoot::create_sandbox(home_dir.path(), &permit).unwrap());
+        let desktop = Arc::new(FsRoot::create_sandbox(desktop_dir.path(), &permit).unwrap());
+        let runner = Arc::new(Runner::default());
+        let clock = Arc::new(TestClock::at(1_000_000));
+        let ports = LinuxPorts {
+            home,
+            desktop_files: with_desktop_root.then_some(desktop),
+            runner: Arc::clone(&runner) as Arc<dyn CommandRunner>,
+            tools: ToolPaths::standard(),
+            user_env: vec![("HOME".to_owned(), "/home/sam".to_owned())],
+        };
+        let adapter = LinuxAdapter::new(
+            ports,
+            RelPath::root(),
+            Arc::clone(&clock) as Arc<dyn spidercleaner_core::Clock>,
+        )
+        .unwrap();
+        Self {
+            _home_dir: home_dir,
+            desktop_dir,
+            runner,
+            clock,
+            adapter,
+            permit,
+        }
+    }
+
+    fn script(&self) -> &ScriptedRunner {
+        &self.runner.script
+    }
+
+    fn desktop(&self, file: &str, content: &str) {
+        std::fs::write(self.desktop_dir.path().join(file), content).unwrap();
+    }
+
+    /// A system with nothing installed: every tool is there and lists nothing.
+    fn empty(self) -> Self {
+        self.script()
+            .always(DPKG, LIST, ScriptedRunner::ok(""))
+            .always(
+                DPKG,
+                OWNERS,
+                ScriptedRunner::exit(
+                    1,
+                    "",
+                    "dpkg-query: no path found matching pattern /usr/share/applications/*.desktop\n",
+                ),
+            )
+            .always(FLATPAK, FLATPAK_LIST, ScriptedRunner::ok(""))
+            .always(SNAP, SNAP_LIST, ScriptedRunner::ok(""));
+        self
+    }
+
+    /// A usual desktop: applications of every row of the table in the design.
+    fn usual(self) -> Self {
+        self.script()
+            .always(DPKG, LIST, ScriptedRunner::ok(USUAL_DPKG))
+            .always(DPKG, OWNERS, ScriptedRunner::ok(USUAL_OWNERS))
+            .always(FLATPAK, FLATPAK_LIST, ScriptedRunner::ok(USUAL_FLATPAK))
+            .always(SNAP, SNAP_LIST, ScriptedRunner::ok(USUAL_SNAP));
+        for (file, name) in [
+            ("org.gnome.Calculator.desktop", "Calculator"),
+            ("viewer.desktop", "Picture Viewer"),
+            ("b-notes-second.desktop", "Notes (second window)"),
+            ("a-notes.desktop", "Example Notes"),
+            ("coretool.desktop", "Core Tool"),
+            ("stdtool.desktop", "Standard Tool"),
+            ("guard.desktop", "Guard"),
+            ("gufw.desktop", "Firewall Configuration"),
+            ("spidercleaner.desktop", "SpiderCleaner"),
+            ("webkit.desktop", "Web View Inspector"),
+        ] {
+            self.desktop(
+                file,
+                &format!("[Desktop Entry]\nType=Application\nName={name}\n"),
+            );
+        }
+        self.desktop(
+            "helper.desktop",
+            "[Desktop Entry]\nType=Application\nNoDisplay=true\nName=Helper\n",
+        );
+        self.desktop("link.desktop", "[Desktop Entry]\nType=Link\nName=A Link\n");
+        self.desktop("noname.desktop", "[Desktop Entry]\nType=Application\n");
+        self
+    }
+
+    fn calls(&self) -> Vec<Call> {
+        self.script().calls()
+    }
+
+    fn changing(&self) -> Vec<Call> {
+        self.script().changing_calls()
+    }
+
+    fn ready(&self, id: &str, verb: &str, version: &str) {
+        let line = if verb == "purge" { "Purg" } else { "Remv" };
+        self.script().always(
+            APT,
+            &sim_args(verb, id),
+            ScriptedRunner::ok(&format!(
+                "NOTE: This is only a simulation!\nReading package lists...\n{line} {id} [{version}]\n"
+            )),
+        );
+    }
+
+    fn uninstall(&self, key: &AppKey) -> Result<NativeOutcome, PlatformError> {
+        self.adapter
+            .native_uninstall(&self.permit, &record(key), &CancelToken::new())
+    }
+}
+
+impl Drop for World {
+    /// Whatever a test did, these hold for every call the adapter ever made.
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            return;
+        }
+        for call in self.calls() {
+            let program = call.program.to_str().unwrap();
+            for arg in &call.args {
+                assert!(
+                    ![
+                        "--auto-remove",
+                        "--autoremove",
+                        "autoremove",
+                        "--delete-data"
+                    ]
+                    .contains(&arg.as_str()),
+                    "{call:?}"
+                );
+            }
+            let has_user_env = call.env.iter().any(|(n, _)| n == "HOME");
+            // One locale per call. flatpak alone gets the one that keeps letters outside
+            // ASCII: in the plain C locale it prints them as question marks.
+            let locales: Vec<&str> = call
+                .env
+                .iter()
+                .filter(|(n, _)| n == "LC_ALL")
+                .map(|(_, v)| v.as_str())
+                .collect();
+            let wanted = if program == FLATPAK { "C.UTF-8" } else { "C" };
+            assert_eq!(locales, [wanted], "{call:?}");
+            match program {
+                // The tools that act for the whole machine learn nothing about the user.
+                DPKG | APT | PKEXEC => assert_eq!(call.env.len(), 1, "{call:?}"),
+                FLATPAK | SNAP => assert!(has_user_env && call.env.len() == 2, "{call:?}"),
+                other => panic!("an unknown program was started: {other}"),
+            }
+            if call.changing {
+                let args: Vec<&str> = call.args.iter().map(String::as_str).collect();
+                match program {
+                    PKEXEC => {
+                        // dpkg, one verb, one package. Never apt, never a force option.
+                        assert_eq!(args.len(), 3, "{call:?}");
+                        assert_eq!(args[0], DPKG_TOOL, "{call:?}");
+                        assert!(["--remove", "--purge"].contains(&args[1]), "{call:?}");
+                        assert!(!args[2].starts_with('-'), "{call:?}");
+                    }
+                    FLATPAK => {
+                        assert_eq!(args.len(), 5, "{call:?}");
+                        assert_eq!(args[..4], flatpak_run_args("x")[..4], "{call:?}");
+                        assert!(!args[4].starts_with('-'), "{call:?}");
+                    }
+                    other => panic!("{other} was started as a changing command"),
+                }
+            } else {
+                // A reading call is a list, a status or a simulation.
+                assert_ne!(program, PKEXEC, "{call:?}");
+                assert_ne!(program, DPKG_TOOL, "{call:?}");
+                if program == APT {
+                    // apt only ever answers. A plain remove is simulated as a plain remove.
+                    assert_eq!(call.args[0], "-s", "{call:?}");
+                    let no_purge = call.args.iter().any(|a| a == "APT::Get::Purge=false");
+                    let verb = &call.args[call.args.len() - 2];
+                    assert_eq!(no_purge, verb == "remove", "{call:?}");
+                }
+                if program == FLATPAK || program == SNAP {
+                    assert_eq!(call.args[0], "list", "{call:?}");
+                }
+            }
+        }
+    }
+}
+
+const USUAL_DPKG: &str = "\
+gnome-calculator\t1:48.1-2+b1\tii \tno\tno\toptional\tDebian GNOME Maintainers <pkg-gnome@example.org>
+viewer:amd64\t3.2-1\tii \tno\tno\toptional\tViewer Team <viewer@example.org>
+example-notes\t2.1.0\tii \tno\tno\toptional\tExample Org <notes@example.org>
+coretool\t1.0\tii \tyes\tno\toptional\tCore People <core@example.org>
+stdtool\t1.0\tii \tno\tno\tstandard\tCore People <core@example.org>
+guard\t1.0\tii \tno\tyes\toptional\tCore People <core@example.org>
+gufw\t24.04\tii \tno\tno\toptional\tFirewall People <fw@example.org>
+spidercleaner\t0.1.0\tii \tno\tno\toptional\tFahed Alhammadi <f@example.org>
+libwebkit2gtk-4.1-0:amd64\t2.48\tii \tno\tno\toptional\tWebKit Team <w@example.org>
+helper-only\t1.0\tii \tno\tno\toptional\tSomeone <s@example.org>
+link-only\t1.0\tii \tno\tno\toptional\tSomeone <s@example.org>
+noname\t0.9\tii \tno\tno\toptional\tSomeone <s@example.org>
+old-notes\t1.0\trc \tno\tno\toptional\tSomeone <s@example.org>
+libc6:amd64\t2.41-12\tii \tno\tno\toptional\tGNU Libc Maintainers <libc@example.org>
+bash\t5.2.37\tii \tyes\tno\trequired\tMatthias Klose <doko@example.org>
+";
+
+const USUAL_OWNERS: &str = "\
+gnome-calculator: /usr/share/applications/org.gnome.Calculator.desktop
+viewer:amd64: /usr/share/applications/viewer.desktop
+example-notes: /usr/share/applications/b-notes-second.desktop
+example-notes: /usr/share/applications/a-notes.desktop
+coretool: /usr/share/applications/coretool.desktop
+stdtool: /usr/share/applications/stdtool.desktop
+guard: /usr/share/applications/guard.desktop
+gufw: /usr/share/applications/gufw.desktop
+spidercleaner: /usr/share/applications/spidercleaner.desktop
+libwebkit2gtk-4.1-0:amd64: /usr/share/applications/webkit.desktop
+helper-only: /usr/share/applications/helper.desktop
+link-only: /usr/share/applications/link.desktop
+noname: /usr/share/applications/noname.desktop
+old-notes: /usr/share/applications/old-notes.desktop
+one, two: /usr/share/applications/shared.desktop
+diversion by other from: /usr/share/applications/moved.desktop
+";
+
+const USUAL_FLATPAK: &str = "\
+org.example.Notes\tExample Notes\t2.1\tstable\tx86_64\tuser
+org.example.Draw\tDraw\t\tstable\tx86_64\tsystem
+org.example.Twice\tTwice\t1\tstable\tx86_64\tuser
+org.example.Twice\tTwice\t2\tbeta\tx86_64\tuser
+io.spidercleaner.desktop\tSpiderCleaner\t0.1.0\tstable\tx86_64\tuser
+";
+
+const USUAL_SNAP: &str = "\
+Name      Version   Rev    Tracking       Publisher    Notes
+core22    20240111  1122   latest/stable  canonical**  base
+firefox   121.0-2   3626   latest/stable  mozilla**    -
+snapd     2.60.4    20290  latest/stable  canonical**  snapd
+";
+
+fn deb(id: &str) -> AppKey {
+    key(InstallSource::Deb, Scope::Machine, id)
+}
+
+fn flatpak_user(id: &str) -> AppKey {
+    key(InstallSource::Flatpak, Scope::CurrentUser, id)
+}
+
+fn key(source: InstallSource, scope: Scope, id: &str) -> AppKey {
+    AppKey {
+        source,
+        scope,
+        id: AppId::new(id).unwrap(),
+    }
+}
+
+/// What a caller might hand in. The adapter must not trust anything of it but the key.
+fn record(key: &AppKey) -> AppRecord {
+    AppRecord {
+        key: key.clone(),
+        name: "whatever the caller says".to_owned(),
+        version: Some("0".to_owned()),
+        publisher: None,
+        blockers: Vec::new(),
+        installed_for: None,
+    }
+}
+
+const NOTES_REF: &str = "org.example.Notes/x86_64/stable";
+
+// ---- the list ----
+
+#[test]
+fn an_empty_system_is_a_complete_empty_list() {
+    let world = World::new().empty();
+    let first = world.adapter.inventory().unwrap();
+    assert!(first.complete);
+    assert!(first.apps.is_empty());
+    assert_eq!(first.taken_at_ms, 1_000_000);
+    let second = world.adapter.inventory().unwrap();
+    assert!(second.generation > first.generation);
+    assert_eq!(world.adapter.kind(), AdapterKind::System);
+    assert_eq!(world.adapter.platform(), Platform::Linux);
+    assert!(world.adapter.home().is_root());
+    assert!(world.adapter.access_gaps().is_empty());
+    assert!(world.changing().is_empty());
+    // Four reading commands per look, nothing else.
+    assert_eq!(world.calls().len(), 8);
+}
+
+#[test]
+fn a_usual_system_lists_every_kind_with_its_reasons() {
+    let world = World::new().usual();
+    let inventory = world.adapter.inventory().unwrap();
+    assert!(inventory.complete);
+    let ids: Vec<(InstallSource, Scope, &str)> = inventory
+        .apps
+        .iter()
+        .map(|a| (a.key.source, a.key.scope, a.key.id.as_str()))
+        .collect();
+    use InstallSource::{Deb, Flatpak, Snap};
+    use Scope::{CurrentUser, Machine};
+    assert_eq!(
+        ids,
+        [
+            (Deb, Machine, "coretool"),
+            (Deb, Machine, "example-notes"),
+            (Deb, Machine, "gnome-calculator"),
+            (Deb, Machine, "guard"),
+            (Deb, Machine, "gufw"),
+            (Deb, Machine, "libwebkit2gtk-4.1-0:amd64"),
+            (Deb, Machine, "noname"),
+            (Deb, Machine, "spidercleaner"),
+            (Deb, Machine, "stdtool"),
+            (Deb, Machine, "viewer:amd64"),
+            (Flatpak, CurrentUser, "io.spidercleaner.desktop"),
+            (Flatpak, CurrentUser, "org.example.Notes"),
+            (Flatpak, CurrentUser, "org.example.Twice"),
+            (Flatpak, Machine, "org.example.Draw"),
+            (Snap, Machine, "firefox"),
+        ]
+    );
+    let find = |key: &AppKey| inventory.find(key).unwrap().clone();
+
+    let calculator = find(&deb("gnome-calculator"));
+    assert_eq!(calculator.name, "Calculator");
+    assert_eq!(calculator.version.as_deref(), Some("1:48.1-2+b1"));
+    // The address of the maintainer is not shown.
+    assert_eq!(
+        calculator.publisher.as_deref(),
+        Some("Debian GNOME Maintainers")
+    );
+    assert!(calculator.blockers.is_empty());
+
+    // The name comes from the first desktop file by file name. Without a name it is the package.
+    assert_eq!(find(&deb("example-notes")).name, "Example Notes");
+    assert_eq!(find(&deb("noname")).name, "noname");
+    assert!(find(&deb("viewer:amd64")).blockers.is_empty());
+
+    for (id, blocker) in [
+        ("coretool", BlockReason::SystemComponent),
+        ("stdtool", BlockReason::SystemComponent),
+        ("guard", BlockReason::SystemComponent),
+        ("gufw", BlockReason::SecurityProduct),
+        ("spidercleaner", BlockReason::SelfOrRuntime),
+        ("libwebkit2gtk-4.1-0:amd64", BlockReason::SelfOrRuntime),
+    ] {
+        assert_eq!(find(&deb(id)).blockers, [blocker], "{id}");
+    }
+
+    assert!(find(&flatpak_user("org.example.Notes")).blockers.is_empty());
+    assert_eq!(
+        find(&flatpak_user("org.example.Twice")).blockers,
+        [BlockReason::UnsupportedSource]
+    );
+    assert_eq!(
+        find(&flatpak_user("io.spidercleaner.desktop")).blockers,
+        [BlockReason::SelfOrRuntime]
+    );
+    let draw = find(&key(Flatpak, Machine, "org.example.Draw"));
+    assert_eq!(draw.blockers, [BlockReason::UnsupportedSource]);
+    assert_eq!(draw.version, None);
+    let firefox = find(&key(Snap, Machine, "firefox"));
+    assert_eq!(firefox.blockers, [BlockReason::UnsupportedSource]);
+    assert_eq!(firefox.publisher.as_deref(), Some("mozilla"));
+    assert!(world.changing().is_empty());
+}
+
+#[test]
+fn the_detail_names_the_fine_reason_and_the_method() {
+    let world = World::new().usual();
+    world.ready("gnome-calculator", "remove", "1:48.1-2+b1");
+    let detail = |key: &AppKey| world.adapter.detail(key).unwrap();
+
+    let calculator = detail(&deb("gnome-calculator"));
+    assert!(calculator.read_only.is_empty());
+    assert_eq!(calculator.method, Some(UninstallMethod::AptRemove));
+    assert_eq!(
+        calculator.location.as_deref(),
+        Some("/usr/share/applications/org.gnome.Calculator.desktop")
+    );
+
+    let notes = detail(&flatpak_user("org.example.Notes"));
+    assert!(notes.read_only.is_empty());
+    assert_eq!(notes.method, Some(UninstallMethod::FlatpakUser));
+
+    use ReadOnlyReason::*;
+    for (key, reasons) in [
+        (deb("coretool"), vec![EssentialPackage]),
+        (deb("stdtool"), vec![EssentialPackage]),
+        (deb("guard"), vec![EssentialPackage]),
+        (deb("gufw"), vec![Denied(BlockReason::SecurityProduct)]),
+        (
+            deb("spidercleaner"),
+            vec![Denied(BlockReason::SelfOrRuntime)],
+        ),
+        (
+            key(InstallSource::Flatpak, Scope::Machine, "org.example.Draw"),
+            vec![FlatpakSystemWide],
+        ),
+        (flatpak_user("org.example.Twice"), vec![Duplicate]),
+        (
+            key(InstallSource::Snap, Scope::Machine, "firefox"),
+            vec![Snap],
+        ),
+    ] {
+        let detail = detail(&key);
+        assert_eq!(detail.read_only, reasons, "{key:?}");
+        assert_eq!(detail.method, None, "{key:?}");
+    }
+    assert_eq!(
+        world.adapter.detail(&deb("no-such-package")),
+        Err(PlatformError::NotFound)
+    );
+    assert!(world.changing().is_empty());
+}
+
+#[test]
+fn a_multi_architecture_package_keeps_its_full_name_as_the_id() {
+    let world = World::new().usual();
+    // apt writes the machine's own architecture without the suffix.
+    world.script().always(
+        APT,
+        &sim_args("remove", "viewer:amd64"),
+        ScriptedRunner::ok("Remv viewer [3.2-1]\n"),
+    );
+    let preview = world
+        .adapter
+        .prepare_uninstall(&deb("viewer:amd64"), &UninstallOptions::default())
+        .unwrap();
+    assert_eq!(preview.removes, ["viewer"]);
+    world
+        .script()
+        .always(
+            PKEXEC,
+            &run_args("remove", "viewer:amd64"),
+            ScriptedRunner::ok(""),
+        )
+        .always(
+            DPKG,
+            &status_args("viewer:amd64"),
+            ScriptedRunner::ok("rc \t3.2-1\n"),
+        );
+    assert_eq!(
+        world.uninstall(&deb("viewer:amd64")),
+        Ok(NativeOutcome::Succeeded)
+    );
+    assert_eq!(world.changing().len(), 1);
+}
+
+#[test]
+fn a_name_without_architecture_is_not_trusted_when_two_architectures_are_installed() {
+    let world = World::new();
+    world
+        .script()
+        .always(
+            DPKG,
+            LIST,
+            ScriptedRunner::ok(
+                "viewer:amd64\t3.2-1\tii \tno\tno\toptional\tV <v@example.org>\n\
+                 viewer:i386\t3.2-1\tii \tno\tno\toptional\tV <v@example.org>\n",
+            ),
+        )
+        .always(
+            DPKG,
+            OWNERS,
+            ScriptedRunner::ok("viewer:i386: /usr/share/applications/viewer.desktop\n"),
+        )
+        .always(FLATPAK, FLATPAK_LIST, ScriptedRunner::ok(""))
+        .always(SNAP, SNAP_LIST, ScriptedRunner::ok(""))
+        .always(
+            APT,
+            &sim_args("remove", "viewer:i386"),
+            ScriptedRunner::ok("Remv viewer [3.2-1]\n"),
+        );
+    world.desktop(
+        "viewer.desktop",
+        "[Desktop Entry]\nType=Application\nName=Viewer\n",
+    );
+    assert_eq!(
+        world
+            .adapter
+            .prepare_uninstall(&deb("viewer:i386"), &UninstallOptions::default()),
+        Err(PlatformError::Blocked(BlockReason::UnsupportedSource))
+    );
+    assert!(world.changing().is_empty());
+}
+
+#[test]
+fn missing_tools_are_an_answer_and_the_list_is_complete() {
+    let world = World::new().usual();
+    *world.runner.missing.lock().unwrap() = vec![FLATPAK.into(), SNAP.into()];
+    let inventory = world.adapter.inventory().unwrap();
+    assert!(inventory.complete);
+    assert_eq!(inventory.apps.len(), 10);
+    assert!(
+        inventory
+            .apps
+            .iter()
+            .all(|a| a.key.source == InstallSource::Deb)
+    );
+    // An application of a kind that does not exist here is simply not installed.
+    assert_eq!(
+        world.adapter.preflight(&flatpak_user("org.example.Notes")),
+        Err(PlatformError::NotFound)
+    );
+
+    *world.runner.missing.lock().unwrap() = vec![DPKG.into(), FLATPAK.into(), SNAP.into()];
+    let inventory = world.adapter.inventory().unwrap();
+    assert!(inventory.complete);
+    assert!(inventory.apps.is_empty());
+}
+
+#[test]
+fn a_system_with_snapd_and_no_snap_is_a_complete_list_without_snaps() {
+    // What real snap 2.78 does when nothing is installed (Ubuntu 24.04 and 26.04): exit code
+    // 0, nothing on the standard output, one line on the error output.
+    let world = World::new();
+    world
+        .script()
+        .always(DPKG, LIST, ScriptedRunner::ok(""))
+        .always(
+            DPKG,
+            OWNERS,
+            ScriptedRunner::exit(
+                1,
+                "",
+                "dpkg-query: no path found matching pattern /usr/share/applications/*.desktop\n",
+            ),
+        )
+        .always(FLATPAK, FLATPAK_LIST, ScriptedRunner::ok(""))
+        .always(
+            SNAP,
+            SNAP_LIST,
+            ScriptedRunner::exit(
+                0,
+                "",
+                "No snaps are installed yet. Try 'snap install hello-world'.\n",
+            ),
+        );
+    let list = world.adapter.inventory().unwrap();
+    assert!(list.complete, "{list:?}");
+    assert!(list.apps.is_empty(), "{list:?}");
+}
+
+#[test]
+fn a_tool_that_fails_makes_the_list_incomplete_and_never_empty_by_mistake() {
+    let world = World::new();
+    world
+        .script()
+        .always(DPKG, LIST, ScriptedRunner::ok(USUAL_DPKG))
+        .always(DPKG, OWNERS, ScriptedRunner::ok(USUAL_OWNERS))
+        .always(
+            FLATPAK,
+            FLATPAK_LIST,
+            ScriptedRunner::exit(1, "", "error: Unable to load summary\n"),
+        )
+        .always(
+            SNAP,
+            SNAP_LIST,
+            ScriptedRunner::exit(1, "", "error: cannot communicate with server\n"),
+        );
+    world.desktop(
+        "org.gnome.Calculator.desktop",
+        "[Desktop Entry]\nType=Application\nName=Calculator\n",
+    );
+    let inventory = world.adapter.inventory().unwrap();
+    assert!(!inventory.complete);
+    assert!(inventory.find(&deb("gnome-calculator")).is_some());
+    // "Could not be read" is not "not installed".
+    for key in [
+        flatpak_user("org.example.Notes"),
+        key(InstallSource::Snap, Scope::Machine, "firefox"),
+    ] {
+        assert!(matches!(
+            world.adapter.preflight(&key),
+            Err(PlatformError::Query(QueryError::Failed(_)))
+        ));
+        assert!(matches!(
+            world.adapter.detail(&key),
+            Err(PlatformError::Query(QueryError::Failed(_)))
+        ));
+        assert!(matches!(
+            world
+                .adapter
+                .prepare_uninstall(&key, &UninstallOptions::default()),
+            Err(PlatformError::Query(QueryError::Failed(_)))
+        ));
+        assert!(matches!(
+            world.uninstall(&key),
+            Err(PlatformError::Query(QueryError::Failed(_)))
+        ));
+    }
+    assert!(world.changing().is_empty());
+}
+
+#[test]
+fn a_failing_dpkg_is_not_an_empty_system() {
+    for (list, owners) in [
+        (
+            ScriptedRunner::exit(2, "", "dpkg-query: error: cannot open database\n"),
+            ScriptedRunner::ok(USUAL_OWNERS),
+        ),
+        (
+            ScriptedRunner::ok(USUAL_DPKG),
+            ScriptedRunner::exit(2, "", "dpkg-query: error: something else\n"),
+        ),
+        (
+            // Exit code 1 with any other message is not "no such file".
+            ScriptedRunner::ok(USUAL_DPKG),
+            ScriptedRunner::exit(1, "", "dpkg-query: error: something else\n"),
+        ),
+        (
+            ScriptedRunner::ok("apt\t3.0.4\tii \n"),
+            ScriptedRunner::ok(USUAL_OWNERS),
+        ),
+    ] {
+        let world = World::new();
+        world
+            .script()
+            .always(DPKG, LIST, list)
+            .always(DPKG, OWNERS, owners)
+            .always(FLATPAK, FLATPAK_LIST, ScriptedRunner::ok(""))
+            .always(SNAP, SNAP_LIST, ScriptedRunner::ok(""));
+        let inventory = world.adapter.inventory().unwrap();
+        assert!(!inventory.complete);
+        assert!(inventory.apps.is_empty());
+        assert!(matches!(
+            world.adapter.preflight(&deb("gnome-calculator")),
+            Err(PlatformError::Query(_))
+        ));
+        assert!(matches!(
+            world.uninstall(&deb("gnome-calculator")),
+            Err(PlatformError::Query(_))
+        ));
+        assert!(world.changing().is_empty());
+    }
+}
+
+#[test]
+fn a_command_that_was_not_expected_or_was_cut_off_is_not_an_answer() {
+    // Nothing is scripted: every tool answers "not scripted", which is a failure.
+    let world = World::new();
+    let inventory = world.adapter.inventory().unwrap();
+    assert!(!inventory.complete);
+    assert!(inventory.apps.is_empty());
+
+    let world = World::new().usual();
+    *world.runner.truncate.lock().unwrap() = true;
+    let inventory = world.adapter.inventory().unwrap();
+    assert!(!inventory.complete);
+    assert!(inventory.apps.is_empty());
+}
+
+#[test]
+fn desktop_files_that_cannot_be_looked_at_make_the_list_incomplete() {
+    // The folder could not be opened, and dpkg names files in it.
+    let world = World::build(false).usual();
+    let inventory = world.adapter.inventory().unwrap();
+    assert!(!inventory.complete);
+    assert!(
+        inventory
+            .apps
+            .iter()
+            .all(|a| a.key.source != InstallSource::Deb)
+    );
+    assert!(matches!(
+        world.adapter.preflight(&deb("gnome-calculator")),
+        Err(PlatformError::Query(QueryError::Failed(_)))
+    ));
+
+    // Without the folder and without any file named by dpkg, nothing is missing.
+    let world = World::build(false).empty();
+    assert!(world.adapter.inventory().unwrap().complete);
+
+    // One file is larger than the limit: the others are listed, the list is incomplete.
+    let world = World::new().usual();
+    world.desktop(
+        "org.gnome.Calculator.desktop",
+        &format!(
+            "[Desktop Entry]\nType=Application\nName=Big\n#{}\n",
+            "x".repeat(300_000)
+        ),
+    );
+    let inventory = world.adapter.inventory().unwrap();
+    assert!(!inventory.complete);
+    assert!(inventory.find(&deb("gnome-calculator")).is_none());
+    assert!(inventory.find(&deb("example-notes")).is_some());
+}
+
+#[test]
+fn a_desktop_file_that_is_gone_or_a_link_does_not_count_and_is_not_followed() {
+    let world = World::new().usual();
+    std::fs::remove_file(world.desktop_dir.path().join("viewer.desktop")).unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let target = outside.path().join("real.desktop");
+    std::fs::write(&target, "[Desktop Entry]\nType=Application\nName=Outside\n").unwrap();
+    let link = world
+        .desktop_dir
+        .path()
+        .join("org.gnome.Calculator.desktop");
+    std::fs::remove_file(&link).unwrap();
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+    let inventory = world.adapter.inventory().unwrap();
+    assert!(inventory.complete);
+    assert!(inventory.find(&deb("viewer:amd64")).is_none());
+    assert!(inventory.find(&deb("gnome-calculator")).is_none());
+    assert!(inventory.find(&deb("example-notes")).is_some());
+}
+
+#[test]
+fn names_that_could_be_read_as_options_are_never_listed_and_never_passed_on() {
+    let world = World::new();
+    world
+        .script()
+        .always(
+            DPKG,
+            LIST,
+            ScriptedRunner::ok(
+                "-o\t1\tii \tno\tno\toptional\tEvil <e@example.org>\n\
+                 --auto-remove\t1\tii \tno\tno\toptional\tEvil <e@example.org>\n\
+                 Evil Name\t1\tii \tno\tno\toptional\tEvil <e@example.org>\n\
+                 good-one\t1\tii \tno\tno\toptional\tGood <g@example.org>\n",
+            ),
+        )
+        .always(
+            DPKG,
+            OWNERS,
+            ScriptedRunner::ok(
+                "-o: /usr/share/applications/evil.desktop\n\
+                 --auto-remove: /usr/share/applications/evil2.desktop\n\
+                 Evil Name: /usr/share/applications/evil3.desktop\n\
+                 good-one: /usr/share/applications/../../../etc/passwd.desktop\n\
+                 good-one: /usr/share/applications/good.desktop\n",
+            ),
+        )
+        .always(
+            FLATPAK,
+            FLATPAK_LIST,
+            ScriptedRunner::ok(
+                "--delete-data\tEvil\t1\tstable\tx86_64\tuser\n\
+                 -evil.App\tEvil\t1\tstable\tx86_64\tuser\n\
+                 org.example.Ok\tOk\t1\t--delete-data\tx86_64\tuser\n",
+            ),
+        )
+        .always(SNAP, SNAP_LIST, ScriptedRunner::ok(""));
+    for file in [
+        "evil.desktop",
+        "evil2.desktop",
+        "evil3.desktop",
+        "good.desktop",
+    ] {
+        world.desktop(file, "[Desktop Entry]\nType=Application\nName=X\n");
+    }
+    let inventory = world.adapter.inventory().unwrap();
+    let ids: Vec<&str> = inventory.apps.iter().map(|a| a.key.id.as_str()).collect();
+    assert_eq!(ids, ["good-one"]);
+    // Asked for by hand, such a name is not installed. No command is built from it.
+    let before = world.calls().len();
+    for id in ["-o", "--auto-remove"] {
+        assert_eq!(
+            world
+                .adapter
+                .prepare_uninstall(&deb(id), &UninstallOptions::default()),
+            Err(PlatformError::NotFound)
+        );
+        assert_eq!(world.uninstall(&deb(id)), Err(PlatformError::NotFound));
+    }
+    assert_eq!(
+        world.uninstall(&flatpak_user("--delete-data")),
+        Err(PlatformError::NotFound)
+    );
+    for call in &world.calls()[before..] {
+        assert!(
+            call.args == LIST
+                || call.args == OWNERS
+                || call.args == FLATPAK_LIST
+                || call.args == SNAP_LIST,
+            "{call:?}"
+        );
+    }
+    assert!(world.changing().is_empty());
+}
+
+// ---- the simulation ----
+
+#[test]
+fn a_preview_lists_exactly_what_the_simulation_named() {
+    let world = World::new().usual();
+    world.ready("gnome-calculator", "remove", "1:48.1-2+b1");
+    world.ready("gnome-calculator", "purge", "1:48.1-2+b1");
+    let app = deb("gnome-calculator");
+    let preview = world
+        .adapter
+        .prepare_uninstall(&app, &UninstallOptions::default())
+        .unwrap();
+    assert_eq!(preview.app, app);
+    assert_eq!(preview.method, UninstallMethod::AptRemove);
+    assert_eq!(preview.removes, ["gnome-calculator"]);
+    assert_eq!(preview.elevation, Elevation::SystemPrompt);
+    assert!(!preview.options.remove_system_settings);
+    let purge = UninstallOptions {
+        remove_system_settings: true,
+    };
+    let preview = world.adapter.prepare_uninstall(&app, &purge).unwrap();
+    assert!(preview.options.remove_system_settings);
+    // A simulation is a reading call. Nothing was started that changes anything.
+    assert!(world.changing().is_empty());
+    let sims: Vec<Call> = world
+        .calls()
+        .into_iter()
+        .filter(|c| c.program.as_path() == Path::new(APT))
+        .collect();
+    assert_eq!(sims.len(), 2);
+    assert_eq!(sims[0].args, sim_args("remove", "gnome-calculator"));
+    assert_eq!(sims[1].args, sim_args("purge", "gnome-calculator"));
+}
+
+#[test]
+fn a_simulation_that_does_more_than_remove_the_one_package_blocks_it() {
+    let cases = [
+        // A second package goes along.
+        "Remv gnome-calculator [1:48.1-2+b1]\nRemv gnome-core [1:48+1]\n",
+        // Only another package is named.
+        "Remv other-package [1.0]\n",
+        // Something would be installed or configured.
+        "Remv gnome-calculator [1:48.1-2+b1]\nInst replacement [2.0] (2.1 Debian:13 [amd64])\n",
+        "Remv gnome-calculator [1:48.1-2+b1]\nConf replacement (2.1 Debian:13 [amd64])\n",
+        // A purge where a remove was asked for.
+        "Purg gnome-calculator [1:48.1-2+b1]\n",
+        // Another version than dpkg has.
+        "Remv gnome-calculator [1:49.0-1]\n",
+        // Another architecture of it.
+        "Remv gnome-calculator:i386 [1:48.1-2+b1]\n",
+    ];
+    for text in cases {
+        let world = World::new().usual();
+        let app = deb("gnome-calculator");
+        world.script().always(
+            APT,
+            &sim_args("remove", "gnome-calculator"),
+            ScriptedRunner::ok(text),
+        );
+        assert_eq!(
+            world
+                .adapter
+                .prepare_uninstall(&app, &UninstallOptions::default()),
+            Err(PlatformError::Blocked(BlockReason::UnsupportedSource)),
+            "{text:?}"
+        );
+        // The detail says why, and the list shows it as blocked from now on.
+        assert_eq!(
+            world.adapter.detail(&app).unwrap().read_only,
+            [ReadOnlyReason::WouldRemoveOthers]
+        );
+        assert_eq!(
+            world
+                .adapter
+                .inventory()
+                .unwrap()
+                .find(&app)
+                .unwrap()
+                .blockers,
+            [BlockReason::UnsupportedSource]
+        );
+        assert_eq!(
+            world.adapter.preflight(&app).unwrap().blockers,
+            [BlockReason::UnsupportedSource]
+        );
+        // No preview was made, so nothing can be started.
+        assert_eq!(world.uninstall(&app), Err(PlatformError::NotPrepared));
+        assert!(world.changing().is_empty(), "{text:?}");
+    }
+}
+
+#[test]
+fn the_detail_alone_finds_out_that_a_removal_would_take_more() {
+    let world = World::new().usual();
+    let app = deb("gnome-calculator");
+    world.script().once(
+        APT,
+        &sim_args("remove", "gnome-calculator"),
+        ScriptedRunner::ok("Remv gnome-calculator [1:48.1-2+b1]\nRemv gnome-core [1:48+1]\n"),
+    );
+    let detail = world.adapter.detail(&app).unwrap();
+    assert_eq!(detail.read_only, [ReadOnlyReason::WouldRemoveOthers]);
+    assert_eq!(detail.method, None);
+    assert_eq!(
+        world
+            .adapter
+            .inventory()
+            .unwrap()
+            .find(&app)
+            .unwrap()
+            .blockers,
+        [BlockReason::UnsupportedSource]
+    );
+    assert_eq!(
+        world.adapter.preflight(&app).unwrap().blockers,
+        [BlockReason::UnsupportedSource]
+    );
+    // The other package is removed later. The next look asks apt again, and the old answer
+    // does not decide. (Found by the test on a real system.)
+    world.ready("gnome-calculator", "remove", "1:48.1-2+b1");
+    let preview = world
+        .adapter
+        .prepare_uninstall(&app, &UninstallOptions::default())
+        .unwrap();
+    assert_eq!(preview.removes, ["gnome-calculator"]);
+    assert!(
+        world
+            .adapter
+            .inventory()
+            .unwrap()
+            .find(&app)
+            .unwrap()
+            .blockers
+            .is_empty()
+    );
+    assert!(world.adapter.detail(&app).unwrap().read_only.is_empty());
+    assert!(world.changing().is_empty());
+}
+
+#[test]
+fn a_simulation_that_fails_or_names_nothing_is_an_error_and_no_preview() {
+    for output in [
+        ScriptedRunner::exit(100, "", "E: Unable to locate package gnome-calculator\n"),
+        ScriptedRunner::ok("Package 'gnome-calculator' is not installed, so not removed\n"),
+        ScriptedRunner::ok("Remv --evil [1]\n"),
+        CommandOutput {
+            end: CommandEnd::TimedOut,
+            stdout: Vec::new(),
+            stderr: Vec::new(),
+            truncated: false,
+        },
+    ] {
+        let world = World::new().usual();
+        let app = deb("gnome-calculator");
+        world
+            .script()
+            .always(APT, &sim_args("remove", "gnome-calculator"), output);
+        assert!(matches!(
+            world
+                .adapter
+                .prepare_uninstall(&app, &UninstallOptions::default()),
+            Err(PlatformError::Query(_))
+        ));
+        assert_eq!(world.uninstall(&app), Err(PlatformError::NotPrepared));
+        assert!(world.changing().is_empty());
+    }
+}
+
+// ---- the uninstall ----
+
+#[test]
+fn nothing_is_uninstalled_without_a_preview() {
+    let world = World::new().usual();
+    world.ready("gnome-calculator", "remove", "1:48.1-2+b1");
+    assert_eq!(
+        world.uninstall(&deb("gnome-calculator")),
+        Err(PlatformError::NotPrepared)
+    );
+    assert_eq!(
+        world.uninstall(&flatpak_user("org.example.Notes")),
+        Err(PlatformError::NotPrepared)
+    );
+    assert!(world.changing().is_empty());
+}
+
+#[test]
+fn a_preview_is_too_old_after_the_time_a_plan_lives() {
+    let world = World::new().usual();
+    world.ready("gnome-calculator", "remove", "1:48.1-2+b1");
+    let app = deb("gnome-calculator");
+    world
+        .adapter
+        .prepare_uninstall(&app, &UninstallOptions::default())
+        .unwrap();
+    world.clock.advance(PLAN_TTL_MS + 1);
+    assert_eq!(world.uninstall(&app), Err(PlatformError::NotPrepared));
+    assert!(world.changing().is_empty());
+}
+
+#[test]
+fn the_exact_command_is_started_once_and_the_preview_is_used_up() {
+    let world = World::new().usual();
+    world.ready("gnome-calculator", "remove", "1:48.1-2+b1");
+    let app = deb("gnome-calculator");
+    world
+        .adapter
+        .prepare_uninstall(&app, &UninstallOptions::default())
+        .unwrap();
+    world.clock.advance(PLAN_TTL_MS);
+    world
+        .script()
+        .once(
+            PKEXEC,
+            &run_args("remove", "gnome-calculator"),
+            ScriptedRunner::ok("Removing gnome-calculator (1:48.1-2+b1) ...\n"),
+        )
+        .always(
+            DPKG,
+            &status_args("gnome-calculator"),
+            ScriptedRunner::exit(
+                1,
+                "",
+                "dpkg-query: no packages found matching gnome-calculator\n",
+            ),
+        );
+    assert_eq!(world.uninstall(&app), Ok(NativeOutcome::Succeeded));
+    let changing = world.changing();
+    assert_eq!(changing.len(), 1);
+    assert_eq!(changing[0].program, PathBuf::from(PKEXEC));
+    assert_eq!(
+        changing[0].args,
+        ["/usr/bin/dpkg", "--remove", "gnome-calculator"]
+    );
+    assert_eq!(changing[0].env, [("LC_ALL".to_owned(), "C".to_owned())]);
+    // The simulation ran again right before the run: once for the preview, once now.
+    let sims = world
+        .calls()
+        .iter()
+        .filter(|c| c.args == sim_args("remove", "gnome-calculator"))
+        .count();
+    assert_eq!(sims, 2);
+    // A second uninstall needs a new preview.
+    assert_eq!(world.uninstall(&app), Err(PlatformError::NotPrepared));
+    assert_eq!(world.changing().len(), 1);
+}
+
+#[test]
+fn the_purge_option_changes_one_word_of_the_command() {
+    let world = World::new().usual();
+    world.ready("gnome-calculator", "purge", "1:48.1-2+b1");
+    let app = deb("gnome-calculator");
+    let purge = UninstallOptions {
+        remove_system_settings: true,
+    };
+    world.adapter.prepare_uninstall(&app, &purge).unwrap();
+    world
+        .script()
+        .once(
+            PKEXEC,
+            &run_args("purge", "gnome-calculator"),
+            ScriptedRunner::ok(""),
+        )
+        .always(
+            DPKG,
+            &status_args("gnome-calculator"),
+            ScriptedRunner::ok("un \t\n"),
+        );
+    assert_eq!(world.uninstall(&app), Ok(NativeOutcome::Succeeded));
+    assert_eq!(
+        world.changing()[0].args,
+        ["/usr/bin/dpkg", "--purge", "gnome-calculator"]
+    );
+    // No simulation of a plain remove was made for this purge.
+    assert!(
+        !world
+            .calls()
+            .iter()
+            .any(|c| c.args == sim_args("remove", "gnome-calculator"))
+    );
+}
+
+#[test]
+fn a_simulation_that_differs_the_second_time_stops_the_uninstall() {
+    let second_answers = [
+        ScriptedRunner::ok("Remv gnome-calculator [1:48.1-2+b1]\nRemv gnome-core [1:48+1]\n"),
+        ScriptedRunner::ok(
+            "Remv gnome-calculator [1:48.1-2+b1]\nInst other [1] (2 Debian:13 [amd64])\n",
+        ),
+        ScriptedRunner::ok("Remv gnome-calculator [1:49.0-1]\n"),
+    ];
+    for second in second_answers {
+        let world = World::new().usual();
+        let app = deb("gnome-calculator");
+        world
+            .script()
+            .once(
+                APT,
+                &sim_args("remove", "gnome-calculator"),
+                ScriptedRunner::ok("Remv gnome-calculator [1:48.1-2+b1]\n"),
+            )
+            .once(APT, &sim_args("remove", "gnome-calculator"), second);
+        world
+            .adapter
+            .prepare_uninstall(&app, &UninstallOptions::default())
+            .unwrap();
+        assert_eq!(world.uninstall(&app), Err(PlatformError::PreviewChanged));
+        assert!(world.changing().is_empty());
+        // The preview is gone with the refusal.
+        assert!(matches!(
+            world.uninstall(&app),
+            Err(PlatformError::Blocked(_) | PlatformError::NotPrepared)
+        ));
+        assert!(world.changing().is_empty());
+    }
+}
+
+#[test]
+fn a_second_simulation_that_fails_stops_the_uninstall() {
+    let world = World::new().usual();
+    let app = deb("gnome-calculator");
+    world
+        .script()
+        .once(
+            APT,
+            &sim_args("remove", "gnome-calculator"),
+            ScriptedRunner::ok("Remv gnome-calculator [1:48.1-2+b1]\n"),
+        )
+        .once(
+            APT,
+            &sim_args("remove", "gnome-calculator"),
+            ScriptedRunner::exit(
+                100,
+                "",
+                "E: Could not get lock /var/lib/dpkg/lock-frontend\n",
+            ),
+        );
+    world
+        .adapter
+        .prepare_uninstall(&app, &UninstallOptions::default())
+        .unwrap();
+    assert!(matches!(
+        world.uninstall(&app),
+        Err(PlatformError::Query(QueryError::Failed(_)))
+    ));
+    assert!(world.changing().is_empty());
+}
+
+#[test]
+fn another_version_than_the_previewed_one_is_not_uninstalled() {
+    let world = World::new().usual();
+    world.ready("example-notes", "remove", "2.1.0");
+    let app = deb("example-notes");
+    world
+        .adapter
+        .prepare_uninstall(&app, &UninstallOptions::default())
+        .unwrap();
+    // The package is upgraded between the preview and the uninstall. The newer answer for the
+    // list is scripted in front of the standing one.
+    world.script().once(
+        DPKG,
+        LIST,
+        ScriptedRunner::ok(&USUAL_DPKG.replace("example-notes\t2.1.0", "example-notes\t2.2.0")),
+    );
+    assert_eq!(world.uninstall(&app), Err(PlatformError::PreviewChanged));
+    assert!(world.changing().is_empty());
+}
+
+/// Prepares the calculator, scripts the end of the run and what dpkg says afterwards.
+fn run_with(
+    end: CommandOutput,
+    status: Option<CommandOutput>,
+) -> (World, Result<NativeOutcome, PlatformError>) {
+    let world = World::new().usual();
+    world.ready("gnome-calculator", "remove", "1:48.1-2+b1");
+    let app = deb("gnome-calculator");
+    world
+        .adapter
+        .prepare_uninstall(&app, &UninstallOptions::default())
+        .unwrap();
+    world
+        .script()
+        .once(PKEXEC, &run_args("remove", "gnome-calculator"), end);
+    if let Some(status) = status {
+        world
+            .script()
+            .always(DPKG, &status_args("gnome-calculator"), status);
+    }
+    let outcome = world.uninstall(&app);
+    (world, outcome)
+}
+
+#[test]
+fn exit_code_zero_is_a_success_only_when_dpkg_says_the_package_is_gone() {
+    for gone in [
+        ScriptedRunner::ok("rc \t1:48.1-2+b1\n"),
+        ScriptedRunner::ok("un \t\n"),
+        ScriptedRunner::exit(
+            1,
+            "",
+            "dpkg-query: no packages found matching gnome-calculator\n",
+        ),
+    ] {
+        let (_world, outcome) = run_with(ScriptedRunner::ok(""), Some(gone));
+        assert_eq!(outcome, Ok(NativeOutcome::Succeeded));
+    }
+    for still in [
+        "ii \t1:48.1-2+b1\n",
+        "iU \t1:48.1-2+b1\n",
+        "iF \t1:48.1-2+b1\n",
+        "iH \t1:48.1-2+b1\n",
+    ] {
+        let (_world, outcome) = run_with(ScriptedRunner::ok(""), Some(ScriptedRunner::ok(still)));
+        let Ok(NativeOutcome::Failed { exit_code, message }) = outcome else {
+            panic!("{outcome:?}");
+        };
+        assert_eq!(exit_code, Some(0));
+        assert!(message.contains("still installed"), "{message}");
+    }
+    // dpkg cannot be asked: not verified, so not a success.
+    for unknown in [
+        ScriptedRunner::exit(2, "", "dpkg-query: error: database is locked\n"),
+        ScriptedRunner::ok(""),
+        ScriptedRunner::ok("rc \t1:48.1-2+b1\nii \t1:48.1-2+b1\n"),
+    ] {
+        let (_world, outcome) = run_with(ScriptedRunner::ok(""), Some(unknown));
+        let Ok(NativeOutcome::Failed { exit_code, message }) = outcome else {
+            panic!("{outcome:?}");
+        };
+        assert_eq!(exit_code, Some(0));
+        assert!(message.contains("Not verified"), "{message}");
+    }
+}
+
+#[test]
+fn an_error_of_dpkg_is_a_failure_with_its_message() {
+    let long = "E: Sub-process /usr/bin/dpkg returned an error code (1)\u{7}\n".repeat(200);
+    let (world, outcome) = run_with(
+        ScriptedRunner::exit(100, "Removing gnome-calculator ...\n", &long),
+        Some(ScriptedRunner::ok("ii \t1:48.1-2+b1\n")),
+    );
+    let Ok(NativeOutcome::Failed { exit_code, message }) = outcome else {
+        panic!("{outcome:?}");
+    };
+    assert_eq!(exit_code, Some(100));
+    assert!(message.contains("Sub-process /usr/bin/dpkg returned an error code"));
+    assert!(message.chars().count() <= 2000);
+    assert!(!message.chars().any(|c| c.is_control() && c != '\n'));
+    assert_eq!(world.changing().len(), 1);
+
+    // Without error output the end of the normal output is shown.
+    let (_world, outcome) = run_with(
+        ScriptedRunner::exit(100, "line one\nlast line of apt\n", ""),
+        None,
+    );
+    let Ok(NativeOutcome::Failed { message, .. }) = outcome else {
+        panic!("{outcome:?}");
+    };
+    assert!(message.contains("last line of apt"));
+}
+
+#[test]
+fn a_dismissed_password_prompt_is_a_cancel_and_a_missing_one_a_failure() {
+    let (world, outcome) = run_with(
+        ScriptedRunner::exit(
+            126,
+            "",
+            "Error executing command as another user: Request dismissed\n",
+        ),
+        Some(ScriptedRunner::ok("ii \t1:48.1-2+b1\n")),
+    );
+    assert_eq!(outcome, Ok(NativeOutcome::Cancelled));
+    assert_eq!(world.changing().len(), 1);
+
+    let (_world, outcome) = run_with(
+        ScriptedRunner::exit(
+            127,
+            "",
+            "Error getting authority: Error initializing authority\n",
+        ),
+        Some(ScriptedRunner::ok("ii \t1:48.1-2+b1\n")),
+    );
+    let Ok(NativeOutcome::Failed { exit_code, message }) = outcome else {
+        panic!("{outcome:?}");
+    };
+    assert_eq!(exit_code, Some(127));
+    assert!(message.contains("Nothing was changed"));
+    assert!(message.contains("Error getting authority"));
+}
+
+/// What the real pkexec printed with exit code 127 in the containers (polkit 124, 126 and 127):
+/// each text gets its own sentence, and none of them is a cancel.
+#[test]
+fn what_pkexec_says_with_127_decides_the_sentence() {
+    for (said, sentence) in [
+        (
+            "Error executing command as another user: Not authorized\n\nThis incident has been reported.\n",
+            "the password was not accepted, or this account may not act as an administrator",
+        ),
+        (
+            "Error creating textual authentication agent: Error opening current controlling terminal for the process (`/dev/tty'): No such device or address\n",
+            "no polkit agent is running in this session",
+        ),
+        (
+            "Error checking for authorization io.spidercleaner.desktop.run-dpkg: something else\n",
+            "could not show its password prompt, or it refused the request",
+        ),
+    ] {
+        let (world, outcome) = run_with(
+            ScriptedRunner::exit(127, "", said),
+            Some(ScriptedRunner::ok("ii \t1:48.1-2+b1\n")),
+        );
+        let Ok(NativeOutcome::Failed { exit_code, message }) = outcome else {
+            panic!("{outcome:?}");
+        };
+        assert_eq!(exit_code, Some(127));
+        assert!(message.contains(sentence), "{message}");
+        assert!(message.contains("Nothing was changed"), "{message}");
+        // pkexec's own words follow ours.
+        assert!(message.contains(said.lines().next().unwrap()), "{message}");
+        assert_eq!(world.changing().len(), 1);
+    }
+}
+
+// pkexec's own codes 126 and 127 say that dpkg was not started. Its word is not taken for it:
+// dpkg is asked for the state of the package before anything is said about "no change".
+
+const DISMISSED: &str = "Error executing command as another user: Request dismissed\n";
+const NOT_AUTHORIZED: &str = "Error executing command as another user: Not authorized\n";
+
+/// `paint` listed with the state `before`, the prompt ends with `code`, and dpkg then answers
+/// `after` for the package.
+fn pkexec_ends(
+    before: &str,
+    code: i32,
+    after: CommandOutput,
+) -> (World, Result<NativeOutcome, PlatformError>) {
+    let world = one_package(before);
+    let app = deb("paint");
+    world.ready("paint", "remove", "1.0");
+    world
+        .adapter
+        .prepare_uninstall(&app, &UninstallOptions::default())
+        .unwrap();
+    let said = if code == 126 {
+        DISMISSED
+    } else {
+        NOT_AUTHORIZED
+    };
+    world
+        .script()
+        .once(
+            PKEXEC,
+            &run_args("remove", "paint"),
+            ScriptedRunner::exit(code, "", said),
+        )
+        .always(DPKG, &status_args("paint"), after);
+    let outcome = world.uninstall(&app);
+    (world, outcome)
+}
+
+/// The state was asked exactly once, after the one changing call, and through dpkg-query.
+fn asked_the_state_after_the_prompt(world: &World) {
+    let calls = world.calls();
+    let asked: Vec<usize> = calls
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c.program == Path::new(DPKG) && c.args == status_args("paint"))
+        .map(|(at, _)| at)
+        .collect();
+    let ran = calls
+        .iter()
+        .position(|c| c.program == Path::new(PKEXEC))
+        .expect("pkexec was started");
+    assert_eq!(asked.len(), 1, "{calls:?}");
+    assert!(asked[0] > ran, "{calls:?}");
+    // The pkexec rule: one call, dpkg --remove of the one package, nothing else.
+    let changing = world.changing();
+    assert_eq!(changing.len(), 1);
+    assert_eq!(changing[0].program, Path::new(PKEXEC));
+    assert_eq!(changing[0].args, run_args("remove", "paint"));
+}
+
+fn failed(outcome: Result<NativeOutcome, PlatformError>) -> (Option<i32>, String) {
+    let Ok(NativeOutcome::Failed { exit_code, message }) = outcome else {
+        panic!("{outcome:?}");
+    };
+    assert!(message.chars().count() <= 2000);
+    (exit_code, message)
+}
+
+#[test]
+fn a_dismissed_prompt_with_an_unchanged_package_is_a_cancel() {
+    // Also a package that was `ri` before and is `ri` now has not changed.
+    for state in ["ii ", "ri ", "pi "] {
+        let (world, outcome) =
+            pkexec_ends(state, 126, ScriptedRunner::ok(&format!("{state}\t1.0\n")));
+        assert_eq!(outcome, Ok(NativeOutcome::Cancelled), "{state}");
+        asked_the_state_after_the_prompt(&world);
+    }
+}
+
+#[test]
+fn a_dismissed_prompt_with_a_changed_package_is_not_a_cancel() {
+    let gone = || {
+        [
+            ScriptedRunner::ok("rc \t1.0\n"),
+            ScriptedRunner::ok("un \t\n"),
+            ScriptedRunner::exit(1, "", "dpkg-query: no packages found matching paint\n"),
+        ]
+    };
+    for after in gone() {
+        let (world, outcome) = pkexec_ends("ii ", 126, after);
+        let (exit_code, message) = failed(outcome);
+        assert_eq!(exit_code, Some(126));
+        assert!(message.contains("not installed any more"), "{message}");
+        assert!(message.contains("Not verified"), "{message}");
+        assert!(!message.contains("Nothing was changed"), "{message}");
+        assert!(message.contains("Request dismissed"), "{message}");
+        asked_the_state_after_the_prompt(&world);
+    }
+    // Still installed, but dpkg now keeps a note of a removal, or lost the one it had.
+    for (before, after, note) in [
+        ("ii ", "ri \t1.0\n", true),
+        ("ii ", "pi \t1.0\n", true),
+        ("ri ", "ii \t1.0\n", false),
+    ] {
+        let (world, outcome) = pkexec_ends(before, 126, ScriptedRunner::ok(after));
+        let (exit_code, message) = failed(outcome);
+        assert_eq!(exit_code, Some(126));
+        assert!(
+            message.contains("record of the package changed"),
+            "{message}"
+        );
+        assert!(message.contains("still installed"), "{message}");
+        assert_eq!(message.contains("keeps a note"), note, "{message}");
+        assert!(message.contains("Not verified"), "{message}");
+        assert!(!message.contains("Nothing was changed"), "{message}");
+        asked_the_state_after_the_prompt(&world);
+    }
+}
+
+#[test]
+fn a_refused_prompt_with_an_unchanged_package_says_that_nothing_was_changed() {
+    for state in ["ii ", "ri "] {
+        let (world, outcome) =
+            pkexec_ends(state, 127, ScriptedRunner::ok(&format!("{state}\t1.0\n")));
+        let (exit_code, message) = failed(outcome);
+        assert_eq!(exit_code, Some(127));
+        assert!(message.contains("Nothing was changed"), "{message}");
+        assert!(!message.contains("Not verified"), "{message}");
+        assert!(message.contains("Not authorized"), "{message}");
+        asked_the_state_after_the_prompt(&world);
+    }
+}
+
+#[test]
+fn a_refused_prompt_with_a_changed_package_does_not_say_that_nothing_was_changed() {
+    for (after, words) in [
+        (ScriptedRunner::ok("rc \t1.0\n"), "not installed any more"),
+        (
+            ScriptedRunner::exit(1, "", "dpkg-query: no packages found matching paint\n"),
+            "not installed any more",
+        ),
+        (ScriptedRunner::ok("ri \t1.0\n"), "keeps a note"),
+    ] {
+        let (world, outcome) = pkexec_ends("ii ", 127, after);
+        let (exit_code, message) = failed(outcome);
+        assert_eq!(exit_code, Some(127));
+        assert!(message.contains(words), "{message}");
+        assert!(message.contains("Not verified"), "{message}");
+        assert!(!message.contains("Nothing was changed"), "{message}");
+        // pkexec's reason is still told, and its own words follow.
+        assert!(
+            message.contains("the password was not accepted"),
+            "{message}"
+        );
+        assert!(message.contains("Not authorized"), "{message}");
+        asked_the_state_after_the_prompt(&world);
+    }
+}
+
+#[test]
+fn a_state_that_cannot_be_read_after_the_prompt_is_unknown_and_never_unchanged() {
+    let unreadable = || {
+        [
+            ScriptedRunner::exit(2, "", "dpkg-query: error: database is locked\n"),
+            ScriptedRunner::ok(""),
+            ScriptedRunner::ok("ii \t1.0\nii \t1.0\n"),
+        ]
+    };
+    for code in [126, 127] {
+        for after in unreadable() {
+            let (world, outcome) = pkexec_ends("ii ", code, after);
+            // Not a cancel and not "nothing was changed": it is not known.
+            let (exit_code, message) = failed(outcome);
+            assert_eq!(exit_code, Some(code));
+            assert!(message.contains("could not be asked"), "{message}");
+            assert!(message.contains("Not verified"), "{message}");
+            assert!(!message.contains("Nothing was changed"), "{message}");
+            assert!(!message.contains("not installed any more"), "{message}");
+            asked_the_state_after_the_prompt(&world);
+        }
+    }
+    // A cut-off answer and a question that was never answered are unknown too.
+    let (world, outcome) = run_with(ScriptedRunner::exit(126, "", DISMISSED), None);
+    let (_, message) = failed(outcome);
+    assert!(message.contains("could not be asked"), "{message}");
+    assert_eq!(world.changing().len(), 1);
+}
+
+// "As it was" means the three status letters and the version, letter for letter. The cases
+// below are still installed and would have passed the older comparison (installed or not, and
+// the removal note): each of them must now be told and never be "nothing was changed".
+
+/// (the row before, dpkg's answer after, what the sentence must name)
+const QUIET_CHANGES: [(&str, &str, &[&str]); 8] = [
+    // Another version was installed meanwhile.
+    ("ii ", "ii \t1.1\n", &["its version is 1.1 now and was 1.0"]),
+    // A hold was set, or lifted. (A held package is never offered, so only "set" can be
+    // reached through the uninstall; the other direction is the comparison's own test.)
+    (
+        "ii ",
+        "hi \t1.0\n",
+        &["its state is \"hi\" now and was \"ii\""],
+    ),
+    // The error mark (reinstall required) appeared.
+    (
+        "ii ",
+        "iiR\t1.0\n",
+        &["its state is \"iiR\" now and was \"ii\""],
+    ),
+    // Half done: unpacked, half configured, half installed.
+    (
+        "ii ",
+        "iU \t1.0\n",
+        &["its state is \"iU\" now and was \"ii\""],
+    ),
+    (
+        "ii ",
+        "iF \t1.0\n",
+        &["its state is \"iF\" now and was \"ii\""],
+    ),
+    (
+        "ii ",
+        "iH \t1.0\n",
+        &["its state is \"iH\" now and was \"ii\""],
+    ),
+    // A removal note that turned into a purge note: both are "noted", and still a change.
+    (
+        "ri ",
+        "pi \t1.0\n",
+        &["its state is \"pi\" now and was \"ri\""],
+    ),
+    // Both at once.
+    (
+        "ii ",
+        "hi \t2.0~rc1\n",
+        &[
+            "its state is \"hi\" now and was \"ii\"",
+            "its version is 2.0~rc1 now and was 1.0",
+        ],
+    ),
+];
+
+#[test]
+fn a_dismissed_prompt_with_another_version_or_other_status_letters_is_not_a_cancel() {
+    for (before, after, named) in QUIET_CHANGES {
+        let (world, outcome) = pkexec_ends(before, 126, ScriptedRunner::ok(after));
+        let (exit_code, message) = failed(outcome);
+        assert_eq!(exit_code, Some(126), "{after:?}");
+        assert!(
+            message.contains("record of the package changed"),
+            "{message}"
+        );
+        for words in named {
+            assert!(message.contains(words), "{after:?}: {message}");
+        }
+        assert!(message.contains("Not verified"), "{message}");
+        assert!(!message.contains("Nothing was changed"), "{message}");
+        asked_the_state_after_the_prompt(&world);
+    }
+}
+
+#[test]
+fn a_refused_prompt_with_another_version_or_other_status_letters_does_not_say_nothing_was_changed()
+{
+    for (before, after, named) in QUIET_CHANGES {
+        let (world, outcome) = pkexec_ends(before, 127, ScriptedRunner::ok(after));
+        let (exit_code, message) = failed(outcome);
+        assert_eq!(exit_code, Some(127), "{after:?}");
+        for words in named {
+            assert!(message.contains(words), "{after:?}: {message}");
+        }
+        assert!(message.contains("Not verified"), "{message}");
+        assert!(!message.contains("Nothing was changed"), "{message}");
+        assert!(message.contains("Not authorized"), "{message}");
+        asked_the_state_after_the_prompt(&world);
+    }
+}
+
+/// The same when pkexec could not be started at all.
+#[test]
+fn without_pkexec_another_version_or_other_status_letters_is_told() {
+    for (before, after, named) in QUIET_CHANGES {
+        let world = one_package(before);
+        let app = deb("paint");
+        world.ready("paint", "remove", "1.0");
+        world
+            .adapter
+            .prepare_uninstall(&app, &UninstallOptions::default())
+            .unwrap();
+        world
+            .script()
+            .always(DPKG, &status_args("paint"), ScriptedRunner::ok(after));
+        *world.runner.missing.lock().unwrap() = vec![PKEXEC.into()];
+        let (exit_code, message) = failed(world.uninstall(&app));
+        assert_eq!(exit_code, None);
+        for words in named {
+            assert!(message.contains(words), "{after:?}: {message}");
+        }
+        assert!(message.contains("Not verified"), "{message}");
+        assert!(!message.contains("Nothing was changed"), "{message}");
+        assert!(world.changing().is_empty());
+    }
+}
+
+/// Every status that is the same letter for letter, with the same version, is "as it was":
+/// also one with an error mark or a note that was there before.
+#[test]
+fn the_same_three_letters_and_the_same_version_are_as_it_was() {
+    for state in ["ii ", "ri ", "pi ", "iiR", "iU "] {
+        let same = format!("{state}\t1.0\n");
+        let (_world, outcome) = pkexec_ends(state, 126, ScriptedRunner::ok(&same));
+        assert_eq!(outcome, Ok(NativeOutcome::Cancelled), "{state}");
+        let (_world, outcome) = pkexec_ends(state, 127, ScriptedRunner::ok(&same));
+        let (_, message) = failed(outcome);
+        assert!(
+            message.contains("Nothing was changed"),
+            "{state}: {message}"
+        );
+        assert!(!message.contains("Not verified"), "{state}: {message}");
+    }
+}
+
+/// An answer without the version, in the older one-field form, or with an empty version for
+/// an installed package cannot be compared: it is unknown, never unchanged.
+#[test]
+fn a_state_answer_without_a_version_is_unknown_and_never_unchanged() {
+    for code in [126, 127] {
+        for after in ["ii \n", "ii \t\n", "ii \t   \n", "i\t1.0\n", "\t1.0\n"] {
+            let (world, outcome) = pkexec_ends("ii ", code, ScriptedRunner::ok(after));
+            let (exit_code, message) = failed(outcome);
+            assert_eq!(exit_code, Some(code), "{after:?}");
+            assert!(
+                message.contains("could not be asked"),
+                "{after:?}: {message}"
+            );
+            assert!(message.contains("Not verified"), "{message}");
+            assert!(!message.contains("Nothing was changed"), "{message}");
+            asked_the_state_after_the_prompt(&world);
+        }
+    }
+}
+
+/// A version that only differs in a part a shortened text would hide is still a change, and
+/// odd characters in what dpkg wrote do not reach the message.
+#[test]
+fn the_version_is_compared_as_written_and_shown_cleaned() {
+    let long = format!("1.0{}", "9".repeat(400));
+    let (_world, outcome) = pkexec_ends("ii ", 127, ScriptedRunner::ok(&format!("ii \t{long}\n")));
+    let (_, message) = failed(outcome);
+    assert!(message.contains("its version is 1.09999"), "{message}");
+    assert!(!message.contains("Nothing was changed"), "{message}");
+
+    let (_world, outcome) = pkexec_ends("ii ", 127, ScriptedRunner::ok("ii \t1.0\u{1b}[31m\n"));
+    let (_, message) = failed(outcome);
+    assert!(!message.contains('\u{1b}'), "{message:?}");
+    assert!(!message.contains("Nothing was changed"), "{message}");
+}
+
+#[test]
+fn a_run_without_an_exit_code_is_never_a_success() {
+    for end in [CommandEnd::Signalled, CommandEnd::TimedOut] {
+        let world = World::new().usual();
+        world.ready("gnome-calculator", "remove", "1:48.1-2+b1");
+        let app = deb("gnome-calculator");
+        world
+            .adapter
+            .prepare_uninstall(&app, &UninstallOptions::default())
+            .unwrap();
+        world
+            .script()
+            .once(
+                PKEXEC,
+                &run_args("remove", "gnome-calculator"),
+                ScriptedRunner::ok(""),
+            )
+            .always(
+                DPKG,
+                &status_args("gnome-calculator"),
+                ScriptedRunner::ok("rc \t1:48.1-2+b1\n"),
+            );
+        *world.runner.act_end.lock().unwrap() = Some(end);
+        let outcome = world.uninstall(&app);
+        assert!(
+            matches!(
+                outcome,
+                Ok(NativeOutcome::Failed {
+                    exit_code: None,
+                    ..
+                })
+            ),
+            "{outcome:?}"
+        );
+    }
+}
+
+/// pkexec could not be started at all. SpiderCleaner changed nothing, and the sentence "Nothing
+/// was changed" is still said only after dpkg confirmed that the package is as it was.
+#[test]
+fn without_pkexec_nothing_is_started_and_the_answer_says_so() {
+    let start = |after: Option<CommandOutput>| {
+        let world = one_package("ii ");
+        let app = deb("paint");
+        world.ready("paint", "remove", "1.0");
+        world
+            .adapter
+            .prepare_uninstall(&app, &UninstallOptions::default())
+            .unwrap();
+        if let Some(after) = after {
+            world.script().always(DPKG, &status_args("paint"), after);
+        }
+        *world.runner.missing.lock().unwrap() = vec![PKEXEC.into()];
+        let outcome = world.uninstall(&app);
+        let (exit_code, message) = failed(outcome);
+        assert_eq!(exit_code, None);
+        assert!(message.contains("pkexec"), "{message}");
+        assert!(world.changing().is_empty());
+        message
+    };
+    let message = start(Some(ScriptedRunner::ok("ii \t1.0\n")));
+    assert!(message.contains("Nothing was changed"), "{message}");
+    assert!(!message.contains("Not verified"), "{message}");
+    // Another program removed the package meanwhile, or dpkg cannot be asked: not "nothing".
+    for (after, words) in [
+        (
+            Some(ScriptedRunner::ok("rc \t1.0\n")),
+            "not installed any more",
+        ),
+        (Some(ScriptedRunner::ok("ri \t1.0\n")), "keeps a note"),
+        (
+            Some(ScriptedRunner::exit(
+                2,
+                "",
+                "dpkg-query: error: database is locked\n",
+            )),
+            "could not be asked",
+        ),
+        (None, "could not be asked"),
+    ] {
+        let message = start(after);
+        assert!(message.contains(words), "{message}");
+        assert!(message.contains("Not verified"), "{message}");
+        assert!(!message.contains("Nothing was changed"), "{message}");
+    }
+}
+
+#[test]
+fn a_cancel_before_the_start_starts_nothing() {
+    let world = World::new().usual();
+    world.ready("gnome-calculator", "remove", "1:48.1-2+b1");
+    let app = deb("gnome-calculator");
+    world
+        .adapter
+        .prepare_uninstall(&app, &UninstallOptions::default())
+        .unwrap();
+    let cancel = CancelToken::new();
+    cancel.cancel();
+    let before = world.calls().len();
+    assert_eq!(
+        world
+            .adapter
+            .native_uninstall(&world.permit, &record(&app), &cancel),
+        Ok(NativeOutcome::Cancelled)
+    );
+    assert_eq!(world.calls().len(), before);
+}
+
+#[test]
+fn every_blocked_application_is_refused_without_any_changing_call() {
+    let world = World::new().usual();
+    use BlockReason::*;
+    for (key, reason) in [
+        (deb("coretool"), SystemComponent),
+        (deb("stdtool"), SystemComponent),
+        (deb("guard"), SystemComponent),
+        (deb("gufw"), SecurityProduct),
+        (deb("spidercleaner"), SelfOrRuntime),
+        (deb("libwebkit2gtk-4.1-0:amd64"), SelfOrRuntime),
+        (flatpak_user("io.spidercleaner.desktop"), SelfOrRuntime),
+        (flatpak_user("org.example.Twice"), UnsupportedSource),
+        (
+            key(InstallSource::Flatpak, Scope::Machine, "org.example.Draw"),
+            UnsupportedSource,
+        ),
+        (
+            key(InstallSource::Snap, Scope::Machine, "firefox"),
+            UnsupportedSource,
+        ),
+    ] {
+        assert_eq!(
+            world.adapter.preflight(&key).unwrap().blockers,
+            [reason],
+            "{key:?}"
+        );
+        for options in [false, true] {
+            assert_eq!(
+                world.adapter.prepare_uninstall(
+                    &key,
+                    &UninstallOptions {
+                        remove_system_settings: options
+                    }
+                ),
+                Err(PlatformError::Blocked(reason)),
+                "{key:?}"
+            );
+        }
+        // The caller's record says "no blockers". The adapter looks for itself.
+        assert_eq!(
+            world.uninstall(&key),
+            Err(PlatformError::Blocked(reason)),
+            "{key:?}"
+        );
+    }
+    // Not one simulation was made for any of them, and nothing was changed.
+    assert!(
+        !world
+            .calls()
+            .iter()
+            .any(|c| c.program.as_path() == Path::new(APT))
+    );
+    assert!(world.changing().is_empty());
+}
+
+#[test]
+fn an_application_that_is_not_installed_is_not_found() {
+    let world = World::new().usual();
+    for key in [
+        deb("no-such-package"),
+        deb("old-notes"),
+        deb("helper-only"),
+        deb("link-only"),
+        deb("bash"),
+        flatpak_user("org.example.Draw"),
+        key(InstallSource::Deb, Scope::CurrentUser, "gnome-calculator"),
+        key(
+            InstallSource::AppBundle,
+            Scope::CurrentUser,
+            "com.example.notes",
+        ),
+    ] {
+        assert_eq!(world.adapter.preflight(&key), Err(PlatformError::NotFound));
+        assert_eq!(world.adapter.detail(&key), Err(PlatformError::NotFound));
+        assert_eq!(
+            world
+                .adapter
+                .prepare_uninstall(&key, &UninstallOptions::default()),
+            Err(PlatformError::NotFound)
+        );
+        assert_eq!(world.uninstall(&key), Err(PlatformError::NotFound));
+    }
+    assert!(world.changing().is_empty());
+}
+
+#[test]
+fn a_preflight_reads_the_list_again_and_counts_as_a_newer_reading() {
+    let world = World::new().usual();
+    let first = world.adapter.inventory().unwrap();
+    let preflight = world.adapter.preflight(&deb("gnome-calculator")).unwrap();
+    assert!(preflight.inventory_generation > first.generation);
+    assert_eq!(preflight.app.name, "Calculator");
+    assert!(preflight.blockers.is_empty());
+    let after = world.adapter.inventory().unwrap();
+    assert!(after.generation > preflight.inventory_generation);
+}
+
+// ---- flatpak ----
+
+#[test]
+fn a_flatpak_of_the_user_is_uninstalled_without_a_password_and_keeps_its_data() {
+    let world = World::new().usual();
+    let app = flatpak_user("org.example.Notes");
+    // The option for system settings means nothing for Flatpak. The preview says so.
+    let preview = world
+        .adapter
+        .prepare_uninstall(
+            &app,
+            &UninstallOptions {
+                remove_system_settings: true,
+            },
+        )
+        .unwrap();
+    assert_eq!(preview.method, UninstallMethod::FlatpakUser);
+    assert_eq!(preview.elevation, Elevation::None);
+    assert_eq!(preview.removes, [NOTES_REF]);
+    assert!(!preview.options.remove_system_settings);
+
+    world
+        .script()
+        .once(
+            FLATPAK,
+            &flatpak_run_args(NOTES_REF),
+            ScriptedRunner::ok(""),
+        )
+        // After the run the list no longer has it.
+        .once(FLATPAK, FLATPAK_LIST, ScriptedRunner::ok(USUAL_FLATPAK))
+        .once(
+            FLATPAK,
+            FLATPAK_LIST,
+            ScriptedRunner::ok("org.example.Draw\tDraw\t\tstable\tx86_64\tsystem\n"),
+        );
+    assert_eq!(world.uninstall(&app), Ok(NativeOutcome::Succeeded));
+    let changing = world.changing();
+    assert_eq!(changing.len(), 1);
+    assert_eq!(changing[0].program, PathBuf::from(FLATPAK));
+    assert_eq!(
+        changing[0].args,
+        [
+            "uninstall",
+            "--user",
+            "--noninteractive",
+            "-y",
+            "org.example.Notes/x86_64/stable"
+        ]
+    );
+    assert!(
+        !world
+            .calls()
+            .iter()
+            .any(|c| c.program.as_path() == Path::new(PKEXEC))
+    );
+}
+
+#[test]
+fn a_flatpak_that_is_still_listed_or_ended_with_an_error_is_a_failure() {
+    let world = World::new().usual();
+    let app = flatpak_user("org.example.Notes");
+    world
+        .adapter
+        .prepare_uninstall(&app, &UninstallOptions::default())
+        .unwrap();
+    world.script().once(
+        FLATPAK,
+        &flatpak_run_args(NOTES_REF),
+        ScriptedRunner::ok(""),
+    );
+    let outcome = world.uninstall(&app);
+    assert!(
+        matches!(&outcome, Ok(NativeOutcome::Failed { exit_code: Some(0), message }) if message.contains("still installed")),
+        "{outcome:?}"
+    );
+
+    world
+        .adapter
+        .prepare_uninstall(&app, &UninstallOptions::default())
+        .unwrap();
+    world.script().once(
+        FLATPAK,
+        &flatpak_run_args(NOTES_REF),
+        ScriptedRunner::exit(1, "", "error: org.example.Notes/x86_64/stable is in use\n"),
+    );
+    let outcome = world.uninstall(&app);
+    assert!(
+        matches!(&outcome, Ok(NativeOutcome::Failed { exit_code: Some(1), message }) if message.contains("is in use")),
+        "{outcome:?}"
+    );
+}
+
+#[test]
+fn a_flatpak_whose_branch_changed_since_the_preview_is_not_uninstalled() {
+    let world = World::new().usual();
+    let app = flatpak_user("org.example.Notes");
+    world
+        .adapter
+        .prepare_uninstall(&app, &UninstallOptions::default())
+        .unwrap();
+    world.script().once(
+        FLATPAK,
+        FLATPAK_LIST,
+        ScriptedRunner::ok("org.example.Notes\tExample Notes\t2.1\tbeta\tx86_64\tuser\n"),
+    );
+    assert_eq!(world.uninstall(&app), Err(PlatformError::PreviewChanged));
+    assert!(world.changing().is_empty());
+}
+
+// ---- how the adapter is made ----
+
+#[test]
+fn a_tool_must_be_named_by_an_absolute_path() {
+    let permit = BuildSafety::current(DEV_IDENTIFIER).sandbox_permit();
+    let dir = tempfile::tempdir().unwrap();
+    let home = Arc::new(FsRoot::create_sandbox(dir.path(), &permit).unwrap());
+    let mut tools = ToolPaths::standard();
+    tools.pkexec = PathBuf::from("pkexec");
+    let ports = LinuxPorts {
+        home,
+        desktop_files: None,
+        runner: Arc::new(ScriptedRunner::new()),
+        tools,
+        user_env: Vec::new(),
+    };
+    let made = LinuxAdapter::new(ports, RelPath::root(), Arc::new(TestClock::at(0)));
+    assert!(matches!(
+        made,
+        Err(PlatformError::Command(CommandError::NotAbsolute))
+    ));
+}
+
+#[test]
+fn the_adapter_can_be_shared_as_the_engine_needs_it() {
+    let world = World::new().empty();
+    fn shared<T: Send + Sync>(_: &T) {}
+    shared(&world.adapter);
+    let _: &dyn PlatformAdapter = &world.adapter;
+}
+
+/// A release build can hold a permit for the real system. It must not fit a sandbox, and the
+/// scripted runner must not take it. (A debug build cannot make such a permit at all.)
+#[cfg(not(debug_assertions))]
+#[test]
+fn a_real_roots_permit_does_not_fit_a_sandbox_adapter() {
+    let world = World::new().usual();
+    world.ready("gnome-calculator", "remove", "1:48.1-2+b1");
+    let app = deb("gnome-calculator");
+    world
+        .adapter
+        .prepare_uninstall(&app, &UninstallOptions::default())
+        .unwrap();
+    let real = BuildSafety::current(spidercleaner_core::RELEASE_IDENTIFIER)
+        .real_roots_permit()
+        .unwrap();
+    let before = world.calls().len();
+    assert_eq!(
+        world
+            .adapter
+            .native_uninstall(&real, &record(&app), &CancelToken::new()),
+        Err(PlatformError::PermitMismatch)
+    );
+    assert_eq!(world.calls().len(), before);
+}
+
+/// The two roots of one adapter must be of the same kind.
+#[cfg(not(debug_assertions))]
+#[test]
+fn a_real_root_and_a_sandbox_root_cannot_be_mixed() {
+    let sandbox_permit = BuildSafety::current(DEV_IDENTIFIER).sandbox_permit();
+    let real_permit = BuildSafety::current(spidercleaner_core::RELEASE_IDENTIFIER)
+        .real_roots_permit()
+        .unwrap();
+    let home_dir = tempfile::tempdir().unwrap();
+    let desktop_dir = tempfile::tempdir().unwrap();
+    // A temporary folder opened as a real root: nothing of the system is behind it.
+    let home = Arc::new(
+        FsRoot::open_real(&home_dir.path().canonicalize().unwrap(), &real_permit).unwrap(),
+    );
+    let desktop = Arc::new(FsRoot::create_sandbox(desktop_dir.path(), &sandbox_permit).unwrap());
+    let ports = LinuxPorts {
+        home,
+        desktop_files: Some(desktop),
+        runner: Arc::new(ScriptedRunner::new()),
+        tools: ToolPaths::standard(),
+        user_env: Vec::new(),
+    };
+    let made = LinuxAdapter::new(ports, RelPath::root(), Arc::new(TestClock::at(0)));
+    assert!(matches!(made, Err(PlatformError::PermitMismatch)));
+}
+
+// ---- what the reviewers found ----
+
+/// A system with one application, `paint`, whose row of dpkg is `status`.
+fn one_package(status: &str) -> World {
+    let world = World::new();
+    world
+        .script()
+        .always(
+            DPKG,
+            LIST,
+            ScriptedRunner::ok(&format!(
+                "paint\t1.0\t{status}\tno\tno\toptional\tSomeone <s@example.org>\n\
+                 bash\t5.2.37\tii \tyes\tno\trequired\tSomeone <s@example.org>\n"
+            )),
+        )
+        .always(
+            DPKG,
+            OWNERS,
+            ScriptedRunner::ok("paint: /usr/share/applications/paint.desktop\n"),
+        )
+        .always(FLATPAK, FLATPAK_LIST, ScriptedRunner::ok(""))
+        .always(SNAP, SNAP_LIST, ScriptedRunner::ok(""));
+    world.desktop(
+        "paint.desktop",
+        "[Desktop Entry]\nType=Application\nName=Paint\n",
+    );
+    world
+}
+
+#[test]
+fn a_package_on_hold_is_listed_and_never_offered() {
+    let world = one_package("hi ");
+    let app = deb("paint");
+    let inventory = world.adapter.inventory().unwrap();
+    assert!(inventory.complete);
+    assert_eq!(
+        inventory.find(&app).expect("listed").blockers,
+        [BlockReason::UnsupportedSource]
+    );
+    let detail = world.adapter.detail(&app).unwrap();
+    assert_eq!(detail.read_only, [ReadOnlyReason::HeldPackage]);
+    assert_eq!(detail.method, None);
+    assert_eq!(
+        world
+            .adapter
+            .prepare_uninstall(&app, &UninstallOptions::default()),
+        Err(PlatformError::Blocked(BlockReason::UnsupportedSource))
+    );
+    assert_eq!(
+        world.uninstall(&app),
+        Err(PlatformError::Blocked(BlockReason::UnsupportedSource))
+    );
+    // Not even apt was asked: the hold is in dpkg's own list.
+    assert!(world.calls().iter().all(|c| c.program != Path::new(APT)));
+    assert!(world.changing().is_empty());
+}
+
+#[test]
+fn a_package_whose_removal_was_refused_before_is_still_installed() {
+    // `ri`: removal wanted, still installed. That is what a refused `dpkg --remove` leaves.
+    let world = one_package("ri ");
+    let app = deb("paint");
+    world.ready("paint", "remove", "1.0");
+    assert!(world.adapter.inventory().unwrap().find(&app).is_some());
+    assert!(world.adapter.detail(&app).unwrap().read_only.is_empty());
+}
+
+#[test]
+fn the_warnings_of_apt_make_a_package_read_only() {
+    let cases = [
+        (
+            "WARNING: The following essential packages will be removed.\n\
+             This should NOT be done unless you know exactly what you are doing!\n  paint\n\
+             Remv paint [1.0]\n",
+            ReadOnlyReason::EssentialPackage,
+            BlockReason::SystemComponent,
+        ),
+        (
+            "The following held packages will be changed:\n  paint\nRemv paint [1.0]\n",
+            ReadOnlyReason::HeldPackage,
+            BlockReason::UnsupportedSource,
+        ),
+    ];
+    for (simulation, reason, blocker) in cases {
+        let world = one_package("ii ");
+        let app = deb("paint");
+        world.script().always(
+            APT,
+            &sim_args("remove", "paint"),
+            ScriptedRunner::ok(simulation),
+        );
+        assert_eq!(world.adapter.detail(&app).unwrap().read_only, [reason]);
+        assert_eq!(
+            world
+                .adapter
+                .prepare_uninstall(&app, &UninstallOptions::default()),
+            Err(PlatformError::Blocked(blocker))
+        );
+        // The list remembers it, and nothing is started.
+        assert_eq!(
+            world
+                .adapter
+                .inventory()
+                .unwrap()
+                .find(&app)
+                .unwrap()
+                .blockers,
+            [blocker]
+        );
+        assert_eq!(world.uninstall(&app), Err(PlatformError::NotPrepared));
+        assert!(world.changing().is_empty());
+    }
+}
+
+#[test]
+fn a_simulation_that_could_not_read_all_settings_is_no_answer() {
+    let world = one_package("ii ");
+    let app = deb("paint");
+    world.script().always(
+        APT,
+        &sim_args("remove", "paint"),
+        ScriptedRunner::exit(
+            0,
+            "Remv paint [1.0]\n",
+            "W: Unable to read /etc/apt/apt.conf.d/99secret - open (13: Permission denied)\n",
+        ),
+    );
+    for answer in [
+        world.adapter.detail(&app).map(|_| ()),
+        world
+            .adapter
+            .prepare_uninstall(&app, &UninstallOptions::default())
+            .map(|_| ()),
+    ] {
+        let Err(PlatformError::Query(QueryError::Failed(why))) = answer else {
+            panic!("{answer:?}");
+        };
+        assert!(why.contains("administrator rights"), "{why}");
+        assert!(why.contains("99secret"), "{why}");
+    }
+    assert_eq!(world.uninstall(&app), Err(PlatformError::NotPrepared));
+    assert!(world.changing().is_empty());
+
+    // The warning appears only at the second question, right before the run: nothing starts.
+    let world = one_package("ii ");
+    world
+        .script()
+        .once(
+            APT,
+            &sim_args("remove", "paint"),
+            ScriptedRunner::ok("Remv paint [1.0]\n"),
+        )
+        .always(
+            APT,
+            &sim_args("remove", "paint"),
+            ScriptedRunner::exit(0, "Remv paint [1.0]\n", "E: something is wrong\n"),
+        );
+    world
+        .adapter
+        .prepare_uninstall(&app, &UninstallOptions::default())
+        .unwrap();
+    assert!(matches!(
+        world.uninstall(&app),
+        Err(PlatformError::Query(QueryError::Failed(_)))
+    ));
+    assert!(world.changing().is_empty());
+}
+
+#[test]
+fn a_refusal_of_dpkg_changes_nothing_and_is_a_failure() {
+    // Another package that needs this one was installed while the password prompt was open.
+    let world = one_package("ii ");
+    let app = deb("paint");
+    world.ready("paint", "remove", "1.0");
+    world
+        .adapter
+        .prepare_uninstall(&app, &UninstallOptions::default())
+        .unwrap();
+    world
+        .script()
+        .once(
+            PKEXEC,
+            &run_args("remove", "paint"),
+            ScriptedRunner::exit(
+                1,
+                "",
+                "dpkg: dependency problems prevent removal of paint:\n late depends on paint.\n",
+            ),
+        )
+        .always(
+            DPKG,
+            &status_args("paint"),
+            ScriptedRunner::ok("ri \t1.0\n"),
+        );
+    let outcome = world.uninstall(&app);
+    let Ok(NativeOutcome::Failed { exit_code, message }) = outcome else {
+        panic!("{outcome:?}");
+    };
+    assert_eq!(exit_code, Some(1));
+    assert!(message.contains("late depends on paint"), "{message}");
+    // dpkg left the state `ri`: the result says that the package is still there and that the
+    // note removes nothing. It comes right after our first sentence, before dpkg's own text.
+    assert!(
+        message.starts_with(
+            "dpkg ended with an error. The package is still installed. dpkg keeps a note"
+        ),
+        "{message}"
+    );
+    assert!(message.contains("removes nothing by itself"), "{message}");
+    assert_eq!(world.changing().len(), 1);
+}
+
+#[test]
+fn a_failure_of_dpkg_without_a_note_of_removal_does_not_claim_one() {
+    // `ii`: dpkg failed and did not even record the wish. And `pi` after a refused purge.
+    for (state, noted) in [
+        ("ii \t1.0\n", false),
+        ("pi \t1.0\n", true),
+        ("hi \t1.0\n", false),
+    ] {
+        let world = one_package("ii ");
+        let app = deb("paint");
+        world.ready("paint", "remove", "1.0");
+        world
+            .adapter
+            .prepare_uninstall(&app, &UninstallOptions::default())
+            .unwrap();
+        world
+            .script()
+            .once(
+                PKEXEC,
+                &run_args("remove", "paint"),
+                ScriptedRunner::exit(2, "", "dpkg: error: the status database is locked\n"),
+            )
+            .always(DPKG, &status_args("paint"), ScriptedRunner::ok(state));
+        let Ok(NativeOutcome::Failed { exit_code, message }) = world.uninstall(&app) else {
+            panic!("{state}");
+        };
+        assert_eq!(exit_code, Some(2));
+        assert_eq!(
+            message.contains("keeps a note"),
+            noted,
+            "{state}: {message}"
+        );
+        assert!(message.contains("status database is locked"), "{message}");
+        assert!(message.chars().count() <= 2000);
+    }
+}
+
+#[test]
+fn a_long_error_of_dpkg_does_not_push_the_note_out() {
+    let world = one_package("ii ");
+    let app = deb("paint");
+    world.ready("paint", "remove", "1.0");
+    world
+        .adapter
+        .prepare_uninstall(&app, &UninstallOptions::default())
+        .unwrap();
+    let long = "dpkg: a very long line about a problem\n".repeat(200);
+    world
+        .script()
+        .once(
+            PKEXEC,
+            &run_args("remove", "paint"),
+            ScriptedRunner::exit(1, "", &long),
+        )
+        .always(
+            DPKG,
+            &status_args("paint"),
+            ScriptedRunner::ok("ri \t1.0\n"),
+        );
+    let Ok(NativeOutcome::Failed { message, .. }) = world.uninstall(&app) else {
+        panic!();
+    };
+    assert!(message.contains("removes nothing by itself"), "{message}");
+    assert!(message.chars().count() <= 2000);
+}
+
+#[test]
+fn a_flatpak_name_with_letters_outside_ascii_is_kept_and_flatpak_runs_in_a_utf8_locale() {
+    // What real flatpak 1.16 printed for a dummy with this name under LC_ALL=C.UTF-8. Under
+    // LC_ALL=C the same row was "Sp?der D?mmy ??" and "1.0-?".
+    let world = World::new();
+    world
+        .script()
+        .always(DPKG, LIST, ScriptedRunner::ok(""))
+        .always(
+            DPKG,
+            OWNERS,
+            ScriptedRunner::exit(
+                1,
+                "",
+                "dpkg-query: no path found matching pattern /usr/share/applications/*.desktop\n",
+            ),
+        )
+        .always(SNAP, SNAP_LIST, ScriptedRunner::ok(""))
+        .always(
+            FLATPAK,
+            FLATPAK_LIST,
+            ScriptedRunner::ok(
+                "org.example.SpiderUmlaut\tSp\u{ef}der D\u{fc}mmy \u{65e5}\u{672c}\t1.0-\u{e9}\tstable\tx86_64\tuser\n",
+            ),
+        );
+    let list = world.adapter.inventory().unwrap();
+    assert!(list.complete);
+    let app = list
+        .find(&flatpak_user("org.example.SpiderUmlaut"))
+        .expect("listed");
+    assert_eq!(app.name, "Sp\u{ef}der D\u{fc}mmy \u{65e5}\u{672c}");
+    assert_eq!(app.version.as_deref(), Some("1.0-\u{e9}"));
+    let calls = world.calls();
+    let flatpak: Vec<&Call> = calls
+        .iter()
+        .filter(|c| c.program == Path::new(FLATPAK))
+        .collect();
+    assert!(!flatpak.is_empty());
+    assert!(
+        flatpak[0]
+            .env
+            .contains(&("LC_ALL".to_owned(), "C.UTF-8".to_owned())),
+        "{:?}",
+        flatpak[0]
+    );
+    // The uninstall of a Flatpak runs in the same locale.
+    world.script().once(
+        FLATPAK,
+        &flatpak_run_args("org.example.SpiderUmlaut/x86_64/stable"),
+        ScriptedRunner::ok(""),
+    );
+    world
+        .adapter
+        .prepare_uninstall(
+            &flatpak_user("org.example.SpiderUmlaut"),
+            &UninstallOptions::default(),
+        )
+        .unwrap();
+    let _ = world.uninstall(&flatpak_user("org.example.SpiderUmlaut"));
+    let changing = world.changing();
+    assert_eq!(changing.len(), 1);
+    assert!(
+        changing[0]
+            .env
+            .contains(&("LC_ALL".to_owned(), "C.UTF-8".to_owned())),
+        "{:?}",
+        changing[0]
+    );
+}
+
+#[test]
+fn another_package_that_went_away_during_the_run_is_named_and_nothing_is_called_verified() {
+    let list = |rows: &[&str]| {
+        let text: String = rows
+            .iter()
+            .map(|name| format!("{name}\t1.0\tii \tno\tno\toptional\tSomeone <s@example.org>\n"))
+            .collect();
+        ScriptedRunner::ok(&text)
+    };
+    let world = World::new();
+    world
+        .script()
+        // The preview, then the reading at the start of the uninstall: three packages.
+        .once(DPKG, LIST, list(&["paint", "late", "other"]))
+        .once(DPKG, LIST, list(&["paint", "late", "other"]))
+        // After the run: `late` is gone too, although nobody asked dpkg for it.
+        .always(DPKG, LIST, list(&["other"]))
+        .always(
+            DPKG,
+            OWNERS,
+            ScriptedRunner::ok("paint: /usr/share/applications/paint.desktop\n"),
+        )
+        .always(FLATPAK, FLATPAK_LIST, ScriptedRunner::ok(""))
+        .always(SNAP, SNAP_LIST, ScriptedRunner::ok(""));
+    world.desktop(
+        "paint.desktop",
+        "[Desktop Entry]\nType=Application\nName=Paint\n",
+    );
+    let app = deb("paint");
+    world.ready("paint", "remove", "1.0");
+    world
+        .adapter
+        .prepare_uninstall(&app, &UninstallOptions::default())
+        .unwrap();
+    world
+        .script()
+        .once(PKEXEC, &run_args("remove", "paint"), ScriptedRunner::ok(""))
+        .always(DPKG, &status_args("paint"), ScriptedRunner::ok("un \t\n"));
+    let outcome = world.uninstall(&app);
+    let Ok(NativeOutcome::Failed { exit_code, message }) = outcome else {
+        panic!("{outcome:?}");
+    };
+    assert_eq!(exit_code, Some(0));
+    assert!(message.contains("late"), "{message}");
+    assert!(!message.contains("other,"), "{message}");
+    assert!(message.contains("Not verified"), "{message}");
+}
+
+#[test]
+fn a_snap_tool_that_fails_keeps_a_removed_package_from_being_called_verified() {
+    // snapd is stopped: `snap list` fails. dpkg removes the package and says so, but the list
+    // as a whole is incomplete, and an incomplete list proves nothing: no leftovers follow.
+    let row = |name: &str| format!("{name}\t1.0\tii \tno\tno\toptional\tSomeone <s@example.org>\n");
+    let world = World::new();
+    world
+        .script()
+        .once(
+            DPKG,
+            LIST,
+            ScriptedRunner::ok(&(row("paint") + &row("other"))),
+        )
+        .once(
+            DPKG,
+            LIST,
+            ScriptedRunner::ok(&(row("paint") + &row("other"))),
+        )
+        .always(DPKG, LIST, ScriptedRunner::ok(&row("other")))
+        .always(
+            DPKG,
+            OWNERS,
+            ScriptedRunner::ok("paint: /usr/share/applications/paint.desktop\n"),
+        )
+        .always(FLATPAK, FLATPAK_LIST, ScriptedRunner::ok(""))
+        .always(
+            SNAP,
+            SNAP_LIST,
+            ScriptedRunner::exit(1, "", "error: cannot communicate with server\n"),
+        );
+    world.desktop(
+        "paint.desktop",
+        "[Desktop Entry]\nType=Application\nName=Paint\n",
+    );
+    let app = deb("paint");
+    world.ready("paint", "remove", "1.0");
+    world
+        .adapter
+        .prepare_uninstall(&app, &UninstallOptions::default())
+        .unwrap();
+    world
+        .script()
+        .once(PKEXEC, &run_args("remove", "paint"), ScriptedRunner::ok(""))
+        .always(DPKG, &status_args("paint"), ScriptedRunner::ok("un \t\n"));
+    // The adapter's own claim: dpkg ended well and no longer has the package.
+    let outcome = world.uninstall(&app).unwrap();
+    assert_eq!(outcome, NativeOutcome::Succeeded);
+    let after = world.adapter.inventory().unwrap();
+    assert!(after.find(&app).is_none());
+    assert!(!after.complete);
+    // What the engine makes of it.
+    assert_eq!(
+        spidercleaner_core::verify_removal(&app, &outcome, &after, 0),
+        Err(spidercleaner_core::NotRemoved::InventoryIncomplete)
+    );
+}

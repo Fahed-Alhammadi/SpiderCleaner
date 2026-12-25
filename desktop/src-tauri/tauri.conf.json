@@ -1,0 +1,65 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "SpiderCleaner",
+  "identifier": "io.spidercleaner.desktop",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "SpiderCleaner",
+        "width": 1120,
+        "height": 760,
+        "minWidth": 880,
+        "minHeight": 600,
+        "create": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'",
+      "devCsp": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src ipc: http://ipc.localhost ws://localhost:1420; object-src 'none'; base-uri 'none'; form-action 'none'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis", "appimage", "deb", "app", "dmg"],
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "copyright": "© 2026 Fahed Alhammadi",
+    "license": "MIT",
+    "publisher": "Fahed Alhammadi",
+    "category": "Utility",
+    "shortDescription": "Uninstall applications and review what they left behind",
+    "longDescription": "SpiderCleaner uninstalls applications with the system's own uninstall method, checks that the removal worked, then shows what the application left behind. Chosen leftovers are moved to a recovery folder, from which they can be restored. No account, no ads, no telemetry.",
+    "macOS": {
+      "minimumSystemVersion": "15.0"
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    },
+    "linux": {
+      "deb": {
+        "recommends": ["pkexec"],
+        "files": {
+          "/usr/share/polkit-1/actions/io.spidercleaner.desktop.policy": "../../crates/adapter-linux/polkit/io.spidercleaner.desktop.policy"
+        }
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDREQzAzNUE3ODNDRTEyOEYKUldTUEVzNkRwelhBVFcvcWM3bU1jLzl2SFJqclhxTVhBRkdPbHEwVkh3b3VFdWdWZ0dkTFk5bzYK",
+      "endpoints": ["https://github.com/Fahed-Alhammadi/SpiderCleaner/releases/latest/download/latest.json"],
+      "requireSignedVersion": true
+    }
+  }
+}

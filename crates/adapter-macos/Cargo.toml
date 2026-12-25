@@ -1,0 +1,51 @@
+[package]
+name = "spidercleaner-adapter-macos"
+description = "SpiderCleaner's adapter for macOS: application bundles in the Applications folders, uninstalled by a move to the Trash."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+# The logic of this crate is plain Rust over injected roots and traits. It builds and is tested
+# on every system. Only the module `real` talks to macOS, and it is compiled only into a
+# release build for macOS. Dependencies that only `real` needs go into a target table.
+[dependencies]
+spidercleaner-core.workspace = true
+spidercleaner-fsops.workspace = true
+spidercleaner-platform.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+# Reads `Info.plist` (XML and binary) as a stream of events. No serde support is needed.
+# 1.11.0 is the newest stable (crates.io, 2026-12-24) and is already in the tree through Tauri.
+plist = { version = "1.11.0", default-features = false }
+
+# Only `real` uses these, and `real` is compiled only into a release build for macOS. All are
+# already in the tree through Tauri (newest stable at crates.io, 2026-12-24). Every call used is
+# a safe function of these crates: this crate keeps `unsafe_code = "forbid"`.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6.5"
+objc2-foundation = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "NSArray",
+    "NSError",
+    "NSFileManager",
+    "NSString",
+    "NSURL",
+] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "NSRunningApplication",
+    "NSWorkspace",
+] }
+rustix = { workspace = true, features = ["process"] }
+
+[dev-dependencies]
+spidercleaner-platform = { workspace = true, features = ["test-support"] }
+serde_json.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,293 @@
+{
+  "platform": [
+    "macos",
+    "linux",
+    "windows"
+  ],
+  "installSource": [
+    "app-bundle",
+    "pkg-receipt",
+    "homebrew",
+    "deb",
+    "flatpak",
+    "snap",
+    "msi",
+    "uninstall-entry",
+    "msix"
+  ],
+  "scope": [
+    "current-user",
+    "machine"
+  ],
+  "installedFor": [
+    "this-user",
+    "not-this-user"
+  ],
+  "blockReason": [
+    "self-or-runtime",
+    "system-component",
+    "security-product",
+    "needs-admin",
+    "unsupported-source",
+    "running"
+  ],
+  "category": [
+    "cache",
+    "logs",
+    "settings",
+    "data"
+  ],
+  "classification": [
+    "protected",
+    "verified-transient",
+    "verified-app-data",
+    "uncertain",
+    "unknown"
+  ],
+  "identityProof": [
+    "authoritative",
+    "supporting",
+    "weak",
+    "none"
+  ],
+  "rootKind": [
+    "dedicated-transient",
+    "dedicated-app-data",
+    "other"
+  ],
+  "contradiction": [
+    "other-owner",
+    "shared-container",
+    "protected-location",
+    "ambiguous-scope",
+    "link-or-mount",
+    "personal-or-credential-data",
+    "managed"
+  ],
+  "objectKind": [
+    "file",
+    "directory",
+    "symlink",
+    "other"
+  ],
+  "placeId": [
+    "mac-caches",
+    "mac-http-storages",
+    "mac-web-kit",
+    "mac-logs",
+    "mac-preferences",
+    "mac-saved-state",
+    "mac-containers",
+    "mac-application-support",
+    "flatpak-app-data",
+    "win-install-folder",
+    "win-roaming-app-data",
+    "win-local-app-data"
+  ],
+  "outsideReason": [
+    "needs-administrator",
+    "other-location"
+  ],
+  "skipReason": [
+    "missing",
+    "stale",
+    "is-symlink",
+    "symlink-in-path",
+    "cross-volume",
+    "crosses-mount",
+    "destination-exists",
+    "parent-missing",
+    "hard-linked",
+    "unsupported-kind",
+    "too-large",
+    "inside-recovery",
+    "permission-denied",
+    "unsupported",
+    "in-use",
+    "changed-during-move",
+    "interrupted",
+    "cancelled"
+  ],
+  "notRemoved": [
+    "native-failed",
+    "cancelled",
+    "needs-restart",
+    "still-installed",
+    "inventory-incomplete"
+  ],
+  "planKind": [
+    "uninstall",
+    "cleanup",
+    "restore",
+    "purge"
+  ],
+  "planState": [
+    "ready",
+    "executing",
+    "finished",
+    "expired",
+    "discarded"
+  ],
+  "jobKind": [
+    "uninstall",
+    "cleanup",
+    "restore",
+    "purge",
+    "reconcile"
+  ],
+  "jobState": [
+    "running",
+    "cancel-requested",
+    "finished"
+  ],
+  "jobOutcome": [
+    "completed",
+    "partial",
+    "failed",
+    "skipped",
+    "cancelled",
+    "interrupted"
+  ],
+  "stage": [
+    "preflight",
+    "native-uninstall",
+    "verify",
+    "quarantine",
+    "restore",
+    "purge"
+  ],
+  "actionKind": [
+    "native-uninstall",
+    "quarantine",
+    "restore",
+    "purge"
+  ],
+  "actionOutcome": [
+    "done",
+    "skipped",
+    "rolled-back",
+    "failed",
+    "cancelled"
+  ],
+  "entryState": [
+    "intended",
+    "moved",
+    "committed",
+    "skipped",
+    "rolled-back",
+    "restore-intended",
+    "restored",
+    "purge-intended",
+    "purged",
+    "needs-attention"
+  ],
+  "unavailableReason": [
+    "no-adapter",
+    "sample-unsupported",
+    "sample-damaged",
+    "home-not-local",
+    "disk-full",
+    "open-failed"
+  ],
+  "readOnlyReason": [
+    "app-store",
+    "not-owned-by-user",
+    "installed-by-package",
+    "homebrew",
+    "system-extension",
+    "duplicate",
+    "snap",
+    "flatpak-system-wide",
+    "essential-package",
+    "held-package",
+    "would-remove-others",
+    "msix",
+    "no-uninstaller",
+    "unsafe-uninstall-command",
+    "elevated-process",
+    "not-installed-for-this-user",
+    "running"
+  ],
+  "uninstallMethod": [
+    "mac-trash",
+    "apt-remove",
+    "flatpak-user",
+    "windows-uninstaller",
+    "windows-msi"
+  ],
+  "elevation": [
+    "none",
+    "system-prompt",
+    "uninstaller-may-ask"
+  ],
+  "accessGap": [
+    "mac-app-management",
+    "mac-full-disk-access"
+  ],
+  "appearance": [
+    "system",
+    "light",
+    "dark"
+  ],
+  "linkId": [
+    "help",
+    "feedback",
+    "website",
+    "source",
+    "privacy",
+    "releases"
+  ],
+  "documentId": [
+    "license",
+    "whats-new",
+    "third-party"
+  ],
+  "updateStep": [
+    "check",
+    "download",
+    "install"
+  ],
+  "updateUnsupportedReason": [
+    "development-build"
+  ],
+  "errorCode": [
+    "unavailable",
+    "busy",
+    "job-running",
+    "journal-damaged",
+    "unknown-plan",
+    "plan-expired",
+    "plan-not-ready",
+    "plan-invalid",
+    "unknown-app",
+    "blocked",
+    "not-removed",
+    "removal-not-on-hand",
+    "unknown-scan",
+    "unknown-candidate",
+    "not-selectable",
+    "nothing-selected",
+    "unknown-item",
+    "item-not-ready",
+    "not-changed",
+    "too-many-items",
+    "wrong-root",
+    "permission-needed",
+    "preview-changed",
+    "not-prepared",
+    "system-failed",
+    "bad-argument",
+    "sample-only",
+    "update-unavailable",
+    "update-not-ready",
+    "link-unavailable",
+    "document-unavailable",
+    "disk-full",
+    "storage",
+    "internal"
+  ],
+  "navTarget": [
+    "settings",
+    "about"
+  ]
+}

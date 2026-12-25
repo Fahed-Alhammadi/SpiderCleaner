@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1.0/policyconfig.dtd">
+<!--
+  The polkit action for the one command SpiderCleaner runs with more rights:
+  pkexec /usr/bin/dpkg, with its option to remove or to purge, and the name of one package.
+
+  A comment in XML must not hold two hyphens in a row: polkitd then drops the whole file without
+  a word. That is why the options are not written out here. A test reads this file for it.
+
+  It changes only the words of the password prompt. It gives nobody more rights than the
+  system's own rule for pkexec (org.freedesktop.policykit.exec) does: an administrator must
+  type a password every time, and the answer is not kept (auth_admin, never auth_admin_keep).
+
+  Read crates/adapter-linux/README.md, "The polkit action", before this file is put into a
+  package: polkit matches an action by the program's path, so on a computer where this file is
+  installed it is used for every `pkexec /usr/bin/dpkg`, whoever starts it. That is why the
+  words below describe dpkg and not SpiderCleaner.
+
+  Installed by the Debian package as /usr/share/polkit-1/actions/io.spidercleaner.desktop.policy.
+  An AppImage cannot install it.
+-->
+<policyconfig>
+  <vendor>SpiderCleaner</vendor>
+  <vendor_url>https://github.com/Fahed-Alhammadi/SpiderCleaner</vendor_url>
+  <action id="io.spidercleaner.desktop.run-dpkg">
+    <description>Run the package manager dpkg as administrator</description>
+    <message>Authentication is required to run the package manager dpkg as administrator</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/dpkg</annotate>
+  </action>
+</policyconfig>

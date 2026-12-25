@@ -1,0 +1,88 @@
+# Changelog
+
+All notable changes to SpiderCleaner, newest first.
+
+## Unreleased
+
+**The first version: uninstall an application with the system's own method, see what it left behind, and move
+what you choose into a recovery folder that you can restore from.**
+
+This text is prepared for version 0.1.0. Nothing is released yet.
+
+- One list of the applications on your computer, with version, source and the reason when one cannot be
+  uninstalled.
+- An uninstall always goes through the system's own way, after you confirmed it in a dialog of the system.
+  Afterwards SpiderCleaner asks the system again and says "Verified removed" only when the application is gone.
+- Leftovers are shown with the reason for each. Only verified caches start chosen. What you choose is moved into
+  a recovery folder, not deleted. Restore puts it back. Deleting for good is a separate step.
+- A history of every job with its outcome, also the ones that failed. When the window was loaded again
+  while a job ran, a notice names the job and how it ended.
+- Deleting for good also works when the disk is full. SpiderCleaner keeps a file of 1 MiB named `reserve` in
+  its recovery folder and gives that room back when a delete or an uninstall needs it. An uninstall keeps
+  it until it is needed, so that a disk that fills up while the uninstaller runs does not keep
+  SpiderCleaner from writing down that the application is gone. When the app cannot
+  open its data because the disk is full, the window says "The disk is full" and what to do.
+- When an uninstall fails, the result shows what the uninstaller printed, with its own lines.
+- Light and dark appearance, and updates that are checked against the project's signature. The app never
+  restarts by itself. An update check that gets no answer ends after 30 seconds, and a download that stands
+  still after a minute. Then "Check now" is offered again.
+- The window can be used at its smallest size and at 200 percent zoom.
+- No account, no advertising, no telemetry.
+
+What each system does:
+
+- **macOS 15 or later:** an application that belongs to you is moved to the Trash by the system. App Store
+  applications, installer packages, Homebrew casks and applications of the system are listed only. Leftovers
+  are looked for in eight places of your Library folder, by the exact identifier, and none can be chosen
+  while macOS knows a second copy of the application or cannot be asked. A missing permission is explained
+  where it showed, with a button that opens the system's settings.
+- **Linux (Ubuntu 26.04 and 24.04, Debian 13):** a Debian package is removed through the system's password
+  prompt, and only when nothing else would be removed with it. A Flatpak of your user is removed without a
+  password. Snaps and Flatpaks for all users are listed only, and so are the packages a desktop session is
+  made of (GNOME, KDE Plasma, Xfce and others, the login screens, the display servers). The data folder of a
+  Flatpak is the place looked at for leftovers. When the password prompt refuses, the result says whether the
+  password was not accepted or the session has no prompt to show. After a prompt that was closed or
+  refused, SpiderCleaner asks dpkg about the package again. Only when the package is as it was (the same
+  status letters and the same version) does the result say that nothing was changed. When dpkg refuses a removal, the result
+  says that the package is still installed and that dpkg keeps a note about it.
+- **Windows 11:** the program's own uninstaller runs, with its own windows, or Windows Installer for an MSI
+  product. For an MSI product SpiderCleaner asks Windows Installer for whom it is installed: a product of
+  your user alone is shown as "This user" and gets no hint about administrator rights (unless an
+  administrator's policy installed it for you), and a product of
+  another user of the computer is listed with the reason and cannot be uninstalled from your account. Apps
+  from the Microsoft Store are not listed. The install folder a program left behind in
+  `AppData\Local\Programs` can be moved to the recovery folder, when the program's own uninstaller lay in it,
+  no installed program has anything in it and no program is running from it. Folders that are only named like
+  the program are shown and cannot be chosen. A folder in `Program Files` is named and never touched. So is
+  a folder on another drive. A folder that another drive is mounted in, or that holds such a folder, is
+  shown and never moved.
+
+Known limits:
+
+- **macOS was tested with made-up systems only.** The part that asks a real macOS has not run on a Mac in daily
+  use before this version. Its test by hand follows the release.
+- On Linux the removal ran through the real `pkexec` and polkit in test containers of all three systems,
+  with the action file the package ships. A rule of the test container answered in place of a person. Not
+  seen by a person yet: the password dialog of a desktop, and a
+  prompt for administrator rights on Windows.
+- Snaps are read by rules that were tested against recorded output of snap 2.78. The app itself has not
+  run on a system with snaps.
+- Items in the recovery folder stay usable after a restart that gives the disk another number. After a
+  restore from a backup, or a move of your home folder to another disk by copying, they show as changed:
+  they cannot be put back from the app, only deleted for good. The files are still in the recovery folder.
+- The full disk was tested on Linux only, and not for an uninstall. On a full disk the window does not try
+  again by itself: free some space, quit SpiderCleaner and open it again.
+- One MSI product was uninstalled on a real Windows: a dummy product made for the test, installed for the
+  current user, with the test answering the question of Windows Installer. The test also checks that the
+  product is shown as "This user". The same was done once through the app's window. Not run: an MSI product for all users (it needs the prompt for
+  administrator rights), a vendor's real MSI product, and an MSI product that a second user of the same
+  computer installed (the test machine has one account; an entry that Windows Installer does not know was
+  used in its place).
+- When Windows Installer does not answer, or has a product both for all users and for your user, the product
+  is shown as "All users" with the hint about administrator rights, as its entry in the list says.
+- A home folder on a network drive is not supported on Windows.
+- The Windows installer is not code signed, so Windows may show a SmartScreen warning.
+- Leftovers can be looked for only until SpiderCleaner is closed after the uninstall.
+- Updates were tried with trial builds on Linux (`.deb` and AppImage) and on Windows: version 0.1.0 updated
+  itself to 0.1.1, with a throwaway key and a feed on the test machine. Not tried yet: an update from a
+  published release with the project's key, and any update on macOS.
