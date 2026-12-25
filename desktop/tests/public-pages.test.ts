@@ -104,7 +104,7 @@ describe('what the pages say about the release', () => {
   const RELEASES = 'https://github.com/Fahed-Alhammadi/SpiderCleaner/releases/latest'
   // The files a person downloads, as the release workflow names them (docs/releasing.md, the table at the top).
   const DOWNLOADS = ['SpiderCleaner_X.Y.Z_universal.dmg', 'SpiderCleaner_X.Y.Z_x64-setup.exe', 'SpiderCleaner_X.Y.Z_amd64.deb', 'SpiderCleaner_X.Y.Z_amd64.AppImage']
-  const WEBSITE = [['Website', 'index.html'], ['Website', 'privacy.html']]
+  const WEBSITE = [['Website', 'index.html'], ['Website', 'privacy.html'], ['Website', '404.html']]
 
   it('the README and the website name the release page and the file for each system', () => {
     const releasing = read('docs', 'releasing.md')
@@ -255,11 +255,41 @@ describe('the website', () => {
     // And a link or the brand never breaks inside itself.
     expect(/\.site-header nav a \{[^}]*white-space: nowrap;/.test(css)).toBe(true)
     expect(/\.brand \{[^}]*white-space: nowrap;/.test(css)).toBe(true)
-    for (const page of ['index.html', 'privacy.html']) {
+    for (const page of ['index.html', 'privacy.html', '404.html']) {
       const nav = /<nav aria-label="Main">([\s\S]*?)<\/nav>/.exec(read('Website', page))?.[1] ?? ''
       const links = [...nav.matchAll(/<a class="([a-z]+)"/g)].map((m) => m[1])
       // Every link but the one to the repository can be hidden.
       expect(links.filter((c) => c !== 'opt'), page).toEqual(['repo'])
+    }
+  })
+
+  it('the page for a wrong address works at any depth and leads back to the start page', () => {
+    // GitHub Pages serves Website/404.html for every wrong address below /SpiderCleaner/, also a deep one
+    // like /SpiderCleaner/a/b/c. A relative path would then point to a file that does not exist, and the
+    // page would come without its styles.
+    const page = read('Website', '404.html')
+    const policy = /<meta http-equiv="Content-Security-Policy" content="([^"]+)">/
+    expect(policy.exec(page)?.[1], 'the same policy as the start page').toBe(policy.exec(html)?.[1])
+    expect(policy.exec(page)?.[1]).toMatch(/^default-src 'none';/)
+    expect(page).toContain('<meta name="robots" content="noindex">')
+    expect(page).not.toMatch(/<script|style=|<style/)
+    const targets = [...page.matchAll(/(?:href|src)="([^"]+)"/g)].map((m) => m[1] ?? '')
+    expect(targets.length).toBeGreaterThan(8)
+    const local = targets.filter((t) => !t.startsWith('https://') && t !== '#main')
+    for (const target of local) {
+      expect(target, target).toMatch(/^\/SpiderCleaner\//)
+      // And the file is part of the site.
+      const file = target.slice('/SpiderCleaner/'.length).replace(/#.*$/, '') || 'index.html'
+      expect(() => readFileSync(join(ROOT, 'Website', file)), target).not.toThrow()
+    }
+    for (const target of targets.filter((t) => t.startsWith('https://'))) {
+      expect(target, target).toMatch(/^https:\/\/github\.com\/Fahed-Alhammadi\/SpiderCleaner(\/|$)/)
+    }
+    expect(page).toMatch(/<h1>Page not found<\/h1>/)
+    expect(page).toContain('<a href="/SpiderCleaner/">Go to the start page</a>')
+    // The anchors it names exist on the start page.
+    for (const anchor of local.filter((t) => t.includes('#')).map((t) => t.split('#')[1] ?? '')) {
+      expect(html, anchor).toContain(`id="${anchor}"`)
     }
   })
 

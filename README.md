@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Fahed-Alhammadi/SpiderCleaner/actions/workflows/ci.yml"><img src="https://github.com/Fahed-Alhammadi/SpiderCleaner/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
+  <a href="https://github.com/Fahed-Alhammadi/SpiderCleaner/actions/workflows/ci.yml"><img src="https://github.com/Fahed-Alhammadi/SpiderCleaner/actions/workflows/ci.yml/badge.svg?branch=main&event=push" alt="CI status"></a>
   <a href="https://github.com/Fahed-Alhammadi/SpiderCleaner/releases/latest"><img src="https://img.shields.io/github/v/release/Fahed-Alhammadi/SpiderCleaner?label=release&color=185AA6" alt="Latest release"></a>
   <img src="https://img.shields.io/badge/for-macOS%20%C2%B7%20Linux%20%C2%B7%20Windows-111923" alt="For macOS, Linux and Windows">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-185AA6" alt="MIT License"></a>

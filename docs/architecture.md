@@ -7,7 +7,9 @@
 > 2026-12-25 from before the first push: where they say that there is no repository or that the macOS binding
 > never ran, 13.24 says what came after. Version 0.1.0 is the first release. 13.25 is the author's test by hand
 > of that release on a Mac in daily use: where an older section says that something on macOS stays for a test
-> by hand, 13.25 says whether it was seen.
+> by hand, 13.25 says whether it was seen. 13.26 is the change of CI of 2026-12-26: where an older section says
+> that CI runs every job on every push, or that the release counts only the run of a push, 13.26 is the later
+> word.
 
 The page is written for the people who work on the crates. Types and signatures in the code blocks are the contract
 between crates. Anything not shown is private to its crate. Where the code grew beyond the first design, the section
@@ -2985,7 +2987,8 @@ older section differs, this one and 13.14 are right.
 - **Third-party notices** are bundled and shown in About (`scripts/third-party-notices.mjs`,
   `desktop/src-tauri/THIRD-PARTY-NOTICES.txt`: 466 crates and 7 npm packages on 2026-12-25).
 - **The release workflow**: the Mac build is split so that no secret is present while npm or cargo run; the
-  gate "CI passed" counts only a push run and asks for every testing job; a tag is refused while the About
+  gate "CI passed" counts only a push run and asks for every testing job (since 2026-12-26 a full run,
+  also one started by hand: 13.26); a tag is refused while the About
   links are off, without the notices, and in a repository the app would not ask for updates.
 - **CI** mounts a folder on several volumes, so the two cross-volume tests run, and checks the notices.
 - **Rust 1.101.0.** Its clippy asked for one change (a test module that was not at the end of its file).
@@ -3273,10 +3276,11 @@ The notices of the shell and the note of an uninstall (12.12). The window in a s
 
 - Time limits: `test` 120 minutes, `real-macos`, `real-linux` and `real-windows` 60, `real-linux-app` 75,
   `window-layout` 20 (added later, 13.21). No
-  cold run was ever timed: the limits are guesses until the first run. The build cache is also saved when a
-  job fails (`cache-on-failure`).
+  cold run was ever timed: the limits are guesses until the first run. (Timed on 2026-12-25 and lowered the
+  day after: 13.26.) The build cache is also saved when a job fails (`cache-on-failure`).
 - CI runs for every push to a branch and every pull request. A tag starts no CI run: the gate of the release
-  asks for the run of the tag's commit.
+  asks for the run of the tag's commit. (Since 2026-12-26: for a push to `main` and for every pull request,
+  a push of texts skips the builds, and the gate asks for a full run: 13.26.)
 - The release hands its signed files from the job `sign` to the job `draft` as the artifact `release-signed`.
   The dmg step tries `hdiutil` up to five times. The Linux build sets `APPIMAGE_EXTRACT_AND_RUN`.
 - Dependabot watches `rust-toolchain.toml` (ecosystem `rust-toolchain`). It does not see the version of
@@ -3705,9 +3709,99 @@ kept: this section is his report, not a measured run.
 main path works in the released app outside a test machine. It is not a series of tests, and it is not what
 Linux and Windows have: there the real system is tested automatically on test machines, with dummies, on
 every push. On macOS the automatic part is the job `real-macos` on a hosted runner (13.24), which cannot
-show the two permissions.
+show the two permissions. ("On every push" was true on that day. Since 2026-12-26 it is every push that
+changes code: 13.26.)
 
 **What changed for it.** Words only: the README, `SUPPORT.md`, `SECURITY.md`, `CONTRIBUTING.md`, the guides,
 the website and an entry under "Unreleased" in the changelog say this result where they said that macOS was
 the least tested. The test `public-pages.test.ts` holds them to it. No code of the app changed, the version
 is still 0.1.0, and no package was built.
+
+### 13.26 CI after the first day: pushes of texts, the macOS runner, measured limits (2026-12-26)
+
+The first day on GitHub (13.24) showed two faults of the workflow, not of the code. A push that changed one
+sentence started every build and every test on a real system. And the newest commit of `main` ended red
+twice, because GitHub had no free macOS runner. This section is what `.github/workflows/ci.yml` and
+`release.yml` do since then. Nothing of the app changed.
+
+**A push of texts skips the builds.**
+
+- The first job, `changes` (`scripts/ci-changes.mjs`), answers one question: did code change. The jobs
+  `test`, `real-macos`, `real-linux`, `real-linux-app` and `real-windows` run only when it says yes, and so
+  does the measurement of the window in `window-layout`.
+- A text is: `docs/`, `Website/`, `screenshots/`, the issue forms, a picture below `assets/`, and a
+  Markdown file outside `crates/`, `desktop/`, `scripts/` and `.github/workflows/`. Everything else is
+  code, also the workflows and every unknown path.
+- **`CHANGELOG.md` and `LICENSE` count as code.** The app is built with both inside
+  (`desktop/src-tauri/src/about.rs`), and a Rust test reads the changelog.
+- **The base is the nearest earlier commit with a full run that passed**, not the commit before. So code
+  whose run failed or was cancelled is still tested when a push of texts follows it. When the script
+  cannot tell (no such commit among the last runs, a question to GitHub or git that failed, an empty
+  list), the answer is "code".
+- These jobs run on a push of texts all the same: `changes`, `texts` (the tests of the interface on
+  Ubuntu, because some of them read the README, the guides, the website and the workflows), `lint`,
+  `audit`, and the measurement of the website when `Website/` changed.
+- A run started by hand always runs everything.
+- The concurrency setting did not change: a newer run of the same branch or pull request cancels the
+  older one. That fits the rule of the base. A cancelled run is no full run, so the next push tests the
+  code of both commits.
+
+**The gate of the release accepts only a full run.** A run of a push of texts is green, and it tested
+nothing of the app. So the job `check` of `release.yml` no longer asks for "a successful push run". It
+asks for a run of the tagged commit, for a push or started by hand, in which every job of the list in
+`scripts/ci-full-run.mjs` ran and passed, as often as its matrix makes it (14 jobs). A skipped job is not
+a pass. The job `changes` asks the same script when it looks for its base, so the two cannot drift apart.
+When the commit to be tagged changed only texts, a full run is started by hand first
+([releasing.md](releasing.md), "Before every tag").
+
+**The macOS test job runs on an Intel runner.** Measured on 2026-12-25: this repository asked for an Apple
+silicon runner (`macos-26`) 15 times, in CI and in the release workflow together. Six of these jobs were
+served at once, three after ten minutes, and six were cancelled by GitHub after fifteen minutes in the
+queue ("The job was not acquired by Runner of type hosted", with GitHub's notice about the capacity of
+macOS arm64 runners). No setting of a workflow changes that wait. So the long job, the macOS entry of
+`test`, moved to `macos-26-intel`, and the short job `real-macos` stays on `macos-26`. A run asks for one
+Apple silicon runner and not for two. The Intel job tests the x86_64 half of the universal app, which
+nothing tested before, and `real-macos` runs the arm64 half. **Not measured:** whether Intel runners are
+easier to get, and how long the job takes there. The two macOS jobs of the release workflow still run on
+`macos-26`: the machine a release is built on is not changed without a trial.
+
+**Pushes start a run only for `main`.** A branch is tested by its pull request. Before, a branch of this
+repository with a pull request, which is every branch of Dependabot, ran the whole workflow twice. The
+Rust build caches are saved only by a run on `main`. A pull request reads them and saves none, so its
+caches cannot push those of `main` out of the repository's limit.
+
+**The time limits come from measured times.** Three runs of 2026-12-25, the first from an empty cache:
+
+| Job | Measured | Limit before | Limit now |
+| --- | --- | --- | --- |
+| `test` | Ubuntu 11 and 4 minutes, Windows 21 and 11 to 16, macOS on Apple silicon 14 and 7 | 120 | 60. It goes to 45 when the Intel runner was timed. |
+| `real-macos` | 48 to 88 seconds | 60 | 10 |
+| `real-linux`, three images | 146 to 190 seconds | 60 | 10 |
+| `real-linux-app` | 283 to 330 seconds | 75 | 15 |
+| `real-windows` | 133 to 160 seconds | 60 | 10 |
+| `window-layout` | 232 to 244 seconds | 20 | 10 |
+| `audit` | 15 to 19 seconds | 15 | 10 |
+
+The time a job waits for a runner does not count against its limit. The limits of the release workflow
+were set the same way, from the dry run and the run of the tag: `build` and `macos` 30 minutes,
+`macos-package` 75 (two notarizations may each wait 30 minutes).
+
+**Smaller changes of the same day.**
+
+- The weekly issue for an advisory is opened by a job of its own, `audit-issue`. The job `audit`, which
+  installs a tool and reads the lock files of every pull request, keeps a token that can only read.
+- Every job that sets Node up reads the version from `.node-version`. The run of `v0.1.0` had built one
+  release with three versions of Node 26.
+- A run of a tag whose release is already published stops in `check`, before anything is built or signed
+  (`scripts/release-state.mjs`). The packages are kept on a run for 3 days and the signed set for 7.
+- The text of a release says first which file is for which system (`scripts/release-notes.mjs`).
+- The workflow of the website runs the tests that hold the pages to facts before it publishes.
+- The CI badge of the README shows the last run for a push to `main`, not the weekly run that only
+  audits. The website has a page for a wrong address (`Website/404.html`), which the measurement of the
+  website covers like every other page. A test holds it to absolute paths, because GitHub serves it at
+  any depth (`desktop/tests/public-pages.test.ts`).
+
+**Not run yet.** None of this had run on GitHub when this was written. Tests in
+`desktop/tests/release-scripts.test.ts` hold the workflows to these rules, and the two scripts have tests
+for their own. The first push after it shows whether the Intel runner is served, and how long its job
+takes.

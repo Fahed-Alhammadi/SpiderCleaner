@@ -1,6 +1,8 @@
 // Makes the pictures of the website in Website/images/:
 //   icon-512.webp     the approved icon, edge to edge (assets/brand/proposed/full-1024.png), scaled to 512 px
 //   og-image.png      the link preview, 1200 x 630, drawn with the website's own styles and fonts
+//                     (the same card once more at 1280 x 640 as assets/brand/social-preview-1280x640.png,
+//                     the size GitHub asks for under Settings, Social preview: the owner uploads it there)
 //   screen-*.webp     the app's interface drawn by a browser at two pixels per point, light and dark, with
 //                     the sample backend (scripts/mock-window.mjs says why, and what differs from a window)
 // The icon is only scaled. It is never redrawn or recoloured.
@@ -59,10 +61,11 @@ const css = readFileSync(root + 'Website/style.css', 'utf8').replace(
   (_, font) => `url("${data('Website/fonts/' + font, 'font/woff2')}")`,
 )
 const web = readFileSync(root + 'Website/index.html', 'utf8').match(/<svg class="web"[^>]*>(.*?)<\/svg>/s)[1]
-await page.setContent(
+// The same card in two sizes. Nothing is scaled: the card is laid out again on a canvas of each size.
+const card = (width, height) =>
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><style>${css}</style><style>
-html,body{width:1200px;height:630px;overflow:hidden}
-.og{position:relative;width:1200px;height:630px;display:flex;align-items:center;gap:56px;padding:0 84px}
+html,body{width:${width}px;height:${height}px;overflow:hidden}
+.og{position:relative;width:${width}px;height:${height}px;display:flex;align-items:center;gap:56px;padding:0 84px}
 .og img{width:330px;height:330px;margin-left:-28px;filter:drop-shadow(0 24px 30px rgb(0 0 0 / .35))}
 .og .name{font:700 92px/1 var(--display);letter-spacing:-0.02em}
 .og .line{margin-top:26px;font:400 38px/1.25 var(--sans);color:var(--on-band-2);max-width:14em}
@@ -70,10 +73,15 @@ html,body{width:1200px;height:630px;overflow:hidden}
 .og .web{width:600px;opacity:.2}
 </style></head><body><div class="band og"><svg class="web" viewBox="0 0 520 520">${web}</svg>
 <img src="${data('assets/brand/proposed/full-1024.png', 'image/png')}" alt=""><div><div class="name">SpiderCleaner</div><div class="line">Uninstall an app. Then see what it left behind.</div><div class="state">Free and open source. macOS, Linux, Windows.</div></div>
-</div></body></html>`,
-  { waitUntil: 'load' },
-)
-await page.evaluate(() => Promise.all([document.fonts.ready, ...[...document.images].map((image) => image.decode())]))
-await page.screenshot({ path: root + 'Website/images/og-image.png' })
+</div></body></html>`
+for (const [width, height, file] of [
+  [1200, 630, 'Website/images/og-image.png'],
+  [1280, 640, 'assets/brand/social-preview-1280x640.png'],
+]) {
+  await page.setViewportSize({ width, height })
+  await page.setContent(card(width, height), { waitUntil: 'load' })
+  await page.evaluate(() => Promise.all([document.fonts.ready, ...[...document.images].map((image) => image.decode())]))
+  await page.screenshot({ path: root + file })
+}
 
 await browser.close()

@@ -2,9 +2,12 @@
 
 > **Status:** version 0.1.0 is the first release, tagged on 2026-12-25. The repository exists since that day,
 > `main` is pushed and the website is live. The parts of the release workflow were tried by hand before (see
-> "What was tried" at the end). The tag of 0.1.0 is the first time the whole workflow runs with its secrets:
-> read each job of that run. What ran on the sources is in [architecture.md](architecture.md), 13.15 to 13.24.
-> The owner tested the released 0.1.0 by hand on his own Mac afterwards: "What was tried" and 13.25.
+> "What was tried" at the end). The tag of 0.1.0 was the first time the whole workflow ran with its secrets:
+> the run was green on the first attempt, and the release was published at 18:35 UTC ("The first tag,
+> 2026-12-25" at the end says what it showed). What ran on the sources is in
+> [architecture.md](architecture.md), 13.15 to 13.24. The owner tested the released 0.1.0 by hand on his own
+> Mac afterwards: "What was tried" and 13.25. Since 2026-12-26 a push that changes only texts skips the
+> builds in CI (13.26).
 
 This page is the checklist for a release. Run it by hand before each tag. It is long on purpose: SpiderCleaner
 removes applications, and an update reaches every installed copy.
@@ -110,9 +113,10 @@ There is no build for Windows on ARM or Linux on ARM, and no MSI.
 - [ ] **Trademark check of the name** by hand (TMview, WIPO Brand Database, classes 9 and 42).
 - [x] **The repository on GitHub and its settings:** the next part, step by step. Done 2026-12-25, except the
       third ruleset (only the owner creates release tags), which is needed from the first collaborator on.
-- [ ] **The first runs on GitHub:** the part after it. CI green once with every job, then one dry run of the
-      release workflow. On 2026-12-25 CI was green in every job that ran. The macOS test job was cancelled for
-      lack of a runner and started again, and the dry run was started.
+- [x] **The first runs on GitHub:** the part after it. CI green once with every job, then one dry run of the
+      release workflow. Done 2026-12-25: CI was green with all 12 jobs for the commit that was tagged, and
+      the dry run ended green. Both needed more than one attempt for a job on macOS: GitHub had no free
+      runner (see "When something goes wrong").
 
 ## The repository on GitHub, once, in this order
 
@@ -186,8 +190,9 @@ jobs stop with "secret is not set". So make it first.
     -f name='v*' -f type=tag
   ```
 
-  No required reviewer and no wait timer are set. Whether the rule lets a `v*` tag through and keeps a
-  manual run on `main` out is shown by the first tag only (a manual run asks for no environment).
+  No required reviewer and no wait timer are set. The first tag showed that the rule lets a `v*` tag
+  through (2026-12-25: the jobs `macos-package` and `sign` got the environment). A manual run on `main` asks
+  for no environment, so the rule is never asked to keep one out.
 - [x] The six secrets, in this environment, each from its file in `Keys/`. No value is typed or printed:
 
   ```bash
@@ -201,7 +206,7 @@ jobs stop with "secret is not set". So make it first.
 
   **The certificate is the only one that is not the file itself:** the workflow decodes it with
   `base64 --decode`, so the secret must be the base64 text of the `.p12`. Set from the file directly, the
-  import of the certificate fails in the first tagged run. The other five are the file as it is (`gh` takes
+  import of the certificate fails in a tagged run. The other five are the file as it is (`gh` takes
   the line break at the end away). `Keys/APPLE_TEAM_ID.txt` is used by no workflow and needs no secret.
 - [x] `gh secret list --env desktop-release` shows the six names. No secret is set for the repository
       itself, only for this environment.
@@ -244,54 +249,63 @@ jobs stop with "secret is not set". So make it first.
 The settings were made on 2026-12-25. Each ticked box above was read back from GitHub that day: the
 repository is public, Pages builds from a workflow, the five security settings are on, auto-merge and the
 wiki are off, the environment `desktop-release` lets only tags `v*` through and holds the six names, the
-repository itself holds no secret, and the two rulesets are active. Not shown by that: that each secret
-holds the right value. The first tagged run shows it (the certificate must be base64 text, step 4).
+repository itself holds no secret, and the two rulesets are active. That each secret holds the right value
+was shown by the first tagged run the same day: the import of the certificate, both notarizations and the
+signatures for the updater passed.
 
 ## The first runs on GitHub
 
 The workflows ran for the first time on 2026-12-25, with the first push. Have CI green for the commit
 before the tag, because a tag is final.
 
-- [ ] **CI is green once** on `main`, with every job: the tests on three systems, `real-macos`,
+- [x] **CI is green once** on `main`, with every job: the tests on three systems, `real-macos`,
       `real-linux` (three images), `real-linux-app`, `real-windows`, `window-layout`, lint and audit.
-      2026-12-25: green in every job that ran. The macOS test job was cancelled for lack of a runner and
-      started again. Tick this when that job is green.
-- [ ] **Read three steps of the Linux test job:** "The cross-volume tests ran", "The full-disk tests ran"
+      Done 2026-12-25: the first run was green on its third attempt (the macOS test job was cancelled twice
+      for lack of a runner), and the run for the commit that was tagged (51823374175) was green on the first
+      attempt, all 12 jobs.
+- [x] **Read three steps of the Linux test job:** "The cross-volume tests ran", "The full-disk tests ran"
       and "The remount test (one volume behind two devices)". Each fails when its tests only passed without
       testing. The remount step makes one ext4 image behind two loop devices and hands `mount` and `umount`
       to `sudo` (`SPIDERCLEANER_TEST_REMOUNT`). In the first run (2026-12-25) all three steps passed on the
       hosted runner, loop devices included: two cross-volume tests, four full-disk tests and the remount
       test ran. If a hosted runner refuses loop devices one day, run it by hand on the VM before a release that
       touches `crates/recovery` or `crates/fsops` (the commands are the step's own), and say so here.
-- [ ] **Read the log of `window-layout`.** It ends with "Nothing found at 100 and at 200 percent." The job
+- [x] **Read the log of `window-layout`.** It ends with "Nothing found at 100 and at 200 percent." The job
       runs in a container as the runner's user (`--user 1001`). In the first run on GitHub (2026-12-25)
       it ended with that line, and the website with "Nothing found from 320 to 1440 px".
-- [ ] **Read the log of `real-macos`, line by line.** It was the first time the macOS binding
+- [x] **Read the log of `real-macos`, line by line.** It was the first time the macOS binding
       (`crates/adapter-macos/src/real.rs`) ran at all. A green mark is not enough. What the run of 2026-12-25
       showed is in "What was tried" below.
 - [ ] **Write down how long each job took** from an empty cache, and lower the timeouts in
-      `.github/workflows/ci.yml` to about twice that. They are long on purpose now (test: 120 minutes, the
-      real tests: 60 and 75). The first run (2026-12-25, empty cache) took: the test job 21 minutes on
-      Windows and 11 on Ubuntu, the real tests 2 to 6 minutes, `window-layout` 4. The test job on macOS
-      had not finished when this was written. The build cache is kept also when a later step fails.
+      `.github/workflows/ci.yml` to about twice that. Measured in the three runs of 2026-12-25 (the first
+      from an empty cache, then with the cache): the test job 21 and 11 to 16 minutes on Windows, 14 and 7
+      on macOS (Apple silicon), 11 and 4 on Ubuntu; the real tests 1 to 6 minutes; `window-layout` 4. The
+      limits were lowered on 2026-12-26: the real tests and `window-layout` 10 minutes, `real-linux-app`
+      15, the test job 60. **Still open:** the macOS entry of the test job moved to an Intel runner that day
+      and was never timed there. Lower the test job to 45 when one run from an empty cache and one with the
+      cache were timed on it. The build cache is kept also when a later step fails, and only a run on
+      `main` saves one.
 - [x] **The website:** the run of `Website` is green and `https://fahed-alhammadi.github.io/SpiderCleaner/`
       opens.
-- [ ] **One dry run of the release workflow** (Actions, Release, "Run workflow" on `main`). It builds
+- [x] **One dry run of the release workflow** (Actions, Release, "Run workflow" on `main`). It builds
       everything without secrets and keeps the files on the run. Download the artifact `release-signed` and
-      look at the seven file names and at `latest.json`.
+      look at the seven file names and at `latest.json`. Done 2026-12-25 (run 51816100852): green on the
+      third attempt. The job `macos` was cancelled twice for lack of a runner, and "Re-run failed jobs"
+      went on with the Windows and Linux packages of the first attempt.
 
-What only these runs can show, so look at each:
+What only these runs could show, and what they showed on 2026-12-25:
 
-| What | Where it shows |
-| --- | --- |
-| The macOS binding and Launch Services | `real-macos` |
-| The AppImage built on the `ubuntu-24.04` runner itself (tried only in a container) | dry run, `build` |
-| The universal Mac build with `--no-sign`, and the plain dmg from `hdiutil` on the runner | dry run, `macos` and `macos-package` |
-| An empty `environment:` on a manual run | dry run, `macos-package` and `sign` |
-| The import of the `.p12`, `codesign` with the Developer ID, notarization and stapling | first tag, `macos-package` |
-| The rule of `desktop-release` for a tag | first tag |
-| `gh release view`, `create` and `download` on a draft | first tag, `draft` |
-| Whether "Re-run all jobs" hands an earlier attempt's artifacts to the new attempt | not known. The workflow no longer depends on it. |
+| What | Where it showed | Result |
+| --- | --- | --- |
+| The macOS binding and Launch Services | `real-macos` | Passed. "What was tried" lists what the log showed. |
+| The AppImage built on the `ubuntu-24.04` runner itself (tried only in a container before) | dry run and first tag, `build` | Built both times. |
+| The universal Mac build with `--no-sign`, and the plain dmg from `hdiutil` on the runner | dry run and first tag, `macos` and `macos-package` | Built both times. |
+| An empty `environment:` on a manual run | dry run, `macos-package` and `sign` | The jobs ran without an environment and without a secret. |
+| The import of the `.p12`, `codesign` with the Developer ID, notarization and stapling | first tag, `macos-package` | Passed: "status: Accepted" twice, and `spctl` accepted the app and the dmg. |
+| The rule of `desktop-release` for a tag | first tag | The tag `v0.1.0` got the environment in `macos-package` and in `sign`. |
+| `gh release view`, `create` and `download` on a draft | first tag, `draft` | Passed: a draft with seven files, checked again after the download. |
+| Whether "Re-run failed jobs" hands an earlier attempt's artifacts to the new attempt | dry run, third attempt | Yes: `sign` took the Windows and Linux packages of the first attempt. |
+| Whether "Re-run all jobs" works after a job has uploaded its artifact | not tried | Not known. Since 2026-12-26 each upload replaces an artifact of the same name, so an upload should not stop it. Use "Re-run failed jobs" (`gh run rerun <id> --failed`) all the same: it builds nothing twice. |
 
 ## A pull request of Dependabot
 
@@ -326,8 +340,20 @@ workflow or the Rust version does not touch the notices and needs none of this.
 
 ### 1. The sources
 
-- [ ] `main` is what you want to release, and CI is green for its newest commit. The release workflow checks
-      this too and stops otherwise.
+- [ ] `main` is what you want to release, and CI is green for its newest commit **with every job**. The
+      release workflow checks this too and stops otherwise.
+- [ ] **If the last push changed only texts, start CI by hand first.** Such a push skips the builds and the
+      tests on real systems, and its run is green all the same. The release workflow does not accept that
+      run: it wants a run in which every job ran and passed, none skipped (`scripts/ci-full-run.mjs`). A
+      run started by hand always runs everything, and it counts like a run for a push:
+
+      ```bash
+      gh workflow run ci.yml --ref main
+      gh run watch "$(gh run list --workflow ci.yml --event workflow_dispatch --limit 1 --json databaseId --jq '.[0].databaseId')"
+      ```
+
+      The summary of the job "What changed" in each CI run says which of the two it was. The commit of a
+      release usually changes the version and the changelog, which are code, so this step is seldom needed.
 - [ ] **The versions are equal:** `[workspace.package] version` in `Cargo.toml`, `version` in
       `desktop/package.json`, `desktop/package-lock.json` and the entry of `spidercleaner` in `Cargo.lock`.
       Check with:
@@ -344,8 +370,10 @@ workflow or the Rust version does not touch the notices and needs none of this.
       of each GitHub Action), not written from memory, and `cargo audit` and `npm audit --omit=dev` are clean.
       **`rust-toolchain.toml` names the newest stable Rust**
       (`https://static.rust-lang.org/dist/channel-rust-stable.toml`). Dependabot watches that file and opens
-      a pull request for a newer one, but only on Mondays: look once by hand. Three pins Dependabot does not
-      see: `ACTIONLINT_VERSION` with its checksum in `.github/workflows/ci.yml`, `rust-version` in
+      a pull request for a newer one, but only on Mondays: look once by hand. Four pins Dependabot does not
+      see: the Node version in `.node-version`, which every workflow job that sets Node up reads (the
+      newest release of that major: `https://nodejs.org/dist/index.json`), `ACTIONLINT_VERSION` with its
+      checksum in `.github/workflows/ci.yml`, `rust-version` in
       `Cargo.toml`, and the Playwright image of the job `window-layout` (the tag, its digest and
       `PLAYWRIGHT_VERSION` in `ci.yml`, all three the newest stable `playwright-core`: `npm view
       playwright-core version`, then `docker buildx imagetools inspect mcr.microsoft.com/playwright:vX.Y.Z-noble`
@@ -470,12 +498,12 @@ The workflow, in order:
 
 | Job | What it does | Token and secrets |
 | --- | --- | --- |
-| `check` | Tag equals the version in the sources, changelog entry there, About links on, third-party notices there, this repository is the one the app asks for updates, commit on `main`, and a push run of CI passed for it with every testing job (the weekly run, which only audits, does not count) | Read only |
+| `check` | Tag equals the version in the sources, changelog entry there, About links on, third-party notices there, this repository is the one the app asks for updates, commit on `main`, the tag has no published release yet, and CI ran in full for it and passed: a run for a push or a run started by hand, every job passed and none skipped (the weekly run, which only audits, and the run of a push that changed only texts do not count) | Read only |
 | `build` | Windows installer on `windows-latest`. `.deb` and AppImage on `ubuntu-24.04`. Checks the `.deb`. | Read only, no secrets |
 | `macos` | Universal app on `macos-26`, not signed. npm, cargo and the Tauri CLI run here. | Read only, no secrets |
 | `macos-package` | Takes that app. Signs it (hardened runtime, no entitlement), notarizes and staples it, makes a plain dmg and signs, notarizes and staples that too. No checkout, no npm, no cargo: only tools of macOS run next to the certificate. | `desktop-release`: certificate and App Store Connect key |
 | `sign` | Signs the four packages for the updater, writes `latest.json`, checks it the way the app will, writes `SHA256SUMS.txt` | `desktop-release`: `UPDATE_SIGNING_KEY` |
-| `draft` | Makes the draft release, uploads seven files, downloads them again and checks them again | Write access to releases. No secrets. |
+| `draft` | Makes the draft release, uploads seven files, downloads them again and checks them again. The text of the release says first which file is for which system, then what the changelog says about the version. | Write access to releases. No secrets. |
 
 Nothing is published when a job fails.
 
@@ -483,7 +511,7 @@ Nothing is published when a job fails.
 
 - [ ] The run is green. Its summary lists the packages and their sizes.
 - [ ] The draft holds exactly seven files, named as in the table at the top.
-- [ ] The release notes are the changelog entry.
+- [ ] The release notes say first which file is for which system, then the changelog entry follows.
 - [ ] `latest.json` (download it from the draft) names version `X.Y.Z` and nine platform keys:
       `windows-x86_64`, `windows-x86_64-nsis`, `linux-x86_64`, `linux-x86_64-appimage`, `linux-x86_64-deb`,
       `darwin-aarch64`, `darwin-x86_64`, `darwin-aarch64-app`, `darwin-x86_64-app`.
@@ -524,8 +552,9 @@ wrong, release a new version.
 | What happened | What to do |
 | --- | --- |
 | `check` says the sources are not ready (versions, changelog, About links, notices, repository) | A tag is final (the ruleset lets nobody move or delete one). Fix the sources on `main` and release the next patch version: nothing of the failed one was published. Run `node scripts/release-version.mjs --tag vX.Y.Z --repository Fahed-Alhammadi/SpiderCleaner` before tagging, so this does not happen. |
-| `check` says CI did not pass | Wait for CI on `main`, then `gh run rerun <id> --failed`. |
+| `check` says CI did not pass | Wait for CI on `main`, then `gh run rerun <id> --failed`. If it says that no run had every job, the last push changed only texts: `gh workflow run ci.yml --ref main`, wait for green, then `gh run rerun <id> --failed`. |
 | The `.deb` check fails | Read its one line. Fix the sources and release the next patch version. |
+| A macOS job was cancelled after 15 minutes, with "The job was not acquired by Runner of type hosted" | GitHub had no free macOS runner. Nothing was published, and the tag stays. Run only the failed jobs again: `gh run rerun <id> --failed`. The packages of the jobs that passed are used again. Do it within 3 days: the packages of the build jobs are kept on the run for 3 days. Never use "Re-run all jobs" on the run of a release that is already published: the job `check` refuses it, and nothing must be signed a second time. |
 | Notarization or stapling fails | Apple's service is sometimes slow. `gh run rerun <id> --failed` runs the failed jobs again. |
 | The import of the signing certificate fails (`security import`) | The secret `MACOS_CERTIFICATE_P12` is not the base64 text of the `.p12`, or the password does not fit. Set both again as in "The repository on GitHub", step 4, then `gh run rerun <id> --failed`. |
 | A job says a secret is not set | The environment `desktop-release` is missing or empty, or the secret was set for the repository and not for the environment. Step 4 again, then `gh run rerun <id> --failed`. |
@@ -609,15 +638,29 @@ test (its second pass), for an uninstall, never for an update.
   no after that copy was removed.
 - A dummy that was running was refused and not closed.
 
-CI was green in every job that ran. The macOS test job was cancelled once for lack of a runner and started
-again. The settings of the repository were made and read back (see "The repository on GitHub").
+The first CI run was green on its third attempt: the macOS test job was cancelled twice, because GitHub
+had no free runner for it. The settings of the repository were made and read back (see "The repository on
+GitHub").
 
-Not tried, because it needs a tag, the secrets or a person:
+**The first tag, 2026-12-25.** CI was green with all 12 jobs for the commit that was tagged (run
+51823374175, first attempt). The dry run of the release workflow before it (51816100852) was green on its
+third attempt, after two cancelled macOS jobs. The run for the tag `v0.1.0` (51825377046) was green on the
+first attempt, and it was the first run of all of this:
 
-- The release workflow with a tag: the environment, the import of the certificate, signing with the
-  Developer ID, notarization, stapling, the checks by `spctl`, and the draft release. The tag of 0.1.0 is
-  the first run of all of it.
+- The environment `desktop-release` was given to the tag, in the jobs `macos-package` and `sign`.
+- The certificate was imported, and the app and the dmg were signed with the Developer ID.
+- The notary service answered "status: Accepted" twice, both were stapled, and `spctl` accepted the app
+  and the dmg ("source=Notarized Developer ID").
+- The four packages were signed with the real update key, and `latest.json` passed the check the app does.
+- The draft held seven files. The owner published it at 18:35 UTC.
+
+The job `macos-package` waited ten minutes for its runner in that run. After fifteen GitHub cancels a job
+(see "When something goes wrong").
+
+Not tried, because it needs a second release or a person:
+
 - An update with the real key from a published release, and any update on macOS.
+- "Re-run all jobs" on a release run.
 - The password dialog of polkit on a Linux desktop.
 - SmartScreen on a first install on Windows.
 - On macOS, on that day: the refusal for a missing App Management permission, Full Disk Access, "Put Back" in

@@ -4,8 +4,9 @@
 // (tag, Cargo.toml and package.json must agree). Signatures are made here with a throwaway key.
 import { createHash, generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, relative, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
@@ -18,6 +19,20 @@ type LatestJson = {
   platformKeys(): string[]
   changelogNotes(changelog: string, version: string): string | undefined
   buildLatestJson(input: { files: string[]; readSig: (name: string) => string; version: string; notes?: string; pubDate: Date }): Manifest
+  packages(version: string): { kind: string; pattern: RegExp; keys: string[] }[]
+}
+type Answered = { status: number | null; stdout?: string; stderr?: string; error?: Error }
+type ReleaseState = {
+  NOT_FOUND: string
+  question(tag: string): string[]
+  releaseState(answer: Answered): 'none' | 'draft' | 'published'
+}
+type ReleaseNotes = {
+  SYSTEMS: Record<'macos' | 'windows' | 'linux', string>
+  releaseFiles(version: string): Record<'dmg' | 'exe' | 'deb' | 'appImage' | 'sums' | 'latest' | 'app', string>
+  whichFile(version: string): string
+  joinWrappedLines(markdown: string): string
+  releaseNotes(input: { version: string; changelog: string }): string | undefined
 }
 type VerifyUpdate = {
   verifyUpdateSignature(data: Buffer, signature: string, publicKey: string): { trustedComment: string; version?: string }
@@ -45,10 +60,34 @@ type Notices = {
   runtimePackages(lock: unknown): { name: string; version: string; license: string; path: string }[]
   render(input: { crates: unknown[]; npm: unknown[] }): string
 }
+type FullRun = {
+  FULL_RUN_JOBS: [number, string][]
+  parseJobs(text: string): { conclusion: string; name: string }[]
+  fullRunProblems(text: string): string[]
+}
+type Answer = { code: boolean; website: boolean; reason: string; base?: string }
+type Changes = {
+  BUILT_IN: string[]
+  isText(path: string): boolean
+  classify(paths: string[]): Answer
+  printable(text: string): string
+  decide(input: {
+    event: string
+    runs: () => { databaseId: number; headSha: string; event: string }[]
+    distance: (sha: string) => number | undefined
+    jobsOf: (run: number) => string
+    changed: (base: string) => string[]
+    maxChecks?: number
+  }): Answer
+}
+const fullRun = async () => (await import(script('ci-full-run.mjs'))) as FullRun
+const changes = async () => (await import(script('ci-changes.mjs'))) as Changes
 const notices = async () => (await import(script('third-party-notices.mjs'))) as Notices
 const latestJson = async () => (await import(script('latest-json.mjs'))) as LatestJson
 const verifyUpdate = async () => (await import(script('verify-update.mjs'))) as VerifyUpdate
 const releaseVersion = async () => (await import(script('release-version.mjs'))) as ReleaseVersion
+const releaseState = async () => (await import(script('release-state.mjs'))) as ReleaseState
+const releaseNotes = async () => (await import(script('release-notes.mjs'))) as ReleaseNotes
 
 const b64 = (text: string) => Buffer.from(text).toString('base64')
 
@@ -591,30 +630,115 @@ describe('the gate "CI passed for this commit" in the release workflow', () => {
   const release = readFileSync(join(ROOT, '.github', 'workflows', 'release.yml'), 'utf8')
   const ci = readFileSync(join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8')
 
-  it('counts only a push run, never the weekly run that only audits', () => {
-    const list = /gh run list --workflow ci\.yml[^\n]*\\?\n?[^\n]*/.exec(release)?.[0] ?? ''
-    expect(list).toContain('--event push')
+  /** The jobs of a full run that passed, as the gate reads them: "conclusion<TAB>name". */
+  const FULL = [
+    'What changed (code or only texts)',
+    'Test (ubuntu-latest)',
+    'Test (macos-26-intel)',
+    'Test (windows-latest)',
+    'Real macOS (dummy application to the Trash)',
+    'Real Linux (ubuntu:26.04)',
+    'Real Linux (ubuntu:24.04)',
+    'Real Linux (debian:13)',
+    'Real Linux (apt flow through the app, container)',
+    'Real Windows (dummy applications)',
+    'Window layout (small window and 200 percent)',
+    'Texts and pages (the tests that read them)',
+    'Lint workflows',
+    'audit',
+  ]
+  const lines = (jobs: string[], conclusion = (_name: string) => 'success') => jobs.map((name) => `${conclusion(name)}\t${name}`).join('\n') + '\n'
+  /** What GitHub shows for a push that changed only a text: the heavy jobs skipped, the run green. */
+  const HEAVY = ['Test (', 'Real macOS (', 'Real Linux (', 'Real Windows (', 'Window layout (']
+  const textsOnly = lines(FULL, (name) => (HEAVY.some((start) => name.startsWith(start)) ? 'skipped' : 'success'))
+
+  it('counts a run for a push or a run by hand, never the weekly run that only audits', () => {
+    const list = /gh run list --workflow ci\.yml(?:[^\n]*\\\n)*[^\n]*/.exec(release)?.[0] ?? ''
+    expect(list).toContain('--commit "$GITHUB_SHA"')
     expect(list).toContain('--status success')
+    expect(list).toContain('select(.event == "push" or .event == "workflow_dispatch")')
+    expect(list).not.toMatch(/schedule|pull_request/)
+    // Each such run is handed to the script, and only a run it accepts lets the release go on.
+    const gate = /- name: The commit is on main and CI passed for it\n([^]*?)\n\n {2}build:\n/.exec(release)?.[1] ?? ''
+    expect(gate).toMatch(/if node scripts\/ci-full-run\.mjs "\$RUNNER_TEMP\/ci-jobs-\$run\.txt"; then\n\s+full="\$run"\n/)
+    expect(gate).toMatch(/if \[ -z "\$full" \]; then\n[^\n]*::error::[^\n]*\n\s+exit 1\n/)
+    // The list of the jobs has one home, the script. The workflow keeps no copy of it.
+    expect(gate).not.toContain("<<'JOBS'")
+    // The same lines the script reads.
+    expect(gate).toContain(`--jq '.jobs[] | "\\(.conclusion)\\t\\(.name)"'`)
   })
 
-  it('names every testing job of ci.yml, as often as its matrix makes it', () => {
-    const block = /<<'JOBS'\n([^]*?)\n\s*JOBS\n/.exec(release)?.[1] ?? ''
-    const wanted = block.split('\n').map((line) => line.trim().split('|') as [string, string])
+  it('names every job of ci.yml, as often as its matrix makes it', async () => {
+    const { FULL_RUN_JOBS } = await fullRun()
+    const wanted = FULL_RUN_JOBS.map(([count, name]) => [String(count), name] as [string, string])
     // The names GitHub gives the jobs: `name:` of a job, or its key when it has none. A matrix value in
     // the name is cut off: the prefix up to it is what the gate looks for.
     const jobs = [...ci.slice(ci.indexOf('\njobs:\n')).matchAll(/^ {2}([a-z-]+):\n(?: {4}name: ([^\n]+)\n)?/gm)].map((m) => (m[2] ?? m[1]!).split('${{')[0]!)
-    expect(jobs).toEqual(['Test (', 'Real macOS (dummy application to the Trash)', 'Real Linux (', 'Real Linux (apt flow through the app, container)', 'Real Windows (dummy applications)', 'Window layout (small window and 200 percent)', 'Lint workflows', 'audit'])
+    // The one job a full run never has: it runs in the weekly run only, and is skipped in every other.
+    const WEEKLY = 'Weekly audit issue (only for an advisory)'
+    expect(/\n  audit-issue:\n([^]*?)$/.exec(ci)?.[1]).toContain("github.event_name == 'schedule'")
+    // Its name must not start like a job the gate counts.
+    for (const [, name] of wanted) expect(WEEKLY.startsWith(name), name).toBe(false)
+    expect(jobs).toEqual(['What changed (code or only texts)', 'Test (', 'Real macOS (dummy application to the Trash)', 'Real Linux (', 'Real Linux (apt flow through the app, container)', 'Real Windows (dummy applications)', 'Window layout (small window and 200 percent)', 'Texts and pages (the tests that read them)', 'Lint workflows', 'audit', WEEKLY])
     for (const [count, name] of wanted) {
       expect(Number(count), name).toBeGreaterThan(0)
       expect(jobs.some((job) => job.startsWith(name)), name).toBe(true)
     }
     // Every job of ci.yml is asked for, and the matrix sizes are the ones written in ci.yml.
-    for (const job of jobs) expect(wanted.some(([, name]) => job.startsWith(name)), job).toBe(true)
+    for (const job of jobs.filter((name) => name !== WEEKLY)) expect(wanted.some(([, name]) => job.startsWith(name)), job).toBe(true)
     const size = (key: string) => (new RegExp(`${key}: \\[([^\\]]+)\\]`).exec(ci)?.[1] ?? '').split(',').length
     const asked = Object.fromEntries(wanted.map(([count, name]) => [name, Number(count)]))
     expect(asked['Test (']).toBe(size('os'))
     // The three images and the one job that drives the app.
     expect(asked['Real Linux (']).toBe(size('image') + 1)
+    // The made-up full run of these tests has exactly these jobs.
+    expect(FULL).toHaveLength(wanted.reduce((sum, [count]) => sum + Number(count), 0) - 1)
+  })
+
+  it('accepts a full run that passed, and no run with a job that was skipped, failed or cancelled', async () => {
+    const { fullRunProblems } = await fullRun()
+    expect(fullRunProblems(lines(FULL))).toEqual([])
+    // A push of texts: green on GitHub, and not a full run.
+    const problems = fullRunProblems(textsOnly)
+    expect(problems).toEqual([
+      '"Test (" passed 0 times, expected 3',
+      '"Real macOS (" passed 0 times, expected 1',
+      '"Real Linux (" passed 0 times, expected 4',
+      '"Real Linux (apt flow" passed 0 times, expected 1',
+      '"Real Windows (" passed 0 times, expected 1',
+      '"Window layout (" passed 0 times, expected 1',
+    ])
+    // One skipped job is enough, whichever it is.
+    for (const name of FULL) {
+      expect(fullRunProblems(lines(FULL, (job) => (job === name ? 'skipped' : 'success'))), name).not.toEqual([])
+      expect(fullRunProblems(lines(FULL.filter((job) => job !== name))), name).not.toEqual([])
+    }
+    // The macOS job that found no runner and was cancelled, and a job that failed.
+    expect(fullRunProblems(lines(FULL, (job) => (job === 'Test (macos-26-intel)' ? 'cancelled' : 'success')))).toEqual([
+      '"Test (" passed 2 times, expected 3',
+      '"Test (macos-26-intel)" did not pass (cancelled)',
+    ])
+    expect(fullRunProblems(lines([...FULL, 'A new job'], (job) => (job === 'A new job' ? 'failure' : 'success')))).toEqual(['"A new job" did not pass (failure)'])
+    // A job that is still running has no result yet, and no jobs at all is no run.
+    expect(fullRunProblems(lines(FULL, (job) => (job === 'audit' ? 'null' : 'success')))).not.toEqual([])
+    expect(fullRunProblems('').length).toBeGreaterThan(0)
+  })
+
+  it('ends with an error for a run of texts only, when the workflow asks', () => {
+    const run = (text: string) => {
+      const dir = mkdtempSync(join(tmpdir(), 'ci-full-run-'))
+      try {
+        writeFileSync(join(dir, 'jobs.txt'), text)
+        execFileSync(process.execPath, [join(ROOT, 'scripts', 'ci-full-run.mjs'), join(dir, 'jobs.txt')], { stdio: 'pipe' })
+        return 0
+      } catch (error) {
+        return (error as { status: number }).status
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    }
+    expect(run(lines(FULL))).toBe(0)
+    expect(run(textsOnly)).toBe(1)
   })
 
   it('keeps the signing secrets of the Mac away from every job that runs npm or cargo', () => {
@@ -636,6 +760,261 @@ describe('the gate "CI passed for this commit" in the release workflow', () => {
   })
 })
 
+describe('what a CI run tests: code, or only texts', () => {
+  const ci = readFileSync(join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8')
+  const job = (name: string) => new RegExp(`\\n  ${name}:\\n([^]*?)(?=\\n  [a-z-]+:\\n|$)`).exec(ci)?.[1] ?? ''
+  const HEAVY = ['test', 'real-macos', 'real-linux', 'real-linux-app', 'real-windows']
+  const FULL = 'success\tWhat changed (code or only texts)\nsuccess\tTest (ubuntu-latest)\nsuccess\tTest (macos-26-intel)\nsuccess\tTest (windows-latest)\nsuccess\tReal macOS (dummy application to the Trash)\nsuccess\tReal Linux (ubuntu:26.04)\nsuccess\tReal Linux (ubuntu:24.04)\nsuccess\tReal Linux (debian:13)\nsuccess\tReal Linux (apt flow through the app, container)\nsuccess\tReal Windows (dummy applications)\nsuccess\tWindow layout (small window and 200 percent)\nsuccess\tTexts and pages (the tests that read them)\nsuccess\tLint workflows\nsuccess\taudit\n'
+  const TEXTS = FULL.replace(/^success\t(Test|Real|Window)/gm, 'skipped\t$1')
+  const sha = (letter: string) => letter.repeat(40)
+
+  it('takes texts, the website and pictures as texts, and everything else as code', async () => {
+    const { classify, isText } = await changes()
+    for (const path of [
+      'README.md',
+      'SECURITY.md',
+      'CONTRIBUTING.md',
+      'docs/development.md',
+      'docs/assets/feature-scan.png',
+      'Website/index.html',
+      'Website/styles.css',
+      'Website/fonts/OFL.txt',
+      'screenshots/desktop/01-applications.png',
+      '.github/ISSUE_TEMPLATE/bug_report.yml',
+      '.github/PULL_REQUEST_TEMPLATE.md',
+      '.github/pull_request_template.md',
+      'assets/brand/proposed/full-1024.png',
+    ]) {
+      expect(isText(path), path).toBe(true)
+    }
+    for (const path of [
+      '.github/workflows/ci.yml',
+      '.github/workflows/pages.yml',
+      '.github/dependabot.yml',
+      // The Node version every job is set up with.
+      '.node-version',
+      'scripts/ci-changes.mjs',
+      'scripts/real-linux-app.sh',
+      'crates/core/src/lib.rs',
+      'desktop/src/text.ts',
+      'desktop/tests/public-pages.test.ts',
+      'desktop/src-tauri/tauri.conf.json',
+      'desktop/src-tauri/icons/icon.png',
+      'desktop/src-tauri/THIRD-PARTY-NOTICES.txt',
+      // A text in a folder of code is code: a build may read it.
+      'crates/adapter-linux/README.md',
+      'desktop/README.md',
+      'scripts/README.md',
+      '.github/workflows/README.md',
+      'Cargo.toml',
+      'Cargo.lock',
+      'rust-toolchain.toml',
+      '.gitignore',
+      '.gitattributes',
+      '.gitleaksignore',
+      'assets/brand/tools/build_icons.py',
+      // The app is built with these two inside.
+      'CHANGELOG.md',
+      'LICENSE',
+      // Not what they look like at first sight.
+      'README.md.sh',
+      'docs.rs',
+      'Website.toml',
+      'screenshots',
+      'src/docs/main.rs',
+      'README.MD',
+      'assets/icon.icns',
+      '../README.md',
+      '/README.md',
+      '',
+    ]) {
+      expect(isText(path), path).toBe(false)
+    }
+    expect(classify(['README.md'])).toMatchObject({ code: false, website: false })
+    expect(classify(['README.md', 'Website/index.html', 'screenshots/x.png'])).toMatchObject({ code: false, website: true })
+    expect(classify(['docs/a.md', 'crates/core/src/lib.rs'])).toMatchObject({ code: true, website: false })
+    expect(classify(['.github/workflows/ci.yml']).code).toBe(true)
+    expect(classify(['scripts/x.sh']).code).toBe(true)
+    // A file moved from docs/ into crates/ is in the list under both names, a deleted file under its old one.
+    expect(classify(['docs/notes.md', 'crates/core/notes.md']).code).toBe(true)
+    expect(classify(['docs/lib.rs', 'crates/core/src/lib.rs']).code).toBe(true)
+    expect(classify(['crates/core/src/old.rs']).code).toBe(true)
+    // Nothing found is not "nothing changed".
+    expect(classify([])).toMatchObject({ code: true })
+    expect(classify(['README.md', 'Cargo.toml']).reason).toContain('Cargo.toml')
+  })
+
+  it('takes every file the app is compiled with as code, wherever it lies', async () => {
+    const { isText, BUILT_IN } = await changes()
+    const sources: string[] = []
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        if (entry.name === 'target' || entry.name === 'node_modules' || entry.name === 'gen') continue
+        const path = join(dir, entry.name)
+        if (entry.isDirectory()) walk(path)
+        else if (entry.name.endsWith('.rs')) sources.push(path)
+      }
+    }
+    walk(join(ROOT, 'crates'))
+    walk(join(ROOT, 'desktop', 'src-tauri'))
+    const included: string[] = []
+    for (const source of sources) {
+      for (const [, target] of readFileSync(source, 'utf8').matchAll(/include_(?:str|bytes)!\(\s*"([^"]+)"\s*\)/g)) {
+        included.push(relative(ROOT, join(dirname(source), target!)).split(sep).join('/'))
+      }
+    }
+    // The changelog and the license are among them: About shows both.
+    for (const path of BUILT_IN) expect(included, path).toContain(path)
+    for (const path of included) expect(isText(path), path).toBe(false)
+  })
+
+  it('compares with the nearest commit that CI tested in full, not with the commit before', async () => {
+    const { decide } = await changes()
+    const far: Record<string, number> = { [sha('a')]: 3, [sha('b')]: 2, [sha('c')]: 1 }
+    const input = {
+      event: 'push',
+      // a: code, full run passed. b: code, its run was cancelled, so it is not in the list. c: texts.
+      runs: () => [
+        { databaseId: 30, headSha: sha('c'), event: 'push' },
+        { databaseId: 10, headSha: sha('a'), event: 'push' },
+      ],
+      distance: (commit: string) => far[commit],
+      jobsOf: (run: number) => (run === 10 ? FULL : TEXTS),
+      changed: (base: string) => (base === sha('a') ? ['crates/core/src/lib.rs', 'README.md', 'docs/a.md'] : ['docs/a.md']),
+    }
+    // The texts are compared with a, so the code of b is seen and tested.
+    expect(decide(input)).toMatchObject({ code: true, base: sha('a') })
+    // With nothing but texts since a, the heavy jobs are skipped.
+    expect(decide({ ...input, changed: () => ['README.md', 'Website/index.html'] })).toMatchObject({ code: false, website: true, base: sha('a') })
+    // A run for a pull request and the weekly run are no base, nor is a commit that is no ancestor.
+    const other = { ...input, changed: () => ['README.md'] }
+    expect(decide({ ...other, runs: () => [{ databaseId: 10, headSha: sha('a'), event: 'pull_request' }] }).code).toBe(true)
+    expect(decide({ ...other, runs: () => [{ databaseId: 10, headSha: sha('a'), event: 'schedule' }] }).code).toBe(true)
+    expect(decide({ ...other, distance: () => undefined }).code).toBe(true)
+    // A run by hand of the full workflow is a base like a push run.
+    expect(decide({ ...other, runs: () => [{ databaseId: 10, headSha: sha('a'), event: 'workflow_dispatch' }] })).toMatchObject({ code: false, website: false })
+    // The same for a pull request.
+    expect(decide({ ...other, event: 'pull_request' }).code).toBe(false)
+  })
+
+  it('answers "code" whenever it is not sure', async () => {
+    const { decide } = await changes()
+    const sure = {
+      event: 'push',
+      runs: () => [{ databaseId: 10, headSha: sha('a'), event: 'push' }],
+      distance: () => 1,
+      jobsOf: () => FULL,
+      changed: () => ['README.md'],
+    }
+    expect(decide(sure).code).toBe(false)
+    const never = () => {
+      throw new Error('must not be asked')
+    }
+    // A run by hand tests everything and asks nothing.
+    expect(decide({ event: 'workflow_dispatch', runs: never, distance: never, jobsOf: never, changed: never })).toMatchObject({ code: true, website: true })
+    expect(decide({ ...sure, event: 'schedule' }).code).toBe(true)
+    expect(decide({ ...sure, event: '' }).code).toBe(true)
+    // No run yet, no full run among them, only runs of texts, an empty list of paths.
+    expect(decide({ ...sure, runs: () => [] }).code).toBe(true)
+    expect(decide({ ...sure, jobsOf: () => TEXTS }).code).toBe(true)
+    expect(decide({ ...sure, jobsOf: () => FULL.replace('success\tTest (macos-26-intel)', 'cancelled\tTest (macos-26-intel)') }).code).toBe(true)
+    expect(decide({ ...sure, jobsOf: () => '' }).code).toBe(true)
+    expect(decide({ ...sure, changed: () => [] }).code).toBe(true)
+    // GitHub or git does not answer.
+    const broken = () => {
+      throw new Error('HTTP 502\nmore')
+    }
+    for (const part of ['runs', 'distance', 'jobsOf', 'changed'] as const) {
+      const answer = decide({ ...sure, [part]: broken })
+      expect(answer, part).toMatchObject({ code: true, website: true })
+      expect(answer.reason, part).toContain('HTTP 502')
+    }
+    // It asks only so many runs for their jobs, then stops looking.
+    let asked = 0
+    const many = Array.from({ length: 50 }, (_, i) => ({ databaseId: i, headSha: i.toString(16).padStart(40, '0'), event: 'push' }))
+    const answer = decide({ ...sure, runs: () => many, jobsOf: () => (asked++, TEXTS), maxChecks: 5 })
+    expect(answer.code).toBe(true)
+    expect(asked).toBe(5)
+  })
+
+  it('prints the answer for a list of paths, as the workflow reads it', () => {
+    const ask = (paths: string[]) => execFileSync(process.execPath, [join(ROOT, 'scripts', 'ci-changes.mjs'), '--paths'], { input: paths.join('\n'), encoding: 'utf8', env: { PATH: process.env.PATH ?? '' } })
+    expect(ask(['README.md'])).toMatch(/\ncode=false\nwebsite=false\n$/)
+    expect(ask(['README.md', 'Website/index.html'])).toMatch(/\ncode=false\nwebsite=true\n$/)
+    expect(ask(['docs/a.md', 'crates/core/src/lib.rs'])).toMatch(/\ncode=true\nwebsite=false\n$/)
+    expect(ask([])).toMatch(/\ncode=true\nwebsite=false\n$/)
+  })
+
+  it('prints no file name the runner could read as a command', async () => {
+    const { classify, printable } = await changes()
+    // A file name may hold a line break. A line of the log that starts with "::" is a command to the runner.
+    const nasty = 'crates/x\n::set-output name=code::false\r\n::error::<b>`no`</b>\u2028.rs'
+    const answer = classify([nasty])
+    expect(answer.code).toBe(true)
+    const shown = printable(answer.reason)
+    expect(shown).not.toMatch(/[\n\r\u2028<>`]/)
+    expect(shown.startsWith('Code changed: crates/x?::set-output')).toBe(true)
+    // Usual names stay as they are.
+    expect(printable('Code changed: crates/adapter_linux/src/real.rs, desktop/src/Über uns.ts (2 files)')).toBe('Code changed: crates/adapter_linux/src/real.rs, desktop/src/Über uns.ts (2 files)')
+    // The script prints the reason only through it.
+    const source = readFileSync(join(ROOT, 'scripts', 'ci-changes.mjs'), 'utf8')
+    expect(source).toContain('const reason = printable(raw);')
+    expect(source.match(/console\.log\(/g)).toHaveLength(1)
+  })
+
+  it('lets the heavy jobs wait for the answer, and the cheap ones run always', () => {
+    const first = job('changes')
+    // The first job: read-only token, the whole history, no action but the checkout.
+    expect(ci.indexOf('\n  changes:\n')).toBeLessThan(ci.indexOf('\n  test:\n'))
+    expect(first).toMatch(/\n {4}permissions:\n {6}contents: read\n(?: {6}#[^\n]*\n)* {6}actions: read\n {4}outputs:\n/)
+    expect(first).toContain('fetch-depth: 0')
+    expect(first.match(/uses: /g)).toHaveLength(1)
+    expect(first).toContain('uses: actions/checkout@')
+    expect(first).toMatch(/\n {8}id: changes\n {8}env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n {8}run: node scripts\/ci-changes\.mjs\n/)
+    expect(first).toContain('code: ${{ steps.changes.outputs.code }}')
+    expect(first).toContain('website: ${{ steps.changes.outputs.website }}')
+    expect(first).toContain("if: github.event_name != 'schedule'")
+    expect(first).not.toContain('continue-on-error')
+    // Skipped unless the answer is exactly "true": a failed or skipped first job starts none of them.
+    for (const name of HEAVY) {
+      expect(job(name), name).toMatch(/\n {4}needs: changes\n {4}if: needs\.changes\.outputs\.code == 'true'\n/)
+    }
+    // The window is measured for code, the website also when only the website changed.
+    const layout = job('window-layout')
+    expect(layout).toMatch(/\n {4}needs: changes\n {4}if: needs\.changes\.outputs\.code == 'true' \|\| needs\.changes\.outputs\.website == 'true'\n/)
+    for (const step of ['- run: npm ci', '- name: The interface with the sample backend', '- name: Measure the window']) {
+      expect(layout, step).toContain(`${step}\n        if: needs.changes.outputs.code == 'true'\n`)
+    }
+    expect(layout).toMatch(/- name: playwright-core, the version of the image\n {8}id: playwright\n {8}run: /)
+    // These never wait and are never skipped for a push: the tests that read the pages, the lint, the audit.
+    for (const name of ['texts', 'lint']) {
+      expect(job(name), name).not.toContain('needs')
+      expect(job(name), name).toMatch(/\n {4}if: github\.event_name != 'schedule'\n/)
+    }
+    expect(job('audit')).not.toMatch(/\n {4}(?:needs|if): /)
+    const texts = job('texts')
+    expect(texts).toMatch(/- run: npm ci\n {8}working-directory: desktop\n {6}- run: npm test\n {8}working-directory: desktop\n/)
+    expect(texts).not.toMatch(/cargo|rustup/)
+    // A run by hand is a full run: the event has its own answer in the script, and the workflow can be started so.
+    expect(ci).toMatch(/\n {2}workflow_dispatch:\n/)
+    // The website is published by its own workflow, which does not wait for any of this.
+    expect(existsSync(join(ROOT, '.github', 'workflows', 'pages.yml'))).toBe(true)
+  })
+
+  it('says in the guides what a push of texts runs, and how to get a full run before a tag', () => {
+    const releasing = readFileSync(join(ROOT, 'docs', 'releasing.md'), 'utf8')
+    const development = readFileSync(join(ROOT, 'docs', 'development.md'), 'utf8')
+    const contributing = readFileSync(join(ROOT, 'CONTRIBUTING.md'), 'utf8')
+    expect(releasing).toContain('gh workflow run ci.yml --ref main')
+    expect(releasing).toContain('scripts/ci-full-run.mjs')
+    expect(development).toContain('scripts/ci-changes.mjs')
+    expect(development).toContain('`CHANGELOG.md` and `LICENSE` count as code')
+    expect(contributing).toContain('only texts')
+    // The words the workflow prints when it refuses a tag name the same command.
+    expect(readFileSync(join(ROOT, '.github', 'workflows', 'release.yml'), 'utf8')).toContain('(gh workflow run ci.yml --ref main)')
+  })
+})
+
 describe('the workflows, as far as they can be read without a run', () => {
   const workflow = (name: string) => readFileSync(join(ROOT, '.github', 'workflows', name), 'utf8')
   const ci = workflow('ci.yml')
@@ -646,16 +1025,67 @@ describe('the workflows, as far as they can be read without a run', () => {
   const job = (text: string, name: string) => new RegExp(`\\n  ${name}:\\n([^]*?)(?=\\n  [a-z-]+:\\n|$)`).exec(text)?.[1] ?? ''
   const jobNames = (text: string) => [...text.slice(text.indexOf('\njobs:\n')).matchAll(/^ {2}([a-z-]+):\n/gm)].map((m) => m[1]!)
 
-  it('gives every job a time limit, and the cold test job enough of it', () => {
+  it('gives every job a time limit that fits what was measured', () => {
     for (const [file, text] of [['ci.yml', ci], ['release.yml', release], ['pages.yml', workflow('pages.yml')]] as const) {
       expect(jobNames(text).length, file).toBeGreaterThan(0)
       for (const name of jobNames(text)) expect(job(text, name), `${file} ${name}`).toMatch(/\n {4}timeout-minutes: \d+\n/)
     }
-    const minutes = (name: string) => Number(/\n {4}timeout-minutes: (\d+)\n/.exec(job(ci, name))?.[1])
-    // From an empty cache the test job compiles the workspace twice, the second time as a release build
-    // with link-time optimisation. Nobody has timed that on a hosted Windows runner.
-    expect(minutes('test')).toBeGreaterThanOrEqual(90)
-    for (const name of ['real-macos', 'real-linux', 'real-linux-app', 'real-windows']) expect(minutes(name), name).toBeGreaterThanOrEqual(45)
+    const minutes = (text: string, name: string) => Number(/\n {4}timeout-minutes: (\d+)\n/.exec(job(text, name))?.[1])
+    // The slowest time of each job in the three CI runs of 2026-12-25, in seconds (the test job: Windows
+    // from an empty cache). A limit is at least twice that, and never more than an hour: a job that hangs
+    // must not hold a runner for two hours as it could before.
+    const slowest: Record<string, number> = { test: 1246, 'real-macos': 88, 'real-linux': 190, 'real-linux-app': 330, 'real-windows': 160, 'window-layout': 244, lint: 7, audit: 19 }
+    for (const [name, seconds] of Object.entries(slowest)) {
+      expect(minutes(ci, name) * 60, name).toBeGreaterThanOrEqual(2 * seconds)
+      expect(minutes(ci, name), name).toBeLessThanOrEqual(60)
+    }
+    expect(Object.fromEntries(Object.keys(slowest).map((name) => [name, minutes(ci, name)]))).toEqual({
+      // 60 and not 45 until the Intel macOS runner of the matrix was timed: the three systems share the limit.
+      test: 60,
+      'real-macos': 10,
+      'real-linux': 10,
+      'real-linux-app': 15,
+      'real-windows': 10,
+      'window-layout': 10,
+      lint: 5,
+      audit: 10,
+    })
+    expect(job(ci, 'test')).toMatch(/It stays at 60 for now: the three systems share this one limit/)
+    // No comment says any more that nobody has timed the jobs.
+    expect(ci).not.toMatch(/Not timed on a hosted runner yet|Nobody has measured/)
+    // The release workflow: the dry run and the run of v0.1.0 took 5 to 7 minutes (build), 9 to 11 (macos)
+    // and under one minute (check, sign, draft).
+    expect(Object.fromEntries(jobNames(release).map((name) => [name, minutes(release, name)]))).toEqual({
+      check: 5,
+      build: 30,
+      macos: 30,
+      'macos-package': 75,
+      sign: 10,
+      draft: 10,
+    })
+    // The job that waits for Apple has more time than its steps allow themselves to wait: two
+    // notarizations, the stapler twice (5 tries, 20 seconds apart), hdiutil (5 tries, 10 seconds apart).
+    const pack = job(release, 'macos-package')
+    const waits = [...pack.matchAll(/--wait --timeout (\d+)m/g)].map((m) => Number(m[1]))
+    expect(waits).toEqual([30, 30])
+    expect(pack.match(/for i in 1 2 3 4 5; do xcrun stapler staple /g)).toHaveLength(2)
+    const waiting = waits.reduce((sum, m) => sum + m, 0) + (2 * 5 * 20 + 5 * 10) / 60
+    expect(minutes(release, 'macos-package')).toBeGreaterThan(waiting)
+  })
+
+  it('tests the Intel half of the Mac app in the long job and the Apple silicon half in the short one', () => {
+    // One Apple silicon runner per run, not two: on 2026-12-25 GitHub cancelled the long job four times
+    // because no such runner came within 15 minutes.
+    expect(job(ci, 'test')).toMatch(/\n {8}os: \[ubuntu-latest, macos-26-intel, windows-latest\]\n/)
+    expect(job(ci, 'test')).toContain('tests the x86_64 half of the universal Mac app')
+    expect(job(ci, 'real-macos')).toMatch(/\n {4}runs-on: macos-26\n/)
+    expect(ci.match(/runs-on: macos-26\n/g)).toHaveLength(1)
+    // The gate counts the three test jobs by the start of their name, whatever the runner is called.
+    expect(readFileSync(join(ROOT, 'scripts', 'ci-full-run.mjs'), 'utf8')).toContain("[3, 'Test (']")
+    // The release is still built where it was tried: that runner is not changed without a trial.
+    for (const name of ['macos', 'macos-package']) expect(job(release, name), name).toMatch(/\n {4}runs-on: macos-26\n/)
+    expect(job(release, 'macos')).toContain('rustup target add aarch64-apple-darwin x86_64-apple-darwin')
+    expect(job(release, 'macos')).toContain('--target universal-apple-darwin')
   })
 
   it('measures the window in the Playwright image, with the library of the same version', () => {
@@ -685,8 +1115,7 @@ describe('the workflows, as far as they can be read without a run', () => {
     expect(layout).toContain("if: ${{ !cancelled() && steps.playwright.outcome == 'success' }}")
     expect(layout).toMatch(/\n {8}id: playwright\n/)
     expect(layout).not.toContain('continue-on-error')
-    const gate = /<<'JOBS'\n([^]*?)\n\s*JOBS\n/.exec(release)?.[1] ?? ''
-    expect(gate).toContain('|Window layout (')
+    expect(readFileSync(join(ROOT, 'scripts', 'ci-full-run.mjs'), 'utf8')).toContain("[1, 'Window layout (']")
     // The script measures the widths the checklist names and ends with an error on a finding.
     const script = readFileSync(join(ROOT, 'scripts', 'website-measure.mjs'), 'utf8')
     expect(script).toMatch(/\nconst MIN = 320\n/)
@@ -727,17 +1156,135 @@ describe('the workflows, as far as they can be read without a run', () => {
     expect(releasing).toContain('SPIDERCLEANER_TEST_REMOUNT')
   })
 
-  it('runs CI for a push to a branch and for a pull request, and not once more for a tag', () => {
-    expect(ci).toMatch(/\non:\n {2}push:\n {4}branches: \['\*\*'\]\n {2}pull_request:\n {2}schedule:\n/)
+  it('runs CI for a push to main and for a pull request, once each, and not once more for a tag', () => {
+    // A push to another branch starts no run: its pull request does. With every branch here, a branch
+    // that has a pull request (each one of Dependabot) would run the whole workflow twice.
+    expect(ci).toMatch(/\non:\n {2}push:\n {4}branches: \[main\]\n {2}pull_request:\n {2}schedule:\n {4}- cron: '17 5 \* \* 1'\n {2}workflow_dispatch:\n/)
     expect(ci.slice(ci.indexOf('\non:\n'), ci.indexOf('\npermissions:\n'))).not.toMatch(/tags|paths/)
-    // The release workflow is the one a tag starts, and its gate asks for the push run of the commit.
+    // The release gate and the job "changes" look for runs of a push to main or runs by hand: both stay.
+    // An older run of the same branch or pull request is cancelled, and the weekly run cancels no push run.
+    expect(ci).toMatch(/\nconcurrency:\n {2}group: \$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}-\$\{\{ github\.event_name \}\}\n {2}cancel-in-progress: true\n/)
+    // No path filter on the workflow: a run always starts, and its first job decides what it tests.
+    // The release workflow is the one a tag starts, and its gate asks for a full run of the commit.
     expect(release).toMatch(/\non:\n {2}push:\n {4}tags: \['v\*'\]\n {2}workflow_dispatch:\n/)
   })
 
-  it('keeps the build cache of a run that failed', () => {
+  it('keeps the build cache of a run that failed, and saves a cache only on main', () => {
     const uses = [...ci.matchAll(/- uses: Swatinem\/rust-cache@[0-9a-f]{40} # v[\d.]+\n((?: {8,}[^\n]*\n)*)/g)]
     expect(uses).toHaveLength(3)
-    for (const [, withBlock] of uses) expect(withBlock).toContain('cache-on-failure: true')
+    for (const [, withBlock] of uses) {
+      expect(withBlock).toContain('cache-on-failure: true')
+      // A pull request reads the cache of main and saves none of its own (input `save-if` of the action).
+      expect(withBlock).toMatch(/\n {10}save-if: \$\{\{ github\.ref == 'refs\/heads\/main' \}\}\n/)
+    }
+  })
+
+  it('audits with a token that can only read, and opens the weekly issue in a job of its own', () => {
+    // Without the comments: the one above the next job belongs to the text of this one.
+    const audit = job(ci, 'audit').split('\n').filter((line) => !line.trim().startsWith('#')).join('\n')
+    expect(audit).toMatch(/\n {4}permissions:\n {6}contents: read\n {4}outputs:\n/)
+    expect(audit).not.toMatch(/write|gh issue|GH_TOKEN/)
+    // An advisory is an audit step that ended with an error, not a failed install or fetch.
+    expect(audit).toContain("advisory: ${{ steps.cargo.outcome == 'failure' || steps.npm.outcome == 'failure' }}")
+    expect(audit).toMatch(/- name: cargo audit\n {8}id: cargo\n/)
+    expect(audit).toMatch(/- name: npm audit \(runtime dependencies\)\n {8}id: npm\n {8}if: always\(\)\n/)
+    const issue = job(ci, 'audit-issue')
+    expect(issue).toMatch(/\n {4}needs: audit\n {4}if: always\(\) && github\.event_name == 'schedule' && needs\.audit\.outputs\.advisory == 'true'\n/)
+    expect(issue).toMatch(/\n {4}permissions:\n {6}issues: write\n {4}steps:\n/)
+    // It runs gh and nothing else: no checkout, no action, no code of the repository.
+    expect(issue).not.toContain('uses: ')
+    expect(issue.match(/\n {8}run: /g)).toHaveLength(1)
+    // One issue at a time, with the label, and without it when the repository has no such label.
+    expect(issue).toContain('if [ "$open" != "0" ]; then echo "An audit issue is already open"; exit 0; fi')
+    expect(issue).toMatch(/if ! gh issue create --title "\$title" --body "\$body" --label security; then\n[^\n]*::warning::[^\n]*\n\s+gh issue create --title "\$title" --body "\$body"\n\s+fi\n/)
+    // No other job of the workflow has a token that can write.
+    expect(ci.match(/: write\n/g)).toHaveLength(1)
+  })
+
+  it('sets Node up from one file, the same version in every job of every workflow', () => {
+    const version = readFileSync(join(ROOT, '.node-version'), 'utf8')
+    expect(version).toMatch(/^\d+\.\d+\.\d+\n$/)
+    // The major the project is written for.
+    const pkg = JSON.parse(readFileSync(join(ROOT, 'desktop', 'package.json'), 'utf8'))
+    const major = version.split('.')[0]
+    expect(pkg.engines.node).toBe(`>=${major}`)
+    expect(pkg.devDependencies['@types/node']).toMatch(new RegExp(`^\\^${major}\\.`))
+    const steps = (text: string) => [...text.matchAll(/- uses: actions\/setup-node@[0-9a-f]{40} # v[\d.]+\n {8}with:\n((?: {10}[^\n]*\n)+)/g)].map((m) => m[1]!)
+    const pages = workflow('pages.yml')
+    expect(steps(ci)).toHaveLength(2)
+    expect(steps(release)).toHaveLength(5)
+    expect(steps(pages)).toHaveLength(1)
+    for (const text of [ci, release, pages]) {
+      expect(text.match(/actions\/setup-node@/g)).toHaveLength(steps(text).length)
+      for (const withBlock of steps(text)) {
+        expect(withBlock).toContain('          node-version-file: .node-version\n')
+        expect(withBlock).not.toMatch(/node-version: /)
+      }
+      // The file is read from the checkout, so the checkout comes first.
+      for (const name of jobNames(text)) {
+        const body = job(text, name)
+        if (!body.includes('actions/setup-node@')) continue
+        expect(body.indexOf('actions/checkout@'), name).toBeGreaterThan(-1)
+        expect(body.indexOf('actions/checkout@'), name).toBeLessThan(body.indexOf('actions/setup-node@'))
+      }
+    }
+    // Dependabot has no ecosystem for this file: its own file says who raises it.
+    expect(dependabot).toContain('Not watched by Dependabot: the Node version in .node-version')
+  })
+
+  it('lets no package of the interface run an install script, and names the one that has one', () => {
+    // npm (11.21.3, the one of the Node in .node-version) runs an install script only for a package that
+    // "allowScripts" in package.json allows, and warns about each package it has no decision for. The one
+    // package with such a script is fsevents (macOS only, a build tool's file watcher), which brings its
+    // program ready-made. A new package with an install script fails here and so does not slip in.
+    const pkg = JSON.parse(readFileSync(join(ROOT, 'desktop', 'package.json'), 'utf8'))
+    expect(pkg.allowScripts).toEqual({ fsevents: false })
+    const lock = JSON.parse(readFileSync(join(ROOT, 'desktop', 'package-lock.json'), 'utf8')) as { packages: Record<string, { hasInstallScript?: boolean }> }
+    const withScript = Object.entries(lock.packages).filter(([, entry]) => entry.hasInstallScript === true).map(([path]) => path.replace(/^.*node_modules\//, ''))
+    expect(withScript).toEqual(Object.keys(pkg.allowScripts))
+    for (const allowed of Object.values(pkg.allowScripts)) expect(allowed).toBe(false)
+  })
+
+  it('runs the tests of the pages before the website is published, and publishes for the website only', () => {
+    const pages = workflow('pages.yml')
+    expect(pages).toMatch(/\non:\n {2}push:\n {4}branches: \[main\]\n {4}paths: \['Website\/\*\*', 'desktop\/tests\/public-pages\.test\.ts', '\.github\/workflows\/pages\.yml'\]\n {2}workflow_dispatch:\n\npermissions:\n {2}contents: read\n/)
+    expect(existsSync(join(ROOT, 'desktop', 'tests', 'public-pages.test.ts'))).toBe(true)
+    const build = job(pages, 'build')
+    const order = ['actions/checkout@', 'actions/setup-node@', 'run: npm ci --ignore-scripts\n', 'run: npx vitest run tests/public-pages.test.ts\n', 'actions/configure-pages@', 'actions/upload-pages-artifact@'].map((step) => build.indexOf(step))
+    expect(order.every((at) => at > -1)).toBe(true)
+    expect([...order].sort((a, b) => a - b)).toEqual(order)
+    expect(build).not.toMatch(/continue-on-error|permissions:/)
+    // Only the job that deploys may write to Pages, and it waits for the build job.
+    const deploy = job(pages, 'deploy')
+    expect(deploy).toMatch(/^ {4}needs: build\n/)
+    expect(deploy).toMatch(/\n {4}permissions:\n {6}pages: write\n {6}id-token: write\n/)
+    expect(pages.match(/: write\n/g)).toHaveLength(2)
+    // A running deployment is never cancelled.
+    expect(pages).toMatch(/\nconcurrency:\n {2}group: pages\n {2}cancel-in-progress: false\n/)
+  })
+
+  it('stops a release run whose tag is already published, before anything is built', () => {
+    const check = job(release, 'check')
+    const step = /- name: The tag has no published release yet\n {8}if: github\.event_name == 'push'\n {8}env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n {10}GH_REPO: \$\{\{ github\.repository \}\}\n {10}TAG: \$\{\{ github\.ref_name \}\}\n {8}run: \|\n([^]*?)\n {6}- name: /.exec(check)?.[1] ?? ''
+    expect(step).toMatch(/state="\$\(node scripts\/release-state\.mjs "\$TAG"\)" \|\| exit 1\n\s+if \[ "\$state" = published \]; then\n[^\n]*::error::[^\n]*\n\s+exit 1\n/)
+    // Before the version check and the CI gate of the same job, and every other job waits for this one.
+    expect(check.indexOf('The tag has no published release yet')).toBeLessThan(check.indexOf('The tag, Cargo.toml, package.json and the changelog agree'))
+    for (const name of ['build', 'macos', 'macos-package', 'sign', 'draft']) expect(job(release, name), name).toMatch(/\n {4}needs: (?:check|\[check, [^\]]+\])\n/)
+    // The draft job asks the same way, and takes no failed question for "there is no release".
+    const draft = job(release, 'draft')
+    expect(draft).toMatch(/state="\$\(node scripts\/release-state\.mjs "\$TAG"\)" \|\| exit 1\n\s+case "\$state" in\n\s+none\) ;;\n\s+draft\) gh release delete "\$TAG" --yes ;;\n\s+published\) [^\n]*exit 1 ;;\n\s+\*\) [^\n]*exit 1 ;;\n\s+esac\n/)
+    expect(release).not.toMatch(/\|\| echo none/)
+    expect(release).not.toMatch(/gh release view/)
+  })
+
+  it('keeps the artifacts of a release run for days, not for months, and lets a second attempt replace them', () => {
+    const uploads = [...release.matchAll(/uses: actions\/upload-artifact@[0-9a-f]{40} # v[\d.]+\n {8}with:\n((?: {10}[^\n]*\n)+)/g)].map((m) => m[1]!)
+    const kept = Object.fromEntries(uploads.map((block) => [/name: ([^\n]+)/.exec(block)![1]!, Number(/\n {10}retention-days: (\d+)\n/.exec(block)?.[1])]))
+    expect(kept).toEqual({ 'desktop-${{ matrix.name }}': 3, 'unsigned-macos-app': 3, 'desktop-macos': 3, 'release-signed': 7 })
+    for (const block of uploads) {
+      expect(block).toContain('          overwrite: true\n')
+      expect(block).toContain('          if-no-files-found: error\n')
+    }
   })
 
   it('pins every action to a commit', () => {
@@ -859,6 +1406,297 @@ describe('the workflows, as far as they can be read without a run', () => {
       const text = read(...file).replace(/\s+/g, ' ')
       expect(text, file.join('/')).toContain('SmartScreen')
       expect(text, file.join('/')).toMatch(/"More info", then "Run anyway"/)
+    }
+  })
+})
+
+describe('release-state', () => {
+  it('tells a draft, a published release and no release apart, and takes nothing else for an answer', async () => {
+    const { releaseState: state, NOT_FOUND, question } = await releaseState()
+    expect(question('v0.1.0')).toEqual(['release', 'view', 'v0.1.0', '--json', 'isDraft', '--jq', '.isDraft'])
+    expect(state({ status: 0, stdout: 'true\n', stderr: '' })).toBe('draft')
+    expect(state({ status: 0, stdout: 'false\n', stderr: '' })).toBe('published')
+    // What gh 2.106.1 answers for a tag without a release (tried on 2026-12-26).
+    expect(NOT_FOUND).toBe('release not found')
+    expect(state({ status: 1, stdout: '', stderr: 'release not found\n' })).toBe('none')
+    expect(state({ status: 1, stdout: '', stderr: 'release not found\r\n\r\n' })).toBe('none')
+    // GitHub could not be asked: never "none".
+    for (const answer of [
+      { status: 1, stdout: '', stderr: 'HTTP 502: Bad Gateway (https://api.github.com/graphql)\n' },
+      { status: 1, stdout: '', stderr: 'HTTP 403: API rate limit exceeded\n' },
+      { status: 1, stdout: '', stderr: 'error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com\n' },
+      { status: 4, stdout: '', stderr: 'To get started with GitHub CLI, please run:  gh auth login\n' },
+      { status: 1, stdout: '', stderr: '' },
+      // More than the one line, or the words inside another message.
+      { status: 1, stdout: '', stderr: 'release not found\nHTTP 500\n' },
+      { status: 1, stdout: '', stderr: 'could not say whether: release not found\n' },
+      // An exit code and an answer that do not fit together.
+      { status: 0, stdout: '', stderr: 'release not found\n' },
+      { status: 0, stdout: '', stderr: '' },
+      { status: 0, stdout: 'null\n', stderr: '' },
+      { status: 1, stdout: 'false\n', stderr: '' },
+      { status: null, stdout: '', stderr: 'release not found\n' },
+      { status: null, error: new Error('spawn gh ENOENT') },
+    ] as Answered[]) {
+      expect(() => state(answer), JSON.stringify(answer)).toThrow(/could not be (asked|started)/)
+    }
+    expect(() => state({ status: 1, stdout: '', stderr: 'HTTP 502: Bad Gateway\n' })).toThrow(/gh ended with 1 and said: HTTP 502: Bad Gateway/)
+  })
+
+  // A stand-in for gh, first in PATH. Windows cannot start a shell script as a program; the workflow runs
+  // this script on Linux only.
+  it.skipIf(process.platform === 'win32')('prints one word, and ends with an error when gh gives no answer', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'release-state-'))
+    const ask = (gh: string, ...args: string[]) => {
+      writeFileSync(join(dir, 'gh'), `#!/bin/sh\n${gh}\n`, { mode: 0o755 })
+      try {
+        const out = execFileSync(process.execPath, [join(ROOT, 'scripts', 'release-state.mjs'), ...args], {
+          env: { PATH: `${dir}:${process.env.PATH ?? ''}` },
+          encoding: 'utf8',
+          stdio: 'pipe',
+        })
+        return { status: 0, out, err: '' }
+      } catch (error) {
+        const failed = error as { status: number; stdout: string; stderr: string }
+        return { status: failed.status, out: failed.stdout, err: failed.stderr }
+      }
+    }
+    try {
+      // The stand-in answers only the exact question, so the arguments are checked too.
+      const only = (answer: string) => `[ "$*" = "release view v0.1.0 --json isDraft --jq .isDraft" ] || { echo "asked: $*" >&2; exit 9; }\n${answer}`
+      expect(ask(only('echo true'), 'v0.1.0')).toEqual({ status: 0, out: 'draft\n', err: '' })
+      expect(ask(only('echo false'), 'v0.1.0')).toEqual({ status: 0, out: 'published\n', err: '' })
+      expect(ask(only('echo "release not found" >&2; exit 1'), 'v0.1.0')).toEqual({ status: 0, out: 'none\n', err: '' })
+      const broken = ask(only('echo "HTTP 502: Bad Gateway" >&2; echo "::error::x" >&2; exit 1'), 'v0.1.0')
+      expect(broken.status).toBe(1)
+      // Nothing on standard output: the workflow reads it as the answer.
+      expect(broken.out).toBe('')
+      expect(broken.err).toMatch(/^::error::GitHub could not be asked about the release \(gh ended with 1 and said: HTTP 502: Bad Gateway \/ : :error: :x\)\. Run the job again\.\n$/)
+      expect(ask(only('echo true'), 'v0.1.1').status).toBe(1)
+      // A tag is one argument, and never an option of gh.
+      expect(ask('echo true').status).toBe(2)
+      expect(ask('echo true', '--help').status).toBe(2)
+      expect(ask('echo true', 'v0.1.0', 'v0.1.1').status).toBe(2)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('release-notes', () => {
+  const read = (...p: string[]) => readFileSync(join(ROOT, ...p), 'utf8')
+  const words = (text: string) => text.split(/\s+/).filter((word) => word !== '')
+
+  it('joins the wrapped lines of the real 0.1.0 entry: every word stays, every list stays a list', async () => {
+    const { joinWrappedLines } = await releaseNotes()
+    const { changelogNotes } = await latestJson()
+    const entry = changelogNotes(read('CHANGELOG.md'), '0.1.0')!
+    const joined = joinWrappedLines(entry)
+    // The entry is wrapped, so there is something to join.
+    expect(entry.split('\n').length).toBeGreaterThan(joined.split('\n').length + 20)
+    // Only line breaks changed.
+    expect(words(joined)).toEqual(words(entry))
+    expect(joined).not.toMatch(/[ \t]\n|\n[ \t]| {2}/)
+    // Every list item of the entry starts a line of its own, in the same order, and none was added.
+    const items = (text: string) => text.split('\n').filter((line) => line.startsWith('- '))
+    expect(items(entry).length).toBeGreaterThan(20)
+    expect(items(joined)).toHaveLength(items(entry).length)
+    items(entry).forEach((item, i) => expect(items(joined)[i]!.startsWith(item.trimEnd()), item).toBe(true))
+    // A block between two empty lines is one paragraph on one line, or list items with one line each.
+    const blocks = joined.split(/\n{2,}/)
+    expect(entry.split(/\n{2,}/)).toHaveLength(blocks.length)
+    for (const block of blocks) {
+      const lines = block.split('\n')
+      if (lines.length > 1) for (const line of lines) expect(line.startsWith('- '), line.slice(0, 60)).toBe(true)
+      else expect(block.startsWith('- ') || /^[*A-Z]/.test(block), block.slice(0, 60)).toBe(true)
+    }
+    expect(blocks[0]).toMatch(/^\*\*The first version: .* that you can restore from\.\*\*$/)
+    expect(blocks).toContain('What each system does:')
+    expect(blocks).toContain('Known limits:')
+    // Done twice it changes nothing more.
+    expect(joinWrappedLines(joined)).toBe(joined)
+  })
+
+  it('joins nothing across a list item, a heading, a table, a quote or a code block', async () => {
+    const { joinWrappedLines } = await releaseNotes()
+    const source = [
+      '**A summary that is',
+      'wrapped.**',
+      '',
+      '### A heading',
+      'Text right below it,',
+      'on two lines.',
+      '## Another heading',
+      '',
+      '- One item',
+      '  that goes on',
+      'and on, lazily.',
+      '- A second item',
+      '  - A nested item',
+      '    with a second line',
+      '  - Another nested item',
+      '',
+      '  A second paragraph of the second item,',
+      '  wrapped.',
+      '',
+      '1. First',
+      '   step.',
+      '2. Second step.',
+      '10) Tenth step',
+      '    goes on.',
+      '',
+      'Before a fence:',
+      '```bash',
+      'gh release view',
+      '  --json isDraft',
+      '```',
+      'After the fence,',
+      'wrapped.',
+      '',
+      '    indented code',
+      '    stays as it is',
+      '',
+      '| File | Size |',
+      '| --- | --- |',
+      '| a | 1 |',
+      'A line with a | pipe',
+      'is left alone.',
+      '',
+      '> A quote',
+      '> on two lines.',
+      'Text after it.',
+      '',
+      'A line that ends with a break  ',
+      'keeps it.',
+      'And one with a backslash\\',
+      'too.',
+      '',
+      '* * *',
+      'Text',
+      '---',
+      '<details>',
+      'html',
+      '</details>',
+      '[a link]: https://example.com',
+    ]
+    const joined = joinWrappedLines(source.join('\n'))
+    expect(joined.split('\n')).toEqual([
+      '**A summary that is wrapped.**',
+      '',
+      '### A heading',
+      'Text right below it, on two lines.',
+      '## Another heading',
+      '',
+      '- One item that goes on and on, lazily.',
+      '- A second item',
+      '  - A nested item with a second line',
+      '  - Another nested item',
+      '',
+      '  A second paragraph of the second item, wrapped.',
+      '',
+      '1. First step.',
+      '2. Second step.',
+      '10) Tenth step goes on.',
+      '',
+      'Before a fence:',
+      '```bash',
+      'gh release view',
+      '  --json isDraft',
+      '```',
+      'After the fence, wrapped.',
+      '',
+      '    indented code',
+      '    stays as it is',
+      '',
+      '| File | Size |',
+      '| --- | --- |',
+      '| a | 1 |',
+      'A line with a | pipe',
+      'is left alone.',
+      '',
+      '> A quote',
+      '> on two lines.',
+      'Text after it.',
+      '',
+      'A line that ends with a break  ',
+      'keeps it. And one with a backslash\\',
+      'too.',
+      '',
+      '* * *',
+      'Text',
+      '---',
+      '<details>',
+      'html',
+      '</details>',
+      '[a link]: https://example.com',
+    ])
+    expect(words(joined)).toEqual(words(source.join('\n')))
+    // Line ends of Windows, and a text that is one line already.
+    expect(joinWrappedLines('a\r\nb\r\n\r\n- c\r\n  d\r\n')).toBe('a b\n\n- c d\n')
+    expect(joinWrappedLines('One line.')).toBe('One line.')
+    expect(joinWrappedLines('')).toBe('')
+  })
+
+  it('says first which file is for which system, then what the changelog says', async () => {
+    const { releaseNotes: notes, releaseFiles, whichFile, joinWrappedLines, SYSTEMS } = await releaseNotes()
+    const { changelogNotes, packages } = await latestJson()
+    const changelog = read('CHANGELOG.md')
+    const text = notes({ version: V, changelog })!
+    const block = whichFile(V)
+    expect(text.startsWith(`### Which file is for which system\n\n- **${SYSTEMS.macos}:** \`SpiderCleaner_${V}_universal.dmg\`\n`)).toBe(true)
+    expect(text).toBe(`${block}\n\n### What is in this version\n\n${joinWrappedLines(changelogNotes(changelog, V)!)}\n`)
+    // The seven files the draft job asks for, each named once, and no other file.
+    const files = releaseFiles(V)
+    const asked = /- name: Check the files\n {8}run: \|\n {10}cd "\$FILES"\n {10}for f in ([^;]+); do\n/.exec(readFileSync(join(ROOT, '.github', 'workflows', 'release.yml'), 'utf8'))?.[1] ?? ''
+    const names = asked.split(/[\s\\]+/).filter((part) => part !== '').map((part) => part.replace(/^"|"$/g, '').replace('${VERSION}', V))
+    expect(names).toHaveLength(7)
+    expect(Object.values(files).sort()).toEqual([...names].sort())
+    const named = [...block.matchAll(/`([^`]+)`/g)].map((m) => m[1]!)
+    expect(named.sort()).toEqual([...names].sort())
+    // The packages of the updater have the names the update list is written from.
+    for (const [kind, name] of [['nsis', files.exe], ['appimage', files.appImage], ['deb', files.deb], ['app', files.app]] as const) {
+      expect(packages(V).find((p) => p.kind === kind)!.pattern.test(name), name).toBe(true)
+    }
+    // The file to download for each system, and the two nobody needs to download.
+    const line = (start: string) => block.split('\n').find((l) => l.startsWith(start)) ?? ''
+    expect(line(`- **${SYSTEMS.macos}:**`)).toContain(files.dmg)
+    expect(line(`- **${SYSTEMS.windows}:**`)).toContain(files.exe)
+    expect(line(`- **${SYSTEMS.windows}:**`)).toMatch(/not code signed, .*SmartScreen.*"More info", then "Run anyway"/)
+    expect(line(`- **${SYSTEMS.linux}:**`)).toMatch(new RegExp(`${files.deb.replaceAll('.', '\\.')}.*without installing.*${files.appImage.replaceAll('.', '\\.')}`))
+    expect(line(`- \`${files.sums}\``)).toContain('to check a download')
+    expect(line(`- \`${files.latest}\``)).toBe(`- \`${files.latest}\` and \`${files.app}\` are for the app's own updater. You do not need to download them.`)
+    // The systems in the words of the README's table, so the two cannot drift apart.
+    const readme = read('README.md')
+    for (const system of Object.values(SYSTEMS)) expect(readme, system).toContain(`| ${system} |`)
+    expect(block).not.toContain('\u2014')
+    // No part for the version: nothing, and a name that is no version is refused.
+    expect(notes({ version: '9.9.9', changelog })).toBeUndefined()
+    expect(() => notes({ version: 'v0.1.0', changelog })).toThrow(/Not a release version/)
+  })
+
+  it('is what the draft job writes the text of the release with, and leaves the update list alone', () => {
+    const release = read('.github', 'workflows', 'release.yml')
+    const draft = /\n  draft:\n([^]*)$/.exec(release)?.[1] ?? ''
+    expect(draft).toContain('node scripts/release-notes.mjs --version "$VERSION" --changelog CHANGELOG.md --out "$RUNNER_TEMP/notes.md"\n')
+    expect(draft).toContain('--notes-file "$RUNNER_TEMP/notes.md"')
+    // The job has the changelog: it checks the repository out.
+    expect(draft).toContain('uses: actions/checkout@')
+    // The notes the app's updater gets are still the changelog entry as it is written.
+    expect(/\n  sign:\n([^]*?)\n  draft:\n/.exec(release)?.[1]).toContain('--changelog CHANGELOG.md --out "$PACKAGES/latest.json"')
+    expect(readFileSync(join(ROOT, 'scripts', 'latest-json.mjs'), 'utf8')).not.toContain('release-notes')
+    // By hand, as the workflow calls it.
+    const dir = mkdtempSync(join(tmpdir(), 'release-notes-'))
+    try {
+      const run = (...args: string[]) => execFileSync(process.execPath, [join(ROOT, 'scripts', 'release-notes.mjs'), ...args], { cwd: ROOT, encoding: 'utf8', stdio: 'pipe' })
+      expect(run('--version', V, '--changelog', join(ROOT, 'CHANGELOG.md'), '--out', join(dir, 'notes.md'))).toBe('')
+      const written = readFileSync(join(dir, 'notes.md'), 'utf8')
+      expect(written.startsWith('### Which file is for which system\n')).toBe(true)
+      expect(written).toContain('\n### What is in this version\n\n**The first version: ')
+      expect(run('--version', V)).toBe(written)
+      expect(() => run('--version', '9.9.9')).toThrow(/has no part for version 9\.9\.9/)
+      expect(() => run('--out', join(dir, 'x.md'))).toThrow(/usage: release-notes\.mjs/)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
     }
   })
 })

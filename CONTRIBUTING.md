@@ -36,7 +36,9 @@ computer. It works on made-up applications in a test folder below its own data f
 
 ## Check your change
 
-The same commands CI runs (`.github/workflows/ci.yml`):
+The same commands CI runs for your pull request (`.github/workflows/ci.yml`). A pull request that changes
+only texts, the website or pictures skips the builds there and runs the tests of the interface, the lint
+and the audit:
 
 ```bash
 cd desktop

@@ -1,8 +1,16 @@
 name: CI
 
-# Runs on every push to a branch and every pull request, with no path filter. A tag starts no run: its commit
-# was tested when it was pushed to main, and the release workflow asks for that run.
-# - test (Ubuntu, macOS, Windows): frontend type check, unit tests and build, then rustfmt (Ubuntu only),
+# Runs on every push to main and on every pull request. A push to another branch starts no run of its own:
+# the pull request of that branch does, so a branch with a pull request (every branch of Dependabot) is
+# tested once and not twice. A tag starts no run: the release workflow asks for a full run of the tagged
+# commit.
+# - changes: finds out whether code changed since the last commit that CI tested in full
+#   (scripts/ci-changes.mjs). When only texts, the website or pictures changed, the builds and the tests on
+#   real systems are skipped: test, real-macos, real-linux, real-linux-app, real-windows, and the window
+#   measurement. These jobs always run then: changes, texts, lint, audit, and the website measurement when
+#   Website/ changed. Such a run is green, and it is not a full run: the release workflow does not accept it
+#   (scripts/ci-full-run.mjs). "Run workflow" (manual) always runs everything, for any commit.
+# - test (Ubuntu, macOS on Intel, Windows): frontend type check, unit tests and build, then rustfmt (Ubuntu only),
 #   clippy and cargo test for the whole workspace (crates/ and desktop/src-tauri), and the crates that have
 #   code only a release build contains once more as a release build. On Windows some tests make symbolic
 #   links: a hosted runner may (it works as an administrator), a normal account needs Developer Mode.
@@ -17,12 +25,18 @@ name: CI
 #   container image with the sample backend (desktop/tests/window-measure.mjs). It measures a browser, not
 #   the web view of each system. The same job measures the website (Website/) at every width from 320 to
 #   1440 px (scripts/website-measure.mjs).
+# - texts: the tests of the interface, on Ubuntu only. Some of them read the README, the guides and the
+#   website and hold them to the facts (desktop/tests/public-pages.test.ts, release-scripts.test.ts), so
+#   they also run when only a text changed and the test job is skipped.
 # - lint: actionlint over the workflow files, shellcheck over the scripts the real tests use.
-# - audit: cargo audit and npm audit (runtime dependencies) on every run and weekly; the weekly run opens one
-#   issue when it finds an advisory.
+# - audit: cargo audit and npm audit (runtime dependencies) on every run and weekly, with the read-only token.
+# - audit-issue: only in the weekly run, and only when an audit found an advisory. It opens one issue. It is
+#   the one job of this workflow with a token that can write (issues only).
+# Node: the version in .node-version, for every job that sets Node up. The jobs changes, lint and audit use
+# the Node of the runner image, and window-layout the Node of the Playwright image.
 on:
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
   schedule:
     - cron: '17 5 * * 1'
@@ -41,20 +55,60 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # Code or only texts: the answer every heavy job below asks for. It compares this commit with the nearest
+  # earlier commit that has a full CI run that passed, so code whose run failed or was cancelled is still
+  # tested when a push of texts follows it. When it cannot tell, the answer is "code". When this job fails,
+  # the jobs that need it are skipped and the run is red. The weekly run only audits: this job and all that
+  # need it are skipped then.
+  changes:
+    name: What changed (code or only texts)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # To ask which earlier runs of this workflow passed, and with which jobs.
+      actions: read
+    outputs:
+      code: ${{ steps.changes.outputs.code }}
+      website: ${{ steps.changes.outputs.website }}
+    steps:
+      # The whole history: the commit to compare with may lie many commits back.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # Node and gh are part of the runner image. The script uses nothing but Node's own modules.
+      - name: Code, or only texts
+        id: changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci-changes.mjs
+
   test:
     name: Test (${{ matrix.os }})
-    if: github.event_name != 'schedule'
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ${{ matrix.os }}
-    # Long on purpose until a first run was timed: from an empty cache this job compiles the workspace as a
-    # debug build and then nine packages once more as a release build (one codegen unit and link-time
-    # optimisation, Cargo.toml). Nobody has measured that on a hosted Windows runner. Lower it when the
-    # first runs show the real numbers (docs/releasing.md, "The first runs on GitHub").
-    timeout-minutes: 120
+    # Measured in the three runs of 2026-12-25 (one from an empty cache, two with the cache): Ubuntu 11 and
+    # 4 minutes, Windows 21 and 11 to 16 minutes, macOS on Apple silicon 14 and 7 minutes. The slowest step
+    # is the release build (one codegen unit and link-time optimisation, Cargo.toml). Twice the slowest
+    # measured time would be 45 minutes. It stays at 60 for now: the three systems share this one limit, and
+    # the Intel macOS runner is new here and was never timed. Lower it to 45 when one run from an empty
+    # cache and one with the cache were timed on it.
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        # ubuntu-latest is Ubuntu 26.04 and macos-26 is Apple silicon (runner-images, checked 2026-12-24).
-        os: [ubuntu-latest, macos-26, windows-latest]
+        # ubuntu-latest is Ubuntu 26.04. macos-26-intel is macOS 26 on Intel (x64), and macos-26 would be
+        # Apple silicon (actions/runner-images README, checked 2026-12-26).
+        # Why Intel here: on 2026-12-25 this repository asked for an Apple silicon runner 15 times, and 6 of
+        # those jobs were cancelled by GitHub after 15 minutes in the queue ("The job was not acquired by
+        # Runner of type hosted", with GitHub's notice about macOS arm64 capacity). This job was among them
+        # four times. So this job, the long one, tests the x86_64 half of the universal Mac app, which
+        # nothing else tests, and the short job real-macos below tests the arm64 half. A run asks for one
+        # Apple silicon runner and not for two. Not measured: whether Intel runners are easier to get.
+        os: [ubuntu-latest, macos-26-intel, windows-latest]
     defaults:
       run:
         shell: bash
@@ -71,7 +125,7 @@ jobs:
             libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26
+          node-version-file: .node-version
           cache: npm
           cache-dependency-path: desktop/package-lock.json
       # The version comes from rust-toolchain.toml. rustfmt and clippy are added here in case the file does not
@@ -84,9 +138,14 @@ jobs:
           cargo --version
       # cache-on-failure: what was compiled is kept when a later step fails, so a failed first run does not
       # start from nothing again.
+      # save-if: only a run on main saves a cache. A pull request reads the cache of main and saves none: a
+      # cache saved for a pull request can be read by that pull request only, and the repository has 10 GB
+      # for all caches (the three caches of this job were 3 GB on 2026-12-25). When that is full GitHub
+      # removes the caches used longest ago, and those could be the ones of main.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           cache-on-failure: true
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: npm ci
         working-directory: desktop
       - run: npm run typecheck
@@ -227,11 +286,14 @@ jobs:
   # The author's test by hand of the released 0.1.0 showed "Put Back". The other two are still not seen.
   real-macos:
     name: Real macOS (dummy application to the Trash)
-    if: github.event_name != 'schedule'
-    # macos-26 is Apple silicon (runner-images, checked 2026-12-24).
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    # macos-26 is Apple silicon (actions/runner-images README, checked 2026-12-26). It stays here: this is
+    # the only job that runs the arm64 code on a real macOS, and it is short. The test job is on Intel.
     runs-on: macos-26
-    # A release build from an empty cache. Not timed on a hosted runner yet: see the test job.
-    timeout-minutes: 60
+    # Measured on 2026-12-25: 88 seconds from an empty cache, 48 and 59 seconds with the cache. The time
+    # a job waits for a runner does not count.
+    timeout-minutes: 10
     defaults:
       run:
         shell: bash
@@ -249,6 +311,8 @@ jobs:
         with:
           key: real-macos
           cache-on-failure: true
+          # Only a run on main saves a cache: see the test job.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: What the runner is
         run: |
           sw_vers
@@ -299,10 +363,12 @@ jobs:
   # The same script runs by hand: crates/adapter-linux/tests/real/run.sh
   real-linux:
     name: Real Linux (${{ matrix.image }})
-    if: github.event_name != 'schedule'
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     # No build cache here: the release test build is compiled in a container on every run.
-    timeout-minutes: 60
+    # Measured on 2026-12-25, three runs of three images: 146 to 190 seconds.
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -324,10 +390,12 @@ jobs:
   # The same script runs by hand: scripts/real-linux-app.sh
   real-linux-app:
     name: Real Linux (apt flow through the app, container)
-    if: github.event_name != 'schedule'
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     # No build cache here either: the app's release test build is compiled in the container on every run.
-    timeout-minutes: 75
+    # Measured on 2026-12-25: 330, 313 and 283 seconds.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -347,10 +415,11 @@ jobs:
   # of the crate, and cargo builds examples only for a whole test run of the package.
   real-windows:
     name: Real Windows (dummy applications)
-    if: github.event_name != 'schedule'
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: windows-latest
-    # A release build from an empty cache. Not timed on a hosted runner yet: see the test job.
-    timeout-minutes: 60
+    # Measured on 2026-12-25: 160 seconds from an empty cache, 133 seconds with the cache.
+    timeout-minutes: 10
     defaults:
       run:
         shell: bash
@@ -367,6 +436,8 @@ jobs:
         with:
           key: real-windows
           cache-on-failure: true
+          # Only a run on main saves a cache: see the test job.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: cargo test (Windows adapter and winsys, release build, real tests)
         env:
           SPIDERCLEANER_REAL_TESTS: throwaway-machine
@@ -386,17 +457,22 @@ jobs:
   # The digest is the one of the image index: docker buildx imagetools inspect <image>:<tag>
   # What it does not show: the web view of each system (WebKitGTK, WKWebView, WebView2) and a screen reader.
   # The website is measured in the same job, with the same browser and library
-  # (scripts/website-measure.mjs): both pages at every width from 320 to 1440 px. No sideways scroll, a
+  # (scripts/website-measure.mjs): every page at every width from 320 to 1440 px. No sideways scroll, a
   # header in one row with nothing on top of another thing, no text cut, no table wider than the page.
   # It is a step here and not a job of its own, so the release gate asks for it with this job. The job's
   # name stays as it is: the gate in release.yml looks for the name.
-  # The workflow Website (pages.yml) publishes on a push to main without waiting for this job. A finding
-  # here means the page that is already public has the fault: fix it with the next push.
+  # The workflow Website (pages.yml) publishes on a push to main without waiting for this job: it runs only
+  # the tests that hold the pages to facts before it publishes. A finding of the measurement here means the
+  # page that is already public has the fault: fix it with the next push.
+  # When only texts changed, the window is not measured (its three steps are skipped), and the job runs
+  # at all only when Website/ changed. In a full run both are measured.
   window-layout:
     name: Window layout (small window and 200 percent)
-    if: github.event_name != 'schedule'
+    needs: changes
+    if: needs.changes.outputs.code == 'true' || needs.changes.outputs.website == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Measured on 2026-12-25: 232 to 244 seconds, most of it the download of the image.
+    timeout-minutes: 10
     container:
       # Playwright v1.66.1 (the newest stable, looked up 2026-12-25). It brings Node 26, as the test job uses.
       image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
@@ -412,8 +488,10 @@ jobs:
         with:
           persist-credentials: false
       - run: npm ci
+        if: needs.changes.outputs.code == 'true'
         working-directory: desktop
       - name: The interface with the sample backend
+        if: needs.changes.outputs.code == 'true'
         working-directory: desktop
         run: npx vite build --mode mock --outDir "$RUNNER_TEMP/mock"
       # Only the library, exactly the version of the image. It downloads no browser and runs no script.
@@ -424,6 +502,7 @@ jobs:
           "playwright-core@$PLAYWRIGHT_VERSION"
       # RUNNER_TEMP from the shell: inside a container the runner.temp of an expression is the path outside.
       - name: Measure the window
+        if: needs.changes.outputs.code == 'true'
         working-directory: desktop
         run: PLAYWRIGHT_CORE="$RUNNER_TEMP/playwright/" node tests/window-measure.mjs "$RUNNER_TEMP/mock" "$RUNNER_TEMP/measure"
       # It runs when the window had a finding too: the two measurements do not depend on each other.
@@ -431,10 +510,34 @@ jobs:
         if: ${{ !cancelled() && steps.playwright.outcome == 'success' }}
         run: PLAYWRIGHT_CORE="$RUNNER_TEMP/playwright/" node scripts/website-measure.mjs Website "$RUNNER_TEMP/website-measure"
 
+  # The tests of the interface once more, on Ubuntu only and with no build. It is the one place where the
+  # tests that read the README, the guides, the website and the workflows run when only a text changed.
+  # In a full run the test job runs the same tests on three systems. This job runs then too, so that
+  # every job of a full run is green and none is skipped.
+  texts:
+    name: Texts and pages (the tests that read them)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+        working-directory: desktop
+      - run: npm test
+        working-directory: desktop
+
   lint:
     name: Lint workflows
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
+    # Measured on 2026-12-25: 6 to 7 seconds.
     timeout-minutes: 5
     env:
       # actionlint v1.7.12 (commit 914e7df21a07ef503a81201c76d2b11c789d3fca). The checksum is the one of
@@ -458,18 +561,25 @@ jobs:
       - name: shellcheck
         run: shellcheck crates/adapter-linux/tests/real/*.sh scripts/*.sh
 
+  # The token of this job can only read. It installs a tool through an action of another project and reads
+  # the lock files of every pull request, so it gets nothing it could write with. The weekly issue is
+  # opened by the next job.
   audit:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Measured on 2026-12-25: 15 to 19 seconds.
+    timeout-minutes: 10
     permissions:
       contents: read
-      # The weekly run opens an issue when it finds an advisory.
-      issues: write
+    outputs:
+      # "true" only when an audit itself ended with an error, which is how both report an advisory. When
+      # the tool could not be installed or the advisory database could not be fetched, the job fails and
+      # this stays "false": cargo audit did not run then (its outcome is "skipped").
+      advisory: ${{ steps.cargo.outcome == 'failure' || steps.npm.outcome == 'failure' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
+      - uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
         with:
           tool: cargo-audit
       # The advisory database is fetched first, so a fetch failure does not count as an advisory below.
@@ -486,18 +596,34 @@ jobs:
         if: always()
         working-directory: desktop
         run: npm audit --omit=dev --audit-level=moderate
-      # Only when an audit itself failed (not an install or advisory-database fetch failure). One open issue at a
-      # time: a later weekly failure with the issue still open adds nothing.
+
+  # The weekly run only, and only when an audit found an advisory (not when the tool or the advisory
+  # database could not be fetched). One open issue at a time: a later weekly failure with the issue still
+  # open adds nothing. This job checks nothing out and runs nothing but gh. Its token can write issues and
+  # nothing else. In a run for a push or a pull request it is skipped, and the release gate does not ask
+  # for it (scripts/ci-full-run.mjs).
+  audit-issue:
+    name: Weekly audit issue (only for an advisory)
+    needs: audit
+    if: always() && github.event_name == 'schedule' && needs.audit.outputs.advisory == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
       - name: Open an issue for the advisory
-        if: >-
-          always() && github.event_name == 'schedule' &&
-          (steps.cargo.outcome == 'failure' || steps.npm.outcome == 'failure')
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           title="Security audit: vulnerable dependency"
+          body="The weekly \`cargo audit\` / \`npm audit --omit=dev\` found an advisory: $RUN_URL"
           open="$(gh issue list --state open --search "\"$title\" in:title" --json number --jq 'length')"
           if [ "$open" != "0" ]; then echo "An audit issue is already open"; exit 0; fi
-          gh issue create --title "$title" --body "The weekly \`cargo audit\` / \`npm audit --omit=dev\` found an advisory: $RUN_URL"
+          # With the label "security". gh refuses a label the repository does not have, before it opens
+          # anything. The advisory must be reported all the same, so the issue is then opened without it.
+          if ! gh issue create --title "$title" --body "$body" --label security; then
+            echo "::warning::The issue could not be opened with the label \"security\". Opening it without a label."
+            gh issue create --title "$title" --body "$body"
+          fi

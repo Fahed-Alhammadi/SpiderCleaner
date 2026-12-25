@@ -7,8 +7,12 @@ name: Release
 # - check: the tag must be "v" + the version in Cargo.toml, desktop/package.json and the lock files, and
 #   CHANGELOG.md must have a part for it (scripts/release-version.mjs). The workflow never rewrites a version.
 #   On a tag it also asks that the About links are on and the third-party notices are there, that this
-#   repository is the one the app asks for updates, that the commit is on main, and that a push run of the
-#   CI workflow passed for it with every testing job (not the weekly run, which only audits).
+#   repository is the one the app asks for updates, that the commit is on main, and that the CI workflow
+#   ran in full for it and passed: a run for a push or a run started by hand, with every job passed and
+#   none skipped (scripts/ci-full-run.mjs). The weekly run, which only audits, does not count, and neither
+#   does the run of a push that changed only texts, which skips the builds and the real tests.
+#   Before all of that it asks whether the tag already has a published release, and stops if so
+#   (scripts/release-state.mjs): a run that is started again after the release must build and sign nothing.
 # - build: the Tauri app for Windows x64 (NSIS, for the current user, not code signed) and Linux x64 (AppImage
 #   and .deb, built on Ubuntu 24.04, the oldest system the app supports, so they also run on Ubuntu 26.04 and
 #   Debian 13). No secrets and no environment: build scripts, proc-macros, npm build tools and the AppImage
@@ -26,7 +30,15 @@ name: Release
 #   UPDATE_SIGNING_KEY (scripts/tauri-update-key.mjs, which refuses a key that does not match
 #   plugins.updater.pubkey in tauri.conf.json).
 # - draft (tags only): the one job with a write token. It makes the draft release, uploads the files, downloads
-#   them again and checks them once more.
+#   them again and checks them once more. The text of the release says first which file is for which system,
+#   then what the changelog says about the version (scripts/release-notes.mjs).
+#
+# Node is the version in .node-version, the same in every job, so one release is built with one Node.
+# Artifacts: the packages are kept 3 days (long enough to run a failed job again), the signed set 7 days.
+# Each upload replaces an artifact of the same name, so "Re-run all jobs" does not stop at an upload.
+# Time limits: about three times the slowest run of 2026-12-25 (the dry run and the run of v0.1.0, both
+# without a build cache): build 5 to 7 minutes, macos 9 to 11, macos-package 1.5, check, sign and draft
+# under one minute. The time a job waits for a runner does not count.
 #
 # "Run workflow" (manual) is a dry run at the version in Cargo.toml: the same builds (the Mac app not
 # Developer ID signed), signed for the updater with a throwaway key, latest.json written and checked, all kept
@@ -55,7 +67,7 @@ jobs:
   check:
     name: Check the version
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
     permissions:
       contents: read
       # To ask whether the CI workflow passed for this commit.
@@ -68,7 +80,25 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26
+          node-version-file: .node-version
+      # A tag whose release is published is done. When its run is started again ("Re-run all jobs" is
+      # offered for 30 days), nothing may be built, sent to Apple or signed with the update key a second
+      # time: it would leave a second set of validly signed packages of the same version with other bytes.
+      # A draft left by an earlier attempt does not stop the run here, whether this read-only token can see
+      # it or not. The draft job asks again with its own token and replaces it.
+      - name: The tag has no published release yet
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          state="$(node scripts/release-state.mjs "$TAG")" || exit 1
+          if [ "$state" = published ]; then
+            echo "::error::Release $TAG is already published. Nothing is built again. Publish a new version instead."
+            exit 1
+          fi
+          echo "Release $TAG: $state"
       - name: The tag, Cargo.toml, package.json and the changelog agree
         id: version
         env:
@@ -86,6 +116,7 @@ jobs:
           echo "Version $version" >> "$GITHUB_STEP_SUMMARY"
       # A release is cut from main, and only from a commit whose checks passed (ci.yml: tests on three
       # systems and the adapters against real systems). Push the commit, wait for CI, then push the tag.
+      # When that push changed only texts, CI skipped the builds: start it by hand for main first.
       - name: The commit is on main and CI passed for it
         if: github.event_name == 'push'
         env:
@@ -98,48 +129,42 @@ jobs:
             identical | behind) ;;
             *) echo "::error::The tagged commit is not on $DEFAULT_BRANCH (compare says: $status)"; exit 1 ;;
           esac
-          # Only a run for a push counts. The weekly run of ci.yml has the newest commit of main as its
-          # commit too, runs nothing but the audit, and still ends as a success.
-          run="$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --event push --status success \
-            --json databaseId --jq '.[0].databaseId // empty')"
-          if [ -z "$run" ]; then
-            echo "::error::No successful push run of ci.yml for $GITHUB_SHA. Wait for CI on main, then run this again."
+          # A run for a push, or a run started by hand ("Run workflow" of ci.yml), counts. The weekly run
+          # has the newest commit of main as its commit too, runs nothing but the audit, and still ends as
+          # a success. A run for a pull request tested another commit.
+          runs="$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --status success --limit 50 \
+            --json databaseId,event \
+            --jq '.[] | select(.event == "push" or .event == "workflow_dispatch") | .databaseId')"
+          if [ -z "$runs" ]; then
+            echo "::error::No successful run of ci.yml for $GITHUB_SHA. Wait for CI on main, then run this again."
             exit 1
           fi
-          # And in that run every job that tests must have run and passed. The number is how many jobs
-          # of that name ci.yml has (its matrix). A skipped job is not a pass.
-          gh api --paginate "repos/$GH_REPO/actions/runs/$run/jobs?per_page=100" \
-            --jq '.jobs[] | "\(.conclusion)\t\(.name)"' > "$RUNNER_TEMP/ci-jobs.txt"
-          cat "$RUNNER_TEMP/ci-jobs.txt"
-          failed=0
-          tab="$(printf '\t')"
-          while IFS='|' read -r count name; do
-            found="$(grep -c -F "success${tab}${name}" "$RUNNER_TEMP/ci-jobs.txt" || true)"
-            if [ "$found" -lt "$count" ]; then
-              echo "::error::CI run $run: \"$name\" passed $found times, expected $count"
-              failed=1
+          # And in one of them every job must have run and passed. A skipped job is not a pass: the run
+          # of a push that changed only texts skips the builds and the real tests, and is green.
+          # scripts/ci-full-run.mjs has the list of the jobs and how often each must have passed.
+          full=""
+          for run in $runs; do
+            gh api --paginate "repos/$GH_REPO/actions/runs/$run/jobs?per_page=100" \
+              --jq '.jobs[] | "\(.conclusion)\t\(.name)"' > "$RUNNER_TEMP/ci-jobs-$run.txt"
+            echo "CI run $run:"
+            cat "$RUNNER_TEMP/ci-jobs-$run.txt"
+            if node scripts/ci-full-run.mjs "$RUNNER_TEMP/ci-jobs-$run.txt"; then
+              full="$run"
+              break
             fi
-          done <<'JOBS'
-          3|Test (
-          1|Real macOS (
-          4|Real Linux (
-          1|Real Linux (apt flow
-          1|Real Windows (
-          1|Window layout (
-          1|Lint workflows
-          1|audit
-          JOBS
-          if grep -v -E "^(success|skipped)${tab}" "$RUNNER_TEMP/ci-jobs.txt"; then
-            echo "::error::CI run $run has a job that did not pass"
-            failed=1
+            echo "CI run $run is not a full run that passed."
+          done
+          if [ -z "$full" ]; then
+            echo "::error::No CI run of $GITHUB_SHA in which every job ran and passed. If the last push changed only texts, start CI by hand (gh workflow run ci.yml --ref main), wait for green, then run this again."
+            exit 1
           fi
-          [ "$failed" = 0 ]
+          echo "CI run $full ran every job and all passed."
 
   build:
     name: Build ${{ matrix.name }}
     needs: check
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    timeout-minutes: 30
     strategy:
       fail-fast: false # see every failing target; sign and draft still need all of them
       matrix:
@@ -170,7 +195,7 @@ jobs:
             libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils desktop-file-utils
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26
+          node-version-file: .node-version
       # The version comes from rust-toolchain.toml. No build cache: a release is built from nothing.
       - name: Rust toolchain
         run: |
@@ -235,10 +260,14 @@ jobs:
           name: desktop-${{ matrix.name }}
           path: ${{ runner.temp }}/packages
           if-no-files-found: error
+          # Needed only until the sign job has run, or for a failed job that is run again within days.
+          retention-days: 3
+          overwrite: true
 
   # Two jobs for the Mac, so that the Developer ID certificate and the App Store Connect key are never
-  # present while code of other people runs. `macos` builds (npm install scripts, cargo build scripts,
-  # proc-macros and the Tauri CLI run there) with no environment and no secret. `macos-package` signs,
+  # present while code of other people runs. `macos` builds (the npm build tools, the Tauri CLI, cargo build
+  # scripts and proc-macros run there) with no environment and no secret. npm runs no install script of a
+  # package there: desktop/package.json allows none ("allowScripts"). `macos-package` signs,
   # notarizes and packs what was built: it checks nothing out and runs only tools of macOS itself.
   macos:
     name: Build macOS (universal, unsigned)
@@ -246,8 +275,15 @@ jobs:
     # macos-26 is Apple silicon with Xcode 26 (runner-images, checked 2026-12-25). The app has no Swift and no
     # app extension and is not sent to the App Store: it needs the linker here, and codesign, notarytool and
     # stapler in the next job.
+    # Finding of 2026-12-26, not acted on: this job and macos-package could run on macos-26-intel as well.
+    # Both Rust targets are added below and the universal app is cross-compiled either way, the Intel image
+    # has the same Xcode (26.6 by default) and the same macOS, the Tauri CLI has an x64 build, and
+    # macos-package calls only tools of macOS that exist on both. Nothing here asks for arm64. On 2026-12-25
+    # this job was cancelled twice for a missing Apple silicon runner and macos-package waited 10 minutes
+    # twice. The runner stays as it is until a dry run on Intel was timed and its app compared: the
+    # environment a release is built in is not changed without a trial. The owner decides.
     runs-on: macos-26
-    timeout-minutes: 90
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
@@ -259,7 +295,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26
+          node-version-file: .node-version
       # The version comes from rust-toolchain.toml; the two Mac targets are added to it.
       - name: Rust toolchain
         run: |
@@ -300,12 +336,18 @@ jobs:
           path: ${{ runner.temp }}/unsigned
           if-no-files-found: error
           retention-days: 3
+          overwrite: true
 
   macos-package:
     name: Sign and pack macOS
     needs: [check, macos]
     runs-on: macos-26
-    timeout-minutes: 60
+    # 1.5 minutes when Apple answers at once. The limit must be longer than the waiting the steps allow
+    # themselves, so that a slow day ends with the step's own clear error and not with a job that was cut
+    # off: two notarizations of up to 30 minutes each, the stapler up to 100 seconds twice, hdiutil up to
+    # five tries. The notarytool limits stay at 30 minutes: Apple is sometimes slow, and a shorter wait
+    # would fail a release that would have passed.
+    timeout-minutes: 75
     # Tag runs only: the environment holds the signing certificate and the App Store Connect key. A manual run
     # packs the app as it was built, not signed and not notarized.
     environment: ${{ github.event_name == 'push' && 'desktop-release' || '' }}
@@ -462,12 +504,15 @@ jobs:
           name: desktop-macos
           path: ${{ runner.temp }}/packages
           if-no-files-found: error
+          # Needed only until the sign job has run, or for a failed job that is run again within days.
+          retention-days: 3
+          overwrite: true
 
   sign:
     name: Sign the updater packages
     needs: [check, build, macos-package]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     # Tag runs only: the environment holds UPDATE_SIGNING_KEY. A manual run uses no environment and a throwaway key.
     environment: ${{ github.event_name == 'push' && 'desktop-release' || '' }}
     env:
@@ -480,7 +525,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26
+          node-version-file: .node-version
       # Only the Tauri CLI runs from node_modules, and no install script runs (the CLI needs none).
       - name: Install the Tauri CLI
         working-directory: desktop
@@ -548,6 +593,11 @@ jobs:
           name: release-signed
           path: ${{ runner.temp }}/packages
           if-no-files-found: error
+          # For a draft job that is run again, and to look at what a dry run made. After a release the
+          # same files are on the release page. A dry run's set is signed with a throwaway key and must
+          # not stay downloadable for the 90 days an artifact is kept by default.
+          retention-days: 7
+          overwrite: true
 
   # The release stays a draft. Publishing it is a person's step (docs/releasing.md): look at the draft, then
   # "Publish release" with "Set as the latest release". From that moment the installed apps find it.
@@ -556,7 +606,7 @@ jobs:
     if: github.event_name == 'push'
     needs: [check, sign]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     permissions:
       contents: write
     env:
@@ -567,13 +617,14 @@ jobs:
     steps:
       - name: Where the files go
         run: echo "FILES=$RUNNER_TEMP/release" >> "$GITHUB_ENV"
-      # Only for scripts/verify-update.mjs and the public key in tauri.conf.json. Nothing is installed or built.
+      # Only for the scripts (verify-update, release-state, release-notes), the changelog and the public key
+      # in tauri.conf.json. Nothing is installed or built.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26
+          node-version-file: .node-version
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-signed
@@ -590,17 +641,23 @@ jobs:
           sha256sum --check --strict SHA256SUMS.txt
           ls -l
       # A release that is already published is never touched. A draft left by an earlier try of this run is
-      # replaced.
+      # replaced. The script tells "there is no release" from "GitHub could not be asked": on the second
+      # the step fails, and running the job again cures it. Taking an error for "no release" would leave
+      # the old draft and could make a second one for the same tag.
+      # The text of the release: which file is for which system, then the changelog entry of the version
+      # with its wrapped lines joined (GitHub shows every line break of a release text as a break). The
+      # notes in latest.json and the app's "What's new" are not made from this text.
       - name: Make the draft
         run: |
-          state="$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || echo none)"
+          state="$(node scripts/release-state.mjs "$TAG")" || exit 1
           case "$state" in
             none) ;;
-            true) gh release delete "$TAG" --yes ;;
-            *) echo "::error::Release $TAG is already published. Publish a new version instead."; exit 1 ;;
+            draft) gh release delete "$TAG" --yes ;;
+            published) echo "::error::Release $TAG is already published. Publish a new version instead."; exit 1 ;;
+            *) echo "::error::Unknown answer about release $TAG: $state"; exit 1 ;;
           esac
-          node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).notes + "\n")' \
-            "$FILES/latest.json" > "$RUNNER_TEMP/notes.md"
+          node scripts/release-notes.mjs --version "$VERSION" --changelog CHANGELOG.md --out "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
           flags=(--draft --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md")
           case "$TAG" in *-*) flags+=(--prerelease) ;; esac
           gh release create "$TAG" "${flags[@]}" "$FILES"/*

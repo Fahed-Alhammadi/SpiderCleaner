@@ -210,9 +210,10 @@ was tested on Linux by mounting one volume through two devices.
 
 ## What is still open after the first release
 
-- The checks of this project run on GitHub on every push, on Linux, macOS and Windows. There the macOS part
-  ran for the first time on 2026-12-25, on a GitHub-hosted Mac with dummy applications (the table at the top
-  says what it showed).
+- The checks of this project run on GitHub on every push that changes code, on Linux, macOS and Windows.
+  A push that changes only texts runs the quick checks only. On GitHub the macOS part ran for the first
+  time on 2026-12-25, on a GitHub-hosted Mac with dummy applications (the table at the top says what it
+  showed).
 - The author tested macOS by hand on his own Mac in daily use on 2026-12-25 and 26, with the released 0.1.0
   ([Testing on a Mac](testing-on-macos.md) is the list). The uninstall, "Put Back", the move of leftovers,
   "Restore" and "Delete for good" worked. Still not seen on macOS: an uninstall without the App Management

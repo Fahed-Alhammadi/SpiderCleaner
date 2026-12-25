@@ -50,6 +50,10 @@ updates:
     commit-message:
       prefix: "rust"
 
+  # Not watched by Dependabot: the Node version in .node-version (no ecosystem reads that file; GitHub's list
+  # of supported ecosystems, looked up 2026-12-26), the Playwright image and actionlint in ci.yml. They are
+  # raised by hand before a tag: docs/releasing.md.
+
   # Workflows in .github/workflows.
   - package-ecosystem: github-actions
     directory: /

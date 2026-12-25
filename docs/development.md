@@ -3,7 +3,7 @@
 > **Status:** the app is released (0.1.x). A development build runs the whole flow on sample data: made-up
 > applications in a test folder. The adapters for macOS, Linux and Windows are used only by a release build
 > under the released identifier. Never build and run such a build on a computer you use while you work on the
-> code: read "Tests on a real system" below. CI runs every job named here on each push.
+> code: read "Tests on a real system" below. CI runs every job named here on each push that changes code.
 
 ## What you need
 
@@ -66,9 +66,22 @@ From the project folder:
 cargo test --workspace
 ```
 
-All checks that CI runs on every push to a branch and on every pull request (`.github/workflows/ci.yml`), on
-Ubuntu, macOS and Windows. A tag starts no CI run of its own: the release workflow asks for the run of the
+All checks that CI runs for a push to `main` and for a pull request (`.github/workflows/ci.yml`), on
+Ubuntu, macOS and Windows, when code changed. A push to another branch starts no run: open a pull request,
+or start one by hand. A tag starts no CI run of its own: the release workflow asks for a full run of the
 commit the tag points to.
+
+**A push or pull request that changes only texts skips the builds.** The first job of a run (`scripts/ci-changes.mjs`)
+compares the commit with the nearest earlier commit that CI tested in full. When only `docs/`, `Website/`,
+`screenshots/`, the issue forms, pictures below `assets/` or Markdown files outside `crates/`, `desktop/`,
+`scripts/` and `.github/workflows/` differ, the tests on three systems and the tests on real systems are
+skipped. The tests of the interface still run then, because some of them read the README, the guides and
+the website, and so do the lint and the audit. The website is measured when `Website/` changed. Everything
+else is code, also the workflows and `scripts/`.
+`CHANGELOG.md` and `LICENSE` count as code: the app is built with both inside. When the script cannot tell,
+it runs everything. "Run workflow" on the page of the CI workflow (or `gh workflow run ci.yml --ref <branch>`)
+always runs everything. To try the rule on a list of paths:
+`printf 'README.md\nWebsite/index.html\n' | node scripts/ci-changes.mjs --paths`.
 
 ```bash
 cd desktop
@@ -143,7 +156,7 @@ in the Playwright image that `ci.yml` pins, and the release gate asks for that j
 | `docs/` | These guides, and `docs/assets/` with the README pictures |
 | `screenshots/` | Screenshots of the app by system, taken from a development run with sample data. `desktop/` is the light set, `desktop/dark/` a dark one. |
 | `scripts/readme-pictures.mjs` | Draws `docs/assets/header.png` and makes the feature pictures of the README |
-| `scripts/website-pictures.mjs` | Makes the website's icon, link preview and screens in `Website/images/` |
+| `scripts/website-pictures.mjs` | Makes the website's icon, link preview and screens in `Website/images/`, and the card for GitHub's social preview in `assets/brand/` |
 | `scripts/mock-window.mjs` | Used by both: draws the interface in a browser with the sample backend, at two pixels per point |
 | `.github/` | The CI workflows, Dependabot, the issue forms and the pull request template |
 
@@ -234,7 +247,7 @@ passes the safety gate, and it would list and could change what is really instal
 | Windows | A test machine or a hosted runner | `cargo test --release -p spidercleaner-adapter-windows -p spidercleaner-winsys -- --test-threads=1` with the variable set. This also runs the cleanup test: a dummy program is uninstalled, its folder is found, moved into the recovery folder, restored and deleted for good. The dummies are entries that the test writes and removes: for the current user when the test runs without administrator rights, for the machine when it runs with them (an SSH session of an administrator, a hosted runner). SpiderCleaner runs no entry of the current user while it is elevated, and one test checks exactly that. |
 | macOS | A GitHub-hosted runner only | The job `real-macos` of `.github/workflows/ci.yml`. The tests also ask for `GITHUB_ACTIONS=true`. Not on a Mac anybody uses. |
 
-CI runs all of them on every push to a branch: the jobs `real-macos`, `real-linux`, `real-linux-app` and
+CI runs all of them on every push to `main` and every pull request that changes code: the jobs `real-macos`, `real-linux`, `real-linux-app` and
 `real-windows`. The uninstall of an MSI product is not among them: its test needs a signed-in desktop
 (`SPIDERCLEANER_REAL_DESKTOP=signed-in`), because Windows Installer asks its question in a window.
 
@@ -295,3 +308,9 @@ node scripts/website-pictures.mjs   # Website/images/
 
 Both start Google Chrome. With `PLAYWRIGHT_CHANNEL=bundled` they use the browser that Playwright brings itself.
 The icon in these pictures is the approved one from `assets/brand/proposed/`. It is only scaled.
+
+`assets/brand/social-preview-1280x640.png` is the card for the repository's social preview on GitHub, which
+asks for 1280 x 640 px. It is the page of the link preview drawn on a canvas of that size, in the same
+browser, with nothing scaled. `scripts/website-pictures.mjs` writes it together with the link preview.
+GitHub has no interface for the upload except the page Settings, Social
+preview, so the owner uploads it there.

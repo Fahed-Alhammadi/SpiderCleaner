@@ -1,10 +1,15 @@
 name: Website
 
-# Publishes the Website/ folder to GitHub Pages when it changes on main.
+# Publishes the Website/ folder to GitHub Pages when it changes on main, or when this workflow or the test
+# it runs first changes, or by hand. A push that touches none of these starts no run.
+# Before anything is published, the build job runs the tests that hold the public pages to facts
+# (desktop/tests/public-pages.test.ts, about 20 seconds). When one fails, nothing is deployed and the site
+# stays as it was. The CI workflow runs the same tests, and measures the layout of the website, but it ends
+# minutes later: the site does not wait for it.
 on:
   push:
     branches: [main]
-    paths: ['Website/**', '.github/workflows/pages.yml']
+    paths: ['Website/**', 'desktop/tests/public-pages.test.ts', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
@@ -23,6 +28,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      # Only the test runner is needed, and no install script runs (the tests read files only).
+      - name: Install the test runner
+        working-directory: desktop
+        run: npm ci --ignore-scripts
+      - name: The pages say nothing that is not true
+        working-directory: desktop
+        run: npx vitest run tests/public-pages.test.ts
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
