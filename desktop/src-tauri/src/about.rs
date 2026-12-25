@@ -10,9 +10,9 @@ use crate::dto::{AboutDocument, AboutInfo, DocumentId, ErrorCode, IpcError, Link
 /// the sample banner say what kind of build it is.
 pub const APP_NAME: &str = "SpiderCleaner";
 
-/// False until the GitHub repository and its pages exist. While it is false no link is listed
-/// and none can be opened, so About shows no row that leads nowhere.
-pub const REPOSITORY_PUBLISHED: bool = false;
+/// True since the GitHub repository and its pages exist (2026-12-25). While it is false no link
+/// is listed and none can be opened, so About shows no row that leads nowhere.
+pub const REPOSITORY_PUBLISHED: bool = true;
 
 const REPOSITORY: &str = "https://github.com/Fahed-Alhammadi/SpiderCleaner";
 const PAGES: &str = "https://fahed-alhammadi.github.io/SpiderCleaner";
@@ -87,8 +87,8 @@ pub fn document(document: DocumentId, version: &str) -> Result<AboutDocument, Ip
 /// What "What's new" shows: the entry of the changelog for `version`, as plain text.
 ///
 /// The changelog is a Markdown file and the window shows plain text. So the entry is cut out
-/// and its Markdown signs are taken away here. Before the first release there is no entry for
-/// the version: then it is the part "Unreleased", and the whole text if that is missing too.
+/// and its Markdown signs are taken away here. A build whose version has no entry yet (work
+/// on the next version) shows the part "Unreleased", and the whole text if that is missing too.
 pub fn whats_new(changelog: &str, version: &str) -> String {
     let entry = entry_of(changelog, version)
         .or_else(|| entry_of(changelog, "Unreleased"))
@@ -224,15 +224,44 @@ mod tests {
     use super::*;
 
     #[test]
-    fn no_link_is_listed_or_opened_before_the_repository_exists() {
-        // The repository does not exist yet. Change this test together with the switch.
-        const { assert!(!REPOSITORY_PUBLISHED) };
+    fn every_link_is_listed_and_opens_now_that_the_repository_exists() {
+        // The repository and its pages exist. Change this test together with the switch.
+        const { assert!(REPOSITORY_PUBLISHED) };
         let info = info("SpiderCleaner", 0, 1, 0, 1_798_100_000_000);
-        assert!(info.links.is_empty());
+        assert_eq!(info.links, LINKS);
         for link in LINKS {
-            let refused = link_to_open(link, REPOSITORY_PUBLISHED).unwrap_err();
+            assert_eq!(
+                link_to_open(link, REPOSITORY_PUBLISHED).unwrap(),
+                address(link)
+            );
+        }
+    }
+
+    #[test]
+    fn with_the_switch_off_no_link_is_listed_or_opened() {
+        assert!(links(false).is_empty());
+        for link in LINKS {
+            let refused = link_to_open(link, false).unwrap_err();
             assert_eq!(refused.code, ErrorCode::LinkUnavailable);
         }
+    }
+
+    #[test]
+    fn the_addresses_are_the_ones_that_exist() {
+        let repository = "https://github.com/Fahed-Alhammadi/SpiderCleaner";
+        let pages = "https://fahed-alhammadi.github.io/SpiderCleaner";
+        assert_eq!(
+            address(LinkId::Help),
+            format!("{repository}/blob/main/SUPPORT.md")
+        );
+        assert_eq!(address(LinkId::Feedback), format!("{repository}/issues"));
+        assert_eq!(address(LinkId::Website), format!("{pages}/"));
+        assert_eq!(address(LinkId::Source), repository);
+        assert_eq!(address(LinkId::Privacy), format!("{pages}/privacy.html"));
+        assert_eq!(
+            address(LinkId::Releases),
+            format!("{repository}/releases/latest")
+        );
     }
 
     #[test]
@@ -308,6 +337,16 @@ mod tests {
         ] {
             assert!(notices.text.contains(part), "{part:?} is missing");
         }
+    }
+
+    #[test]
+    fn whats_new_of_the_first_release_is_its_own_entry_of_the_real_changelog() {
+        // The real file, not a sample: the entry of 0.1.0 is found, and it is not the fallback.
+        let news = whats_new(CHANGELOG, "0.1.0");
+        assert!(news.starts_with("0.1.0 ("), "{news}");
+        assert!(news.contains("\n\nThe first version: "), "{news}");
+        assert!(news.contains("Known limits:"));
+        assert!(!news.contains("Unreleased"));
     }
 
     const CHANGES: &str = "# Changelog\n\nAll notable changes, newest first.\n\n\

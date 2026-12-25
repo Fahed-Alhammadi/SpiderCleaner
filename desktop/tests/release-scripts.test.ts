@@ -361,6 +361,21 @@ describe('release-version', () => {
     }
   })
 
+  it('finds no such page in the sources, and the About links switched on, now that a release exists', async () => {
+    const { notReleased, publicPages, linksPublished } = await releaseVersion()
+    const saying = publicPages(ROOT).flatMap(({ path, text }) => notReleased(text, { markdown: path.endsWith('.md') }).map(({ line, words }) => `${path}:${line} ${words}`))
+    expect(saying).toEqual([])
+    expect(linksPublished(readFileSync(join(ROOT, 'desktop', 'src-tauri', 'src', 'about.rs'), 'utf8'))).toBe(true)
+    // The changelog has the entry of the first release, below a part for what comes next.
+    const changelog = readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8')
+    const parts = [...changelog.matchAll(/^## (.+)$/gm)].map((m) => m[1])
+    expect(parts[0]).toBe('Unreleased')
+    expect(parts).toContain('0.1.0 (2026-12-25)')
+    const { changelogNotes } = await latestJson()
+    expect(changelogNotes(changelog, '0.1.0')).toMatch(/^\*\*The first version: /)
+    expect(changelog).not.toMatch(/This text is prepared/)
+  })
+
   it('stops a release from a repository the app would not ask for updates', async () => {
     const { checkRelease, repositoryProblems } = await releaseVersion()
     const here = 'https://github.com/Fahed-Alhammadi/SpiderCleaner'
@@ -835,12 +850,16 @@ describe('the workflows, as far as they can be read without a run', () => {
     expect(ci).toContain(`docs/releasing.md, "${heading}"`)
   })
 
-  it('does not say the README warns about SmartScreen while it does not', () => {
+  it('says that the README warns about SmartScreen, and the README does, with the way on', () => {
     const read = (...p: string[]) => readFileSync(join(ROOT, ...p), 'utf8')
-    const says = /That is expected\. \[What SpiderCleaner does\]\(features\.md\), `SECURITY\.md` and the changelog say so\./.test(releasing)
+    const says = /That is expected\. \[What SpiderCleaner does\]\(features\.md\), `SECURITY\.md` and the changelog say so\. The README\s+says so too, under "Quick start"/.test(releasing)
     expect(says).toBe(true)
-    for (const file of [['docs', 'features.md'], ['SECURITY.md'], ['CHANGELOG.md']]) expect(read(...file), file.join('/')).toContain('SmartScreen')
-    if (!read('README.md').includes('SmartScreen')) expect(releasing).not.toMatch(/the README says so/)
+    // The README names a download since the first release, so it must carry the warning too.
+    for (const file of [['README.md'], ['docs', 'features.md'], ['SECURITY.md'], ['CHANGELOG.md'], ['SUPPORT.md'], ['Website', 'index.html']]) {
+      const text = read(...file).replace(/\s+/g, ' ')
+      expect(text, file.join('/')).toContain('SmartScreen')
+      expect(text, file.join('/')).toMatch(/"More info", then "Run anyway"/)
+    }
   })
 })
 

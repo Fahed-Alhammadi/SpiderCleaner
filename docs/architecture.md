@@ -3,7 +3,9 @@
 > **Status:** the six crates of sections 1 to 9 exist, with their tests, and the app runs the engine (section 12).
 > A development build works on a made-up system in a test folder only. The adapters for macOS, Linux and Windows
 > are written (section 13), and a release build under the released identifier runs the one of its system. What was
-> really run on each system, and what was only compiled, is in 13.13. Nothing is released.
+> really run on each system, and what was only compiled, is in 13.13. The sections 13.13 to 13.23 are records of
+> 2026-12-25 from before the first push: where they say that there is no repository or that the macOS binding
+> never ran, 13.24 says what came after. Version 0.1.0 is the first release.
 
 The page is written for the people who work on the crates. Types and signatures in the code blocks are the contract
 between crates. Anything not shown is private to its crate. Where the code grew beyond the first design, the section
@@ -1469,8 +1471,9 @@ does update: that is how it gets one.
 - In `unsupported` Settings says "Updates are off in a development build." once, as the detail of the switch,
   in place of the sentence about the daily check that this build does not do. The switch stays and is stored.
   The rows "Check for updates" and "Restart to update" are not shown. A row "All releases" opens the release
-  page (`open_link("releases")`) when `about_info` lists that link, so not before the repository exists.
-- Until the repository and a first release exist, a check in a released build ends in `failed` (`check`):
+  page (`open_link("releases")`) when `about_info` lists that link. It does since the repository exists
+  (12.11).
+- When the address on GitHub does not answer, a check in a released build ends in `failed` (`check`):
   "Could not check for updates."
 
 ### 12.11 About and Settings
@@ -1504,19 +1507,22 @@ not an entry of the sidebar. Escape and a Back button lead back. Content at a ce
 5. Footer: `© <year> Fahed Alhammadi`, with `year` from `about_info`. Nothing else.
 
 A row is shown only when `about_info` lists its link or its document. A heading whose rows are all hidden is
-hidden too. `links.rs` holds the addresses as constants behind one switch, `REPOSITORY_PUBLISHED`, which is
-false: the GitHub repository does not exist yet. So today `links` is empty, and About shows the panel, What's
-new, Software license and the footer. A test checks that every address is `https` on `github.com` or the
-project's GitHub Pages host.
+hidden too. `about.rs` holds the addresses as constants behind one switch, `REPOSITORY_PUBLISHED`. It is
+true since 2026-12-25: the GitHub repository and its pages exist, so `links` holds all six and About shows
+every row. With the switch off `links` is empty, no link can be opened, and About shows the panel, What's
+new, the two license rows and the footer. Tests check that every address is `https` on `github.com` or the
+project's GitHub Pages host, and that each is the address that exists. The test of the commands does not
+call `open_link` for a link that is listed: it would open the browser of the machine the test runs on.
 
 `about_document` returns text that is built into the app: `LICENSE` and `CHANGELOG.md` with `include_str!`. The
 window shows it as plain text in a scrolling view, never as HTML. "What's new" is not the whole changelog: Rust
-cuts out the entry of the running version (`about::whats_new`), or the part "Unreleased" before the first
-release, and takes the Markdown signs away (headings, bullets, bold, code, links), so the person reads text. `open_link` opens the address with the opener
+cuts out the entry of the running version (`about::whats_new`), or the part "Unreleased" when that version
+has no entry yet, and takes the Markdown signs away (headings, bullets, bold, code, links), so the person reads text. `open_link` opens the address with the opener
 plugin from Rust. The window cannot pass an address.
 
-The third-party notices do not exist yet, so `third-party` is not listed. The app ships MIT and Apache code
-that asks for its notice, so the file must be generated and the row shown before the first release (step 6).
+The third-party notices are `desktop/src-tauri/THIRD-PARTY-NOTICES.txt`, written by
+`scripts/third-party-notices.mjs` and built in like the other two texts. The app ships MIT and Apache code
+that asks for its notice.
 
 ### 12.12 Screens
 
@@ -1845,7 +1851,8 @@ have the same kind of test: seven names in all. Each of the doc tests has a twin
 In a release build for the right system the same lines must compile, and the test says so (`build.rs` of each
 crate tells the documentation which build it is). All were run in both kinds of build on Linux, the two of
 winsys and of `adapter-windows` also on Windows. The release variant of `adapter-macos` (the lines that must
-compile on macOS) has only been compiled by clippy on the Mac, never run as a test: it waits for a hosted runner.
+compile on macOS) had only been compiled by clippy on the Mac when this was written. CI runs it on a hosted
+runner since the first push (13.24).
 
 What follows for a debug build, in types:
 
@@ -2519,7 +2526,8 @@ Read this together with the section of your system. Where it differs from 13.1 t
   another user's session (fast user switching), nor a background program that launchd started from inside a
   bundle. Such a bundle is moved while it runs.
 - Not recognised: a package-installed application that was moved after installing, and iOS applications on a Mac.
-- **Never executed:** the whole binding (`real.rs`): the Trash call, the list of running applications, the
+- **Since 2026-12-25 the binding has run on a hosted runner: 13.24.** What follows is the state before
+  that. **Never executed:** the whole binding (`real.rs`): the Trash call, the list of running applications, the
   question to Launch Services, the real `pkgutil`. It was compiled by clippy on the Mac in a release profile.
   Error numbers (Cocoa 513 and 257, POSIX 1 and 13) are from documentation. The output form of
   `pkgutil --file-info` (the lines `volume:` and `path:`, exit 0, also for a path that does not exist) was
@@ -3252,7 +3260,7 @@ as built" in 13.13.
 
 **macOS.** The kept answers of `pkgutil`, the key that no longer changes on an error (13.5), and the control
 question to Launch Services ("macOS, as built"). All of it is logic that is tested with scripted answers.
-The binding has still never run.
+The binding had still never run at that point. It ran later the same day: 13.24.
 
 **The app.** Time limits of the updater (12.10). A job that ends in a window that was loaded again (12.5).
 The notices of the shell and the note of an uninstall (12.12). The window in a small size and at 200 percent
@@ -3619,3 +3627,47 @@ app 3 of 4. The volume was empty afterwards and the disk file is removed.
 **Not run, and limits.** A full disk on macOS. A release build on the small NTFS volume. The Win32 error
 behind 1546 was not read. CI makes the small volume on Linux only, so the Windows result is from a run by
 hand.
+
+### 13.24 The first push, the first run of the macOS binding, and version 0.1.0 (2026-12-25)
+
+The repository `Fahed-Alhammadi/SpiderCleaner` exists since 2026-12-25, `main` is pushed, and the website is
+on GitHub Pages. The sections before this one were written before that. Where they say "there is no
+repository", "not run on GitHub" or "the binding has never run", this section is the later word.
+
+**The macOS binding ran for the first time**, in the job `real-macos` on a GitHub-hosted runner (`macos-26`),
+as a release test build with dummy applications:
+
+- Dummy applications in `~/Applications` and in `/Applications` were moved to the Trash by the system
+  (`NSFileManager.trashItemAtURL`), with their content.
+- Launch Services answered the question `known_elsewhere`: yes while a second copy of the dummy existed
+  outside the application folders, no after that copy was removed.
+- A dummy that was running was refused and not closed.
+
+**Still not shown on macOS**, because a hosted runner cannot show it: the refusal for a missing App
+Management permission, Full Disk Access and the system's own question in front of `~/Library/Containers`,
+"Put Back" in the Trash, the packaged app (signed, notarized, from the dmg) on a Mac in daily use, a move of
+leftovers on a real Mac, and an update on macOS. The owner tests the packaged app by hand after the release:
+[testing-on-macos.md](testing-on-macos.md). So macOS is the least tested of the three systems, and the
+README, the website and the changelog say so next to the download.
+
+**The first CI run** was green in every job that ran. The macOS test job (the tests of the workspace on
+macOS, not `real-macos`) was cancelled once for lack of a runner and was started again.
+
+**For the release.** `REPOSITORY_PUBLISHED` is true (12.11): About lists its six links, and Settings shows
+"All releases" in a build that cannot update itself. Each address was asked once and answered:
+the repository, `SUPPORT.md` on `main`, the issues, the website, its privacy page, and the release page. The
+sample backend of the window lists the links by default now, as Rust does (`?links=0` or `links: false`
+plays a build with the switch off). The changelog has its entry `## 0.1.0 (2026-12-25)`, and the pages say
+where the download is.
+
+**Pictures.** The website changed, so `screenshots/web` was taken again and the link preview
+(`Website/images/og-image.png`) was drawn again with its new line, in the Playwright image on the Linux
+test machine. The website was measured from 320 to 1440 px and the window at 100 and 200 percent: nothing
+found.
+
+**Window screenshots.** `screenshots/desktop/14-settings.png` and `15-about.png` (and the dark ones) were
+taken again after the switch, with a development build on macOS: Settings shows "All releases", About shows
+its link rows.
+
+**Not done for it.** No package was built again for this change. The Rust tests of the
+workspace (debug and release test builds, on the Linux test machine) and the web tests ran again.

@@ -832,7 +832,12 @@ mod tests {
         assert_eq!(about["version"], env!("CARGO_PKG_VERSION"));
         assert_eq!(about["tagline"], Value::Null);
         assert_eq!(about["licenseName"], "MIT");
-        assert_eq!(about["links"], json!([]));
+        assert_eq!(
+            about["links"],
+            json!([
+                "help", "feedback", "website", "source", "privacy", "releases"
+            ])
+        );
         assert_eq!(
             about["documents"],
             json!(["license", "whats-new", "third-party"])
@@ -858,13 +863,10 @@ mod tests {
             ipc.call("about_document", json!({"document": "readme"}))
                 .is_err()
         );
-        // No link leads anywhere yet, so none is opened. An address is never accepted.
-        for link in [
-            "help", "feedback", "website", "source", "privacy", "releases",
-        ] {
-            let refused = ipc.call("open_link", json!({"link": link})).unwrap_err();
-            assert_eq!(refused["code"], "link-unavailable", "{link}");
-        }
+        // The links lead somewhere now, so a test must not ask for one: `open_link` would open
+        // the browser of the machine the test runs on. What a link opens, and the refusal while
+        // the switch is off, are tested in `about.rs` without the opener. An address is never
+        // accepted: it is refused as an argument, before anything is opened.
         assert!(
             ipc.call("open_link", json!({"link": "https://example.com"}))
                 .unwrap_err()

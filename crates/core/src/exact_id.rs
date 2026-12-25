@@ -32,8 +32,8 @@ use serde::{Deserialize, Serialize};
 /// table of this module proves. `false`: on real folders such leftovers are still found and
 /// shown, but no cleanup plan is made and no move is done. A test sandbox is never affected.
 ///
-/// The owner of the project has been told the rule is built switched on and has not yet given
-/// his final yes. This constant is the only place to change.
+/// The owner of the project decided on 2026-12-25 that the rule stays switched on. This
+/// constant is the only place to change.
 pub const EXACT_ID_CLEANUP_ON_REAL_ROOTS: bool = true;
 
 /// May leftovers be planned and moved by the exact-identifier rule, for this kind of permit?

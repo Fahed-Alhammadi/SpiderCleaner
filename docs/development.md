@@ -1,9 +1,9 @@
 # Building and testing
 
-> **Status:** the app has all its screens. A development build runs the whole flow on sample data: made-up
-> applications in a test folder. The adapters for macOS, Linux and Windows are written, and only a release build
-> under the released identifier uses them. Never build and run such a build on a computer you use: read
-> "Tests on a real system" below.
+> **Status:** the app is released (0.1.x). A development build runs the whole flow on sample data: made-up
+> applications in a test folder. The adapters for macOS, Linux and Windows are used only by a release build
+> under the released identifier. Never build and run such a build on a computer you use while you work on the
+> code: read "Tests on a real system" below. CI runs every job named here on each push.
 
 ## What you need
 
@@ -217,8 +217,7 @@ Things to know when you work on it:
   (Linux, with the right to mount) lets a test of the recovery crate mount one ext4 image through the first
   device and then through the second, so that the same files come back under another volume number. The
   test mounts and unmounts by itself. Without the variable it prints that it did not run. CI runs it in a
-  step of the Linux test job, with two loop devices, and fails when it did not run. That step has not run
-  on GitHub yet.
+  step of the Linux test job, with two loop devices, and fails when it did not run.
 - **The purge of a closed folder needs a normal user.** As root nothing is ever refused, so the test of
   read-only and closed folders proves something only when the tests do not run as root.
 

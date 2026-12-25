@@ -69,7 +69,7 @@ html,body{width:1200px;height:630px;overflow:hidden}
 .og .state{margin-top:30px;font:600 26px/1 var(--sans);color:var(--gold-light)}
 .og .web{width:600px;opacity:.2}
 </style></head><body><div class="band og"><svg class="web" viewBox="0 0 520 520">${web}</svg>
-<img src="${data('assets/brand/proposed/full-1024.png', 'image/png')}" alt=""><div><div class="name">SpiderCleaner</div><div class="line">Uninstall an app. Then see what it left behind.</div><div class="state">Free and open source. In development.</div></div>
+<img src="${data('assets/brand/proposed/full-1024.png', 'image/png')}" alt=""><div><div class="name">SpiderCleaner</div><div class="line">Uninstall an app. Then see what it left behind.</div><div class="state">Free and open source. macOS, Linux, Windows.</div></div>
 </div></body></html>`,
   { waitUntil: 'load' },
 )

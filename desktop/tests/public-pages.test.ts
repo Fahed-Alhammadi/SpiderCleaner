@@ -100,6 +100,71 @@ describe('what the pages say about decisions and the state of the project', () =
   })
 })
 
+describe('what the pages say about the release', () => {
+  const RELEASES = 'https://github.com/Fahed-Alhammadi/SpiderCleaner/releases/latest'
+  // The files a person downloads, as the release workflow names them (docs/releasing.md, the table at the top).
+  const DOWNLOADS = ['SpiderCleaner_X.Y.Z_universal.dmg', 'SpiderCleaner_X.Y.Z_x64-setup.exe', 'SpiderCleaner_X.Y.Z_amd64.deb', 'SpiderCleaner_X.Y.Z_amd64.AppImage']
+  const WEBSITE = [['Website', 'index.html'], ['Website', 'privacy.html']]
+
+  it('the README and the website name the release page and the file for each system', () => {
+    const releasing = read('docs', 'releasing.md')
+    for (const file of DOWNLOADS) expect(releasing, file).toContain(`| \`${file}\` |`)
+    for (const page of [['README.md'], ['Website', 'index.html']]) {
+      const text = read(...page)
+      expect(text, page.join('/')).toContain(RELEASES)
+      for (const file of DOWNLOADS) expect(text, `${page.join('/')}: ${file}`).toContain(file)
+      // How to go on from the file, on Linux, as the release trial installs the package.
+      expect(text, page.join('/')).toContain('sudo apt install ./SpiderCleaner_X.Y.Z_amd64.deb')
+    }
+    const readme = flat(read('README.md'))
+    expect(readme).toMatch(/## Quick start Download the file for your system/)
+    expect(readme).toContain('`chmod +x SpiderCleaner_X.Y.Z_amd64.AppImage`')
+    expect(readme).toMatch(/There is no build for ARM on Windows or Linux, and no MSI\./)
+    expect(readme).not.toMatch(/nothing to install/i)
+    // The badge asks GitHub for the version, so it cannot go stale.
+    expect(readme).toContain('https://img.shields.io/github/v/release/Fahed-Alhammadi/SpiderCleaner')
+  })
+
+  it('the security policy supports the released line, and no page speaks of a time before the first release', () => {
+    const security = read('SECURITY.md')
+    expect(security).toMatch(/^\| 0\.1\.x, the latest release \| Yes \|$/m)
+    expect(security).toContain('SHA256SUMS.txt')
+    for (const page of [...PAGES, ...WEBSITE]) {
+      // The architecture keeps its dated records of the time before the first push (its status block says so).
+      if (page.join('/') === 'docs/architecture.md') continue
+      const text = flat(read(...page))
+      expect(text, page.join('/')).not.toMatch(/before the first release|until the first (one|release)|with the first upload|first release will|will be added with the first release/i)
+      expect(text, page.join('/')).not.toMatch(/in development[.,]/i)
+    }
+    expect(flat(read('Website', 'index.html'))).not.toMatch(/will be a free|How it will work/)
+  })
+
+  it('says what the first run on a hosted Mac showed, and that macOS is the least tested', () => {
+    for (const page of [...PAGES, ...WEBSITE]) {
+      const text = flat(read(...page))
+      // What was true before 2026-12-25 and is not any more. The architecture keeps its dated records and
+      // says so in its status block.
+      if (page.join('/') === 'docs/architecture.md') continue
+      expect(text, page.join('/')).not.toMatch(/not run on a real Mac yet|never run on a real Mac|compiled and (has )?never run|has not run on a Mac yet/)
+      expect(text, page.join('/')).not.toMatch(/macOS was tested with made-up systems only|Tested with made-up systems only\.\*\*/)
+    }
+    expect(flat(read('docs', 'architecture.md').replace(/^> /gm, ''))).toMatch(/where they say that there is no repository or that the macOS binding never ran, 13\.24 says what came after/)
+    // Next to the download, and where the systems are compared.
+    for (const page of [['README.md'], ['CHANGELOG.md'], ['SUPPORT.md'], ['docs', 'features.md'], ['Website', 'index.html']]) {
+      expect(flat(read(...page)), page.join('/')).toMatch(/least tested of the three/)
+    }
+    // What the run showed, and what no run has shown.
+    for (const page of [['README.md'], ['CHANGELOG.md'], ['docs', 'features.md'], ['docs', 'releasing.md'], ['docs', 'testing-on-macos.md'], ['docs', 'architecture.md']]) {
+      const text = flat(read(...page))
+      const name = page.join('/')
+      expect(text, name).toMatch(/hosted by GitHub|GitHub-hosted/)
+      expect(text, name).toMatch(/moved (them |dummy applications )?to the Trash/)
+      expect(text, name).toMatch(/refused and not closed/)
+      for (const open of ['App Management', 'Full Disk Access', 'Put Back', 'Mac in daily use']) expect(text, `${name}: ${open}`).toContain(open)
+    }
+  })
+})
+
 describe('the development guide', () => {
   it('names what a development run leaves on each of the three systems', () => {
     const text = read('docs', 'development.md')

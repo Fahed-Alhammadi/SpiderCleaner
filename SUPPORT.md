@@ -2,14 +2,19 @@
 
 SpiderCleaner is made by one person. A question with the right details gets a good answer much sooner.
 
-> **Status:** nothing is released yet. For now this page helps with building the app from source and trying it
-> with sample data. The everyday problems will be added with the first release.
+> **Status:** an early release (0.1.x). The download is on the
+> [releases page](https://github.com/Fahed-Alhammadi/SpiderCleaner/releases/latest), and the
+> [README](README.md#quick-start) says which file is for which system. The macOS app is the least tested of the
+> three: [Features and limits](docs/features.md) says what was tested where.
 
 ## Look here first
 
 | What you see | Try this |
 | --- | --- |
-| I cannot find a download | There is none yet. The first release will be on the [releases page](https://github.com/Fahed-Alhammadi/SpiderCleaner/releases). |
+| I cannot find the download | It is on the [releases page](https://github.com/Fahed-Alhammadi/SpiderCleaner/releases/latest), under "Assets": the `.dmg` for macOS, the `-setup.exe` for Windows, the `.deb` or the `.AppImage` for Linux. The files `latest.json`, `.app.tar.gz` and `SHA256SUMS.txt` are for updates and for checking a download. |
+| Windows: "Windows protected your PC" when I start the installer | The installer is not code signed, so SmartScreen shows on a first install. Choose "More info", then "Run anyway". To be sure the file is the project's, compare it with `SHA256SUMS.txt` of the release. |
+| Linux: the AppImage does not start | Make it executable first: `chmod +x SpiderCleaner_X.Y.Z_amd64.AppImage`. If it says that FUSE is missing, start it with `APPIMAGE_EXTRACT_AND_RUN=1` in front. |
+| macOS: something looks wrong after an uninstall | Stop, and do not empty the Trash: the application is there. The macOS app is the least tested of the three. Please [open an issue](https://github.com/Fahed-Alhammadi/SpiderCleaner/issues/new/choose) and say what you saw, with the macOS version. |
 | The window says "Sample data" on every screen | You run a development build. Its applications are made up and live in a test folder below the build's own data folder. Nothing on your computer is read or changed. Settings has "Reset sample data" to start again. |
 | The window says "Not available in this build" | Only a release build under the released identifier may work on a real computer. This build is neither that nor a development build, so it lists nothing and changes nothing. Settings and About still work. |
 | The window says "SpiderCleaner could not open its data" | The app works below your home folder. It could not open that folder, or its own data folder does not lie below it. No application was changed, and none of your files was moved away or deleted. |
@@ -35,4 +40,4 @@ The [documentation](docs/README.md) has the rest.
 Please leave out passwords, tokens and personal data. A list of your apps or a path with your user name in it is
 personal data too: replace what you do not want to show.
 
-Once there are releases, only the latest one is supported.
+Only the latest release is supported.

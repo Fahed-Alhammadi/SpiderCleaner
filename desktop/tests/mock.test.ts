@@ -87,10 +87,14 @@ describe('the sample backend', () => {
 
     expect(shape(await ipc.getSettings())).toEqual(shape(fixtures.settings.defaults))
     expect(await ipc.setSettings(fixtures.settings.change)).toEqual(fixtures.settings.changed)
-    expect(shape(await ipc.aboutInfo())).toEqual(shape(fixtures.about))
+    // As Rust since the repository exists: every link is listed and opens.
+    expect({ ...(await ipc.aboutInfo()), year: 2026 }).toEqual(fixtures.aboutWithLinks)
     expect(shape(await ipc.aboutDocument('license'))).toEqual(shape(fixtures.document))
     expect((await ipc.aboutDocument('third-party')).document).toBe('third-party')
-    await expect(ipc.openLink('help')).rejects.toMatchObject({ code: 'link-unavailable' })
+    expect(await ipc.openLink('help')).toBeNull()
+    const off = createMockBackend({ links: false }).ipc
+    expect({ ...(await off.aboutInfo()), year: 2026 }).toEqual(fixtures.about)
+    await expect(off.openLink('help')).rejects.toMatchObject({ code: 'link-unavailable' })
     expect(await ipc.updateState()).toEqual(fixtures.updates[0])
     await expect(ipc.updateCheck()).rejects.toMatchObject({ code: 'update-unavailable' })
   })

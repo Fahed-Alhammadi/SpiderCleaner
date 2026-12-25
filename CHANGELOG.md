@@ -4,10 +4,10 @@ All notable changes to SpiderCleaner, newest first.
 
 ## Unreleased
 
+## 0.1.0 (2026-12-25)
+
 **The first version: uninstall an application with the system's own method, see what it left behind, and move
 what you choose into a recovery folder that you can restore from.**
-
-This text is prepared for version 0.1.0. Nothing is released yet.
 
 - One list of the applications on your computer, with version, source and the reason when one cannot be
   uninstalled.
@@ -59,8 +59,13 @@ What each system does:
 
 Known limits:
 
-- **macOS was tested with made-up systems only.** The part that asks a real macOS has not run on a Mac in daily
-  use before this version. Its test by hand follows the release.
+- **macOS is the least tested of the three systems.** The part that asks macOS ran for the first time on
+  2026-12-25, on a test Mac hosted by GitHub, with dummy applications. The system moved them to the Trash
+  with their content, from `~/Applications` and from `/Applications`. macOS answered the question about a
+  second copy: yes while one existed, no after it was removed. A dummy that was running was refused and not
+  closed. Not shown yet: the refusal when the App Management permission is missing, Full Disk Access, "Put
+  Back" in the Trash, and the packaged app on a Mac in daily use. The author tests that by hand after this
+  release.
 - On Linux the removal ran through the real `pkexec` and polkit in test containers of all three systems,
   with the action file the package ships. A rule of the test container answered in place of a person. Not
   seen by a person yet: the password dialog of a desktop, and a
@@ -81,7 +86,8 @@ Known limits:
 - When Windows Installer does not answer, or has a product both for all users and for your user, the product
   is shown as "All users" with the hint about administrator rights, as its entry in the list says.
 - A home folder on a network drive is not supported on Windows.
-- The Windows installer is not code signed, so Windows may show a SmartScreen warning.
+- The Windows installer is not code signed, so Windows shows a SmartScreen warning on a first install.
+  Choose "More info", then "Run anyway".
 - Leftovers can be looked for only until SpiderCleaner is closed after the uninstall.
 - Updates were tried with trial builds on Linux (`.deb` and AppImage) and on Windows: version 0.1.0 updated
   itself to 0.1.1, with a throwaway key and a feed on the test machine. Not tried yet: an update from a

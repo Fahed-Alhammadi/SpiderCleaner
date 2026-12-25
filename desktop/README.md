@@ -154,7 +154,7 @@ confirm box in place of the native dialog. It changes nothing on the computer. O
 | `?seeded` | Starts with items in the recovery folder and a history. |
 | `?apps=300` | A long list. |
 | `?scenario=system-linux&fails=lumavane-notes` | The uninstaller of the application with that identifier fails. For a package of the Linux stand-in the result shows the Linux adapter's words for a removal that dpkg refused, and dpkg's lines. |
-| `?appearance=dark`, `?links`, `?step=0` | The dark theme, About with every row, jobs without a delay. |
+| `?appearance=dark`, `?links=0`, `?step=0` | The dark theme, About without its links (as a build with the switch off), jobs without a delay. |
 
 The sample backend is not part of the app. `src/main.tsx` loads it only where there is no Tauri, and only in
 the dev server or a build made with `npx vite build --mode mock`. A normal `npm run build` does not contain it.
@@ -200,7 +200,8 @@ Every step has a time limit (`updater::LIMITS`): the check 30 seconds, a server'
 60 seconds, the whole download two hours. A step that runs out ends in `failed`, and "Check now" is offered
 again.
 
-No release exists yet, so a check in a released build ends in `failed`. The update was tried with trial
+From version 0.1.0 on the address on GitHub answers. No installed app has updated itself from a published
+release yet: that needs a second release. The update was tried with trial
 builds on Linux (`.deb`, AppImage) and on Windows (NSIS): 0.1.0 updated itself to 0.1.1, with a throwaway key
 and a feed on the test machine (`../docs/releasing.md`, "What was tried"). Not tried: the project's own key,
 the address on GitHub, and macOS. `../scripts/tauri-update-key.mjs` turns the

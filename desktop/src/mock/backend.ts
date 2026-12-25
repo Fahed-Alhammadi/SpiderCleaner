@@ -107,7 +107,7 @@ export interface MockOptions {
   consent?: (prompt: MockPrompt) => boolean | Promise<boolean>
   /** The Appearance setting to start with. */
   appearance?: Settings['appearance']
-  /** List every link and document on About, as after the repository is published. */
+  /** False: About lists no link, as a build with the links switched off. Default: every link, as Rust lists them. */
   links?: boolean
   /** The identifier of an application whose uninstaller fails, whatever it does otherwise. */
   fails?: string
@@ -718,7 +718,7 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
   }
 
   const about = (): AboutInfo => ({
-    ...copy<AboutInfo>(options.links ? settingsCase.aboutWithLinks : settingsCase.about),
+    ...copy<AboutInfo>(options.links === false ? settingsCase.about : settingsCase.aboutWithLinks),
     year: new Date(now()).getFullYear(),
   })
 

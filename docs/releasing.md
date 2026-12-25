@@ -1,8 +1,9 @@
 # Releasing SpiderCleaner
 
-> **Status:** nothing is released yet. The release workflow is written and its parts were tried by hand (see
-> "What was tried" at the end). It has never run on GitHub, because the repository does not exist yet. The
-> sources are ready for the first push: what ran on them is in [architecture.md](architecture.md), 13.15.
+> **Status:** version 0.1.0 is the first release, tagged on 2026-12-25. The repository exists since that day,
+> `main` is pushed and the website is live. The parts of the release workflow were tried by hand before (see
+> "What was tried" at the end). The tag of 0.1.0 is the first time the whole workflow runs with its secrets:
+> read each job of that run. What ran on the sources is in [architecture.md](architecture.md), 13.15 to 13.24.
 
 This page is the checklist for a release. Run it by hand before each tag. It is long on purpose: SpiderCleaner
 removes applications, and an update reaches every installed copy.
@@ -32,7 +33,8 @@ There is no build for Windows on ARM or Linux on ARM, and no MSI.
 
 ## Before the first release only
 
-- [ ] **macOS, Linux and Windows are finished.** No repository and no release before that (owner's decision).
+- [x] **macOS, Linux and Windows are finished.** No repository and no release before that (owner's decision).
+      All three are written. macOS is the least tested: see "What was tried".
 - [x] **The polkit action can be read.** `crates/adapter-linux/polkit/io.spidercleaner.desktop.policy` must be
       well-formed XML. Two hyphens inside its comment once made polkitd drop the file. That is repaired
       (2026-12-25), and a test in `crates/adapter-linux/tests/polkit.rs` reads the file for it. The release job
@@ -44,10 +46,11 @@ There is no build for Windows on ARM or Linux on ARM, and no MSI.
       interface, with the license texts they carry. About shows it as "Third-party licenses". It is written
       by `node scripts/third-party-notices.mjs` (after `cargo fetch --locked` and `npm ci`). CI fails when it
       does not fit the lock files, and the release workflow refuses a tag without it.
-- [ ] **The links in About.** They are hidden until the repository exists. Switch them on, so "All releases"
-      and the manual update rows appear (`REPOSITORY_PUBLISHED` in `desktop/src-tauri/src/about.rs`, and the
-      test next to it). The release workflow refuses a tag while the switch is off.
-- [ ] **One update trial per package type, with a throwaway key.** The first release must be able to update
+- [x] **The links in About.** They were hidden until the repository existed. Switched on 2026-12-25
+      (`REPOSITORY_PUBLISHED` in `desktop/src-tauri/src/about.rs`, and the tests next to it): About shows its
+      six link rows, and Settings shows "All releases" in a build that cannot update itself. Each address was
+      asked once and answered. The release workflow refuses a tag while the switch is off.
+- [x] **One update trial per package type, with a throwaway key.** The first release must be able to update
       itself, and nothing in the workflow shows that: it proves that `latest.json` and the signatures are
       right, not that an installed app downloads, checks, installs and restarts. A defect there cannot be
       repaired by an update. So, on the test machines: build 0.1.0 and a 0.1.1 from a scratch copy with
@@ -59,9 +62,8 @@ There is no build for Windows on ARM or Linux on ARM, and no MSI.
       copy: the script changes its version number). **Done once on 2026-12-25, all three passed** (see "What
       was tried"). Run them again when the updater, the bundle settings or Tauri change before the tag. macOS
       cannot be tried this way before the owner's own test: the release notes of 0.1.0 say so.
-- [ ] **The changelog entry.** "Unreleased" in `CHANGELOG.md` holds the text prepared for 0.1.0. Rename it to
-      `## 0.1.0 (date)`, take out the sentence that says it is prepared, and put a fresh `## Unreleased` on top.
-      The app shows this entry as "What's new".
+- [x] **The changelog entry.** Done 2026-12-25: `CHANGELOG.md` has `## 0.1.0 (2026-12-25)` and a fresh, empty
+      `## Unreleased` on top. The app shows the entry of its version as "What's new".
 - [x] **Take the pictures again.** Done on 2026-12-25, after the last changes of the interface
       (`docs/architecture.md`, 13.16): `screenshots/desktop` and its dark set from a development window on a
       Mac; `screenshots/windows` from a release build with a dummy program whose uninstaller lies in its own
@@ -84,8 +86,8 @@ There is no build for Windows on ARM or Linux on ARM, and no MSI.
       the Windows VM in an elevated session makes a virtual disk, runs the tests that need it and takes the
       disk away. The window of a release build was driven with dummy programs. Run the script again when
       `crates/fsops/src/windows.rs` or `crates/winsys/src/fs.rs` changes.
-- [ ] **The pages that say there is no release yet.** Change them in the commit that is tagged. The check
-      names every line that still says it, and the release workflow refuses a tag while one is left:
+- [x] **The pages that say there is no release yet.** Changed on 2026-12-25, in the commit that is tagged. The
+      check names every line that still says it, and the release workflow refuses a tag while one is left:
 
   ```bash
   node scripts/release-version.mjs --tag v0.1.0 --repository Fahed-Alhammadi/SpiderCleaner
@@ -93,24 +95,23 @@ There is no build for Windows on ARM or Linux on ARM, and no MSI.
 
   It reads every `.md` and `.html` file of the repository for the words `nothing is released`,
   `not released`, `no release exists` and `no download`. Words in a code span, like these, do not count.
-  Today it names these files: `README.md` (the first line, the badge and the status block), `CHANGELOG.md`,
-  `SUPPORT.md`, `SECURITY.md` (the table of supported versions), `Website/index.html` (four places),
-  `Website/privacy.html`, `desktop/README.md`, `docs/README.md`, `docs/features.md`, `docs/how-it-works.md`,
-  `docs/safety.md`, `docs/architecture.md` and this page (the status block at the top).
-  **Read these too, the check cannot judge them:** the status blocks of `CONTRIBUTING.md`,
-  `docs/development.md` and `docs/testing-on-macos.md`, the sentences "before the first release" in
-  `SECURITY.md` and `Website/index.html`, and every place that says the macOS part has not run on a real
-  Mac (that stays true until the owner's test). **Add to the README** under "Quick start", now that a
-  download exists: the Windows installer is not code signed, so Windows shows SmartScreen on a first install.
+  Today it names no file. **Changed by hand too, because the check cannot judge them:** the status blocks of
+  `CONTRIBUTING.md`, `docs/development.md` and `docs/testing-on-macos.md`, the sentences about the time
+  before the first release in `SECURITY.md` and `Website/index.html`, and every place that said the macOS
+  part had never run. They now say what the run on the hosted Mac showed and what it did not (see "What was
+  tried"). The README names the download for each system under "Quick start" and says that the Windows
+  installer is not code signed, so Windows shows SmartScreen on a first install.
 - [x] **The owner's decisions (2026-12-25):** the icon and the palette are approved, the exact-identifier rule
       stays on (`EXACT_ID_CLEANUP_ON_REAL_ROOTS`), and the raw icon master is not published: `.gitignore` keeps
       it out, with the note about it and the unused candidates.
 - [ ] **The update key has an offline copy** (password manager). A lost key forces every user to reinstall. The
       key belongs to this project only. Never replace it and never use it elsewhere.
 - [ ] **Trademark check of the name** by hand (TMview, WIPO Brand Database, classes 9 and 42).
-- [ ] **The repository on GitHub and its settings:** the next part, step by step.
+- [x] **The repository on GitHub and its settings:** the next part, step by step. Done 2026-12-25, except the
+      third ruleset (only the owner creates release tags), which is needed from the first collaborator on.
 - [ ] **The first runs on GitHub:** the part after it. CI green once with every job, then one dry run of the
-      release workflow.
+      release workflow. On 2026-12-25 CI was green in every job that ran. The macOS test job was cancelled for
+      lack of a runner and started again, and the dry run was started.
 
 ## The repository on GitHub, once, in this order
 
@@ -120,7 +121,7 @@ run on the Mac, in the project folder.
 
 ### 1. Create the repository, and do not push yet
 
-- [ ] Owner `Fahed-Alhammadi`, name `SpiderCleaner`, **public**, empty (no README, no license and no
+- [x] Owner `Fahed-Alhammadi`, name `SpiderCleaner`, **public**, empty (no README, no license and no
       `.gitignore` from GitHub: the sources have them). The default branch is `main`, as it is here.
 
   ```bash
@@ -132,7 +133,7 @@ run on the Mac, in the project folder.
 
 ### 2. GitHub Pages, before the first push
 
-- [ ] Settings, Pages, "Build and deployment", **Source "GitHub Actions"**. Or:
+- [x] Settings, Pages, "Build and deployment", **Source "GitHub Actions"**. Or:
 
   ```bash
   gh api -X POST repos/Fahed-Alhammadi/SpiderCleaner/pages -f build_type=workflow
@@ -142,11 +143,11 @@ run on the Mac, in the project folder.
   step `configure-pages` fails with "Get Pages site failed" while Pages is off. If GitHub does not take
   the setting while the repository is empty, or the push came first: set it right after the push, then run
   the workflow again by hand (`gh workflow run pages.yml`). The red first run does no harm.
-- [ ] GitHub makes the environment `github-pages` by itself. Leave it as it is (deployments from `main`).
+- [x] GitHub makes the environment `github-pages` by itself. Leave it as it is (deployments from `main`).
 
 ### 3. Security settings, before the first push
 
-- [ ] Private vulnerability reporting (the link in `SECURITY.md` needs it), Dependabot alerts, Dependabot
+- [x] Private vulnerability reporting (the link in `SECURITY.md` needs it), Dependabot alerts, Dependabot
       security updates, secret scanning and push protection:
 
   ```bash
@@ -158,9 +159,9 @@ run on the Mac, in the project folder.
     -f 'security_and_analysis[secret_scanning_push_protection][status]=enabled'
   ```
 
-- [ ] **Auto-merge stays off** (it is off in a new repository). `gh api repos/Fahed-Alhammadi/SpiderCleaner --jq .allow_auto_merge`
+- [x] **Auto-merge stays off** (it is off in a new repository). `gh api repos/Fahed-Alhammadi/SpiderCleaner --jq .allow_auto_merge`
       must print `false`.
-- [ ] Wiki off, and the description, the website and the topics of the "About" box. The words are the
+- [x] Wiki off, and the description, the website and the topics of the "About" box. The words are the
       owner's: take the first line of the README as the description.
 
   ```bash
@@ -173,7 +174,7 @@ run on the Mac, in the project folder.
 If the environment does not exist when a tag is pushed, GitHub makes an empty one without a rule, and the
 jobs stop with "secret is not set". So make it first.
 
-- [ ] The environment, with the deployment rule "Selected branches and tags" and one rule: **tag `v*`**.
+- [x] The environment, with the deployment rule "Selected branches and tags" and one rule: **tag `v*`**.
       Settings, Environments, New environment. Or:
 
   ```bash
@@ -186,7 +187,7 @@ jobs stop with "secret is not set". So make it first.
 
   No required reviewer and no wait timer are set. Whether the rule lets a `v*` tag through and keeps a
   manual run on `main` out is shown by the first tag only (a manual run asks for no environment).
-- [ ] The six secrets, in this environment, each from its file in `Keys/`. No value is typed or printed:
+- [x] The six secrets, in this environment, each from its file in `Keys/`. No value is typed or printed:
 
   ```bash
   base64 -i Keys/MACOS_CERTIFICATE_P12.p12 | gh secret set MACOS_CERTIFICATE_P12 --env desktop-release
@@ -201,18 +202,18 @@ jobs stop with "secret is not set". So make it first.
   `base64 --decode`, so the secret must be the base64 text of the `.p12`. Set from the file directly, the
   import of the certificate fails in the first tagged run. The other five are the file as it is (`gh` takes
   the line break at the end away). `Keys/APPLE_TEAM_ID.txt` is used by no workflow and needs no secret.
-- [ ] `gh secret list --env desktop-release` shows the six names. No secret is set for the repository
+- [x] `gh secret list --env desktop-release` shows the six names. No secret is set for the repository
       itself, only for this environment.
 
 ### 5. Push `main`
 
-- [ ] When the owner says so: `git push -u origin main`. Then go to "The first runs on GitHub" below.
-- [ ] Dependabot starts with this push: expect its first pull requests the same day. See "A pull request
+- [x] When the owner says so: `git push -u origin main`. Then go to "The first runs on GitHub" below.
+- [x] Dependabot starts with this push: expect its first pull requests the same day. See "A pull request
       of Dependabot".
 
 ### 6. Rulesets, after the push and before the first tag
 
-- [ ] **"Protect main":** no deletion and no force push on the default branch.
+- [x] **"Protect main":** no deletion and no force push on the default branch.
 
   ```bash
   gh api -X POST repos/Fahed-Alhammadi/SpiderCleaner/rulesets --input - <<'JSON'
@@ -222,7 +223,7 @@ jobs stop with "secret is not set". So make it first.
   JSON
   ```
 
-- [ ] **"Release tags are final":** nobody can move or delete a `v*` tag, the owner included (no bypass).
+- [x] **"Release tags are final":** nobody can move or delete a `v*` tag, the owner included (no bypass).
 
   ```bash
   gh api -X POST repos/Fahed-Alhammadi/SpiderCleaner/rulesets --input - <<'JSON'
@@ -239,32 +240,40 @@ jobs stop with "secret is not set". So make it first.
 - [ ] So a tag is final: when a tagged build cannot be cured by running the workflow again, the next
       version number is used (see "When something goes wrong"). Check before tagging, not after.
 
-The commands in this part are written from GitHub's REST interface and **have not been run**: no repository
-exists yet. Read what each one answers.
+The settings were made on 2026-12-25. Each ticked box above was read back from GitHub that day: the
+repository is public, Pages builds from a workflow, the five security settings are on, auto-merge and the
+wiki are off, the environment `desktop-release` lets only tags `v*` through and holds the six names, the
+repository itself holds no secret, and the two rulesets are active. Not shown by that: that each secret
+holds the right value. The first tagged run shows it (the certificate must be base64 text, step 4).
 
 ## The first runs on GitHub
 
-No workflow of this repository has ever run. Expect more than one push before everything is green, and
-have it green before the tag, because a tag is final.
+The workflows ran for the first time on 2026-12-25, with the first push. Have CI green for the commit
+before the tag, because a tag is final.
 
 - [ ] **CI is green once** on `main`, with every job: the tests on three systems, `real-macos`,
       `real-linux` (three images), `real-linux-app`, `real-windows`, `window-layout`, lint and audit.
+      2026-12-25: green in every job that ran. The macOS test job was cancelled for lack of a runner and
+      started again. Tick this when that job is green.
 - [ ] **Read three steps of the Linux test job:** "The cross-volume tests ran", "The full-disk tests ran"
       and "The remount test (one volume behind two devices)". Each fails when its tests only passed without
       testing. The remount step makes one ext4 image behind two loop devices and hands `mount` and `umount`
-      to `sudo` (`SPIDERCLEANER_TEST_REMOUNT`). Its commands passed on the Linux test VM, never on a hosted
-      runner. If a hosted runner refuses loop devices, run it by hand on the VM before a release that
+      to `sudo` (`SPIDERCLEANER_TEST_REMOUNT`). In the first run (2026-12-25) all three steps passed on the
+      hosted runner, loop devices included: two cross-volume tests, four full-disk tests and the remount
+      test ran. If a hosted runner refuses loop devices one day, run it by hand on the VM before a release that
       touches `crates/recovery` or `crates/fsops` (the commands are the step's own), and say so here.
 - [ ] **Read the log of `window-layout`.** It ends with "Nothing found at 100 and at 200 percent." The job
-      runs in a container as the runner's user (`--user 1001`). That was tried with Docker on the test VM,
-      never on GitHub.
-- [ ] **Read the log of `real-macos`, line by line.** It is the first time the macOS binding
-      (`crates/adapter-macos/src/real.rs`) runs at all. A green mark is not enough.
+      runs in a container as the runner's user (`--user 1001`). In the first run on GitHub (2026-12-25)
+      it ended with that line, and the website with "Nothing found from 320 to 1440 px".
+- [ ] **Read the log of `real-macos`, line by line.** It was the first time the macOS binding
+      (`crates/adapter-macos/src/real.rs`) ran at all. A green mark is not enough. What the run of 2026-12-25
+      showed is in "What was tried" below.
 - [ ] **Write down how long each job took** from an empty cache, and lower the timeouts in
       `.github/workflows/ci.yml` to about twice that. They are long on purpose now (test: 120 minutes, the
-      real tests: 60 and 75), because nobody has timed the release build of the test job on a hosted Windows
-      runner. The build cache is kept also when a later step fails.
-- [ ] **The website:** the run of `Website` is green and `https://fahed-alhammadi.github.io/SpiderCleaner/`
+      real tests: 60 and 75). The first run (2026-12-25, empty cache) took: the test job 21 minutes on
+      Windows and 11 on Ubuntu, the real tests 2 to 6 minutes, `window-layout` 4. The test job on macOS
+      had not finished when this was written. The build cache is kept also when a later step fails.
+- [x] **The website:** the run of `Website` is green and `https://fahed-alhammadi.github.io/SpiderCleaner/`
       opens.
 - [ ] **One dry run of the release workflow** (Actions, Release, "Run workflow" on `main`). It builds
       everything without secrets and keeps the files on the run. Download the artifact `release-signed` and
@@ -432,8 +441,7 @@ pwsh -File ..\scripts\release-trial-windows.ps1 `
 
 The installer is not code signed. On a first install Windows shows SmartScreen ("Windows protected your PC").
 That is expected. [What SpiderCleaner does](features.md), `SECURITY.md` and the changelog say so. The README
-does not say it yet: it gets the sentence with the first release, when it names a download (see "The pages
-that say there is no release yet").
+says so too, under "Quick start", with the way on: "More info", then "Run anyway".
 
 ### 4. macOS
 
@@ -547,7 +555,7 @@ Tried by hand, with trial builds of version 0.1.0 that were deleted afterwards:
 - **Windows:** the NSIS installer was built on the Windows test VM, installed for the current user into
   `%LOCALAPPDATA%\SpiderCleaner`, started, its list of 20 applications read, and removed with its own
   uninstaller. The uninstaller keeps the app's data folder; the trial removed it.
-- **macOS:** an unsigned universal app was built (Apple silicon and Intel in one file, identifier and version
+- **macOS (before the first push):** an unsigned universal app was built (Apple silicon and Intel in one file, identifier and version
   checked in its `Info.plist`). It was never started, and it was deleted.
 - **latest.json:** written from these four trial packages, signed with a throwaway key that was deleted, and
   checked by `scripts/verify-update.mjs` and, independently, by the `minisign` program.
@@ -590,14 +598,26 @@ The trial packages were deleted. Not shown by it: the real key and the address o
 the `.deb` update on Linux, and macOS. The real `pkexec` with a real polkitd runs only in the adapter's real
 test (its second pass), for an uninstall, never for an update.
 
-Not tried, because it needs the repository, the secrets or a person:
+**After the first push, 2026-12-25.** The repository exists, CI ran, and the macOS binding
+(`crates/adapter-macos/src/real.rs`) ran for the first time, in the job `real-macos` on a GitHub-hosted Mac:
 
-- The workflow itself on GitHub: every job, the environment, the draft release. The two macOS jobs
-  (`macos` and `macos-package`) have never run on a runner. Their steps without a certificate were tried
-  with a dummy (above). Never tried: the Tauri build with `--no-sign` on the runner, the import of the
-  certificate, signing with the Developer ID, notarization, stapling and the checks by `spctl`.
-- The settings of the repository on GitHub: none of the commands in "The repository on GitHub" has run.
+- Dummy applications in `~/Applications` and in `/Applications` were moved to the Trash by the system, with
+  their content.
+- Launch Services answered the question whether it knows the application elsewhere: yes with a second copy,
+  no after that copy was removed.
+- A dummy that was running was refused and not closed.
+
+CI was green in every job that ran. The macOS test job was cancelled once for lack of a runner and started
+again. The settings of the repository were made and read back (see "The repository on GitHub").
+
+Not tried, because it needs a tag, the secrets or a person:
+
+- The release workflow with a tag: the environment, the import of the certificate, signing with the
+  Developer ID, notarization, stapling, the checks by `spctl`, and the draft release. The tag of 0.1.0 is
+  the first run of all of it.
 - An update with the real key from a published release, and any update on macOS.
 - The password dialog of polkit on a Linux desktop.
 - SmartScreen on a first install on Windows.
-- Anything on a real Mac.
+- On macOS: the refusal for a missing App Management permission, Full Disk Access, "Put Back" in the Trash,
+  and the packaged app on a Mac in daily use. The owner tests that himself after the release:
+  [testing-on-macos.md](testing-on-macos.md). macOS is the least tested of the three systems.

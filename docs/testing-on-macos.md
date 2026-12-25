@@ -1,8 +1,11 @@
 # Testing the released app on a Mac
 
-> **Status:** the macOS part of SpiderCleaner has never run on a real Mac. Its logic is tested, and a test on
-> GitHub's machines moves a dummy application to the Trash. Everything below is what the code is written to do.
-> This test is the first time a person sees it. Expect differences, and write them down.
+> **Status:** the macOS part of SpiderCleaner has never run on a Mac in daily use. It ran on 2026-12-25 on a
+> test Mac hosted by GitHub, with dummy applications: the system moved them to the Trash with their content,
+> macOS answered whether it knows a second copy, and a running dummy was refused and not closed. Not shown
+> there: the refusal without the App Management permission, Full Disk Access, "Put Back", the packaged app,
+> and an update. Everything below is what the code is written to do. This test is the first time a person
+> sees it. Expect differences, and write them down.
 
 This is the owner's test, done by hand with the **released** app from the release page. It takes about 30
 minutes. It is run after the first release, and again after every release that changes the macOS part.

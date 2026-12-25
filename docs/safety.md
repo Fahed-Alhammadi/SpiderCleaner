@@ -1,9 +1,8 @@
 # How SpiderCleaner decides
 
 > **Status:** these rules are built into the engine, the app and the parts for macOS, Linux and Windows. On
-> Linux and on Windows they ran on a real system with dummy applications. The part for macOS was tested with
-> made-up systems only and has not run on a real Mac yet.
-> Nothing is released.
+> Linux and on Windows they ran on a real system with dummy applications. The part for macOS is the least
+> tested: it ran on a test Mac hosted by GitHub, with dummy applications, and not yet on a Mac in daily use.
 
 A tool that removes files has to answer one question for every file: does this really belong to the app that was
 uninstalled, and to nothing else? SpiderCleaner answers with evidence, not with a score. When the evidence is not
@@ -87,7 +86,9 @@ Three more checks come on top:
 A copy that was only ever started as a plain program from a terminal, or that lies on a disk that is not
 connected, is not known to it. And the question is by the exact identifier: an app elsewhere whose identifier
 only starts with the removed one is not found. For such a copy the leftovers can be moved while it still uses
-them. The move can be undone from the recovery folder. This check has not run on a Mac yet.
+them. The move can be undone from the recovery folder. This check ran on 2026-12-25 on a test Mac hosted by
+GitHub: macOS answered yes while a second copy of a dummy application existed, and no after it was removed.
+It has not run on a Mac in daily use.
 
 ## The places, per system
 

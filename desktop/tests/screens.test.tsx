@@ -574,7 +574,7 @@ describe('Settings', () => {
     expect(screen.queryByText(t.settings.automaticUpdatesOff)).toBeNull()
     expect(screen.queryByRole('button', { name: 'Check now' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Restart to update' })).toBeNull()
-    // No release page exists yet, so no row leads to it.
+    // This build lists no link (the switch in about.rs off), so no row leads to the release page.
     expect(screen.queryByRole('button', { name: /All releases/ })).toBeNull()
   })
 

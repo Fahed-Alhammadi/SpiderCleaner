@@ -2,8 +2,8 @@
 
 > **Status:** the steps below are built. A development build runs them with **sample data**: made-up applications
 > in a test folder, with a stand-in for the system's uninstaller. A release build runs them on the computer it
-> is on. That was tested with dummy applications on Linux and on Windows. The part for macOS was tested with
-> made-up systems only and has not run on a real Mac yet. Nothing is released.
+> is on. That was tested with dummy applications on Linux and on Windows. The part for macOS is the least
+> tested: it ran on a test Mac hosted by GitHub, with dummy applications, and not yet on a Mac in daily use.
 > [Features and limits](features.md) has the table per system.
 
 ## One uninstall, step by step
@@ -71,7 +71,7 @@ the real system, and it never shows sample apps. See
 
 ## What it contacts
 
-- **GitHub, to look for an update.** The released app will read one small file from the project's latest release and,
+- **GitHub, to look for an update.** The released app reads one small file from the project's latest release and,
   if there is a newer version, download it from there.
 - **Nothing else.** No account, no telemetry, no advertising. The list of your apps and the paths on your computer
   never leave it.

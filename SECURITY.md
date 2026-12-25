@@ -5,13 +5,14 @@ their data, so security reports are taken seriously. Thank you for helping keep 
 
 ## Supported versions
 
-There is no release yet. Until the first one, reports about the code on the `main` branch are welcome. After that, only
-the [latest release](https://github.com/Fahed-Alhammadi/SpiderCleaner/releases/latest) will receive security fixes.
+Only the [latest release](https://github.com/Fahed-Alhammadi/SpiderCleaner/releases/latest) receives security fixes.
+A fix comes as a new version, which the app finds by itself. Reports about the code on the `main` branch are welcome
+too.
 
 | Version | Supported |
 | --- | --- |
-| `main`, before the first release | Reports welcome |
-| 0.1.x | Not released yet |
+| 0.1.x, the latest release | Yes |
+| `main` | Reports welcome |
 
 ## Reporting a vulnerability
 
@@ -69,15 +70,15 @@ Out of scope:
 
 ## Running SpiderCleaner safely
 
-There is nothing to install yet. These points describe the plan for the first release and will be updated with it.
-
 - **Download it only from the [releases page](https://github.com/Fahed-Alhammadi/SpiderCleaner/releases).** Each release
-  will list a SHA-256 checksum for every file.
-- **Keep automatic updates on.** An update will be installed only if it carries the project's update signature.
-- **The Windows installer will not be code-signed** at first, so Windows may show a SmartScreen warning. Compare the
-  checksum if you want to be sure.
-- **Read the review before you confirm.** Only caches that were verified will be preselected. Settings and data are
+  has a file `SHA256SUMS.txt` with a SHA-256 checksum for every file.
+- **Keep automatic updates on.** An update is installed only if it carries the project's update signature.
+- **The macOS app is signed with a Developer ID and notarized by Apple.** It is also the least tested of the three:
+  the [README](README.md#quick-start) says what was shown and what was not.
+- **The Windows installer is not code signed,** so Windows shows a SmartScreen warning on a first install ("More
+  info", then "Run anyway"). Compare the checksum if you want to be sure.
+- **Read the review before you confirm.** Only caches that were verified are preselected. Settings and data are
   your choice.
-- **Keep the recovery folder until you are sure.** Emptying it will be the only step that cannot be undone.
-- **Building from source:** a development build cannot act on real apps or folders, and will work on test data only. Do not try to change that to test on your
-  own apps.
+- **Keep the recovery folder until you are sure.** "Delete for good" is the only step that cannot be undone.
+- **Building from source:** a development build cannot act on real apps or folders, and works on test data only. Do
+  not try to change that to test on your own apps.

@@ -1,9 +1,10 @@
 # Features and limits
 
-> **Status:** nothing is released, and there is no download. The app is built for macOS, Linux and Windows, and
-> the table below says for each system what it lists, what it can uninstall, and what was really tested and
-> where. A development build still works only on **sample data**: made-up applications in a test folder. Only a
-> release build under the released identifier works on the computer it runs on.
+> **Status:** an early release (0.1.x) for macOS, Linux and Windows. The download is on the
+> [releases page](https://github.com/Fahed-Alhammadi/SpiderCleaner/releases/latest). The table below says for
+> each system what it lists, what it can uninstall, and what was really tested and where. **The macOS app is
+> the least tested of the three.** A development build works only on **sample data**: made-up applications in a
+> test folder. Only a release build under the released identifier works on the computer it runs on.
 
 Three words are used with care on this page:
 
@@ -23,7 +24,7 @@ Three words are used with care on this page:
 | **Not listed** | iOS applications on a Mac | Packages without an entry in the application menu | Apps from the Microsoft Store (MSIX), system components, updates |
 | **Leftovers that can be moved** | Eight places in `~/Library`, by the exact identifier. A place that cannot be read is named. Not offered while macOS knows a second copy of the application somewhere else, or cannot be asked. | `~/.var/app/<id>` of a Flatpak | The install folder a program left behind in `AppData\Local\Programs` of your profile, when its own entry named that folder, its uninstaller lay in it and no installed program has anything in it. Never chosen for you. |
 | **Leftovers that are only shown** | Entries with a similar name, and anything another application may own | The same | A folder in `AppData\Roaming` or `AppData\Local` that is named like the program or its publisher. A folder in `Program Files` or in another place is named with the reason and never touched. |
-| **Tested on a real system** | **No. Tested with made-up systems only.** The part that talks to macOS was compiled and never run. Its tests are made for a GitHub-hosted Mac and run with the first upload of the project. The author tests it by hand on his own Mac after the first release, with the released app: [Testing on a Mac](testing-on-macos.md). Three things can be seen only there: a missing App Management permission, Full Disk Access, and what Finder shows for a trashed application. | **Yes**, in throwaway containers of all three systems, with dummy packages and a dummy Flatpak, also through the app and its window. The removal of a package ran through the real `pkexec` and polkit there, with the rule file the package ships: allowed, refused, no prompt to show, and a prompt that was cancelled. A typed password was tried with polkit's prompt for a terminal, on Debian 13 and Ubuntu 24.04. Not seen: the password dialog of a desktop, a typed password on Ubuntu 26.04, and a system with snaps. The list of snaps is read by rules that were tested against recorded output of snap 2.78 from Ubuntu 24.04 and 26.04. | **Yes**, on a Windows 11 test machine, with dummy programs and one real NSIS installer, with and without administrator rights, also through the app and its window: uninstall, the leftover, the move into the recovery folder and the restore. One Windows Installer (MSI) product was removed as well: a dummy made for the test, installed for the current user. Not seen: a prompt for administrator rights (so no MSI product for all users), a vendor's real MSI, and a second drive. |
+| **Tested on a real system** | **Partly: on a test Mac hosted by GitHub, not on a Mac in daily use.** On 2026-12-25 the part that talks to macOS ran there for the first time, with dummy applications. The system moved them to the Trash with their content, from `~/Applications` and from `/Applications`. macOS answered whether it knows a second copy: yes while one existed, no after it was removed. A dummy that was running was refused and not closed. Not shown: the refusal for a missing App Management permission, Full Disk Access, "Put Back" in the Trash, the packaged app on a Mac in daily use, and an update on macOS. The author tests that by hand on his own Mac after the release, with the released app: [Testing on a Mac](testing-on-macos.md). | **Yes**, in throwaway containers of all three systems, with dummy packages and a dummy Flatpak, also through the app and its window. The removal of a package ran through the real `pkexec` and polkit there, with the rule file the package ships: allowed, refused, no prompt to show, and a prompt that was cancelled. A typed password was tried with polkit's prompt for a terminal, on Debian 13 and Ubuntu 24.04. Not seen: the password dialog of a desktop, a typed password on Ubuntu 26.04, and a system with snaps. The list of snaps is read by rules that were tested against recorded output of snap 2.78 from Ubuntu 24.04 and 26.04. | **Yes**, on a Windows 11 test machine, with dummy programs and one real NSIS installer, with and without administrator rights, also through the app and its window: uninstall, the leftover, the move into the recovery folder and the restore. One Windows Installer (MSI) product was removed as well: a dummy made for the test, installed for the current user. Not seen: a prompt for administrator rights (so no MSI product for all users), a vendor's real MSI, and a second drive. |
 
 Never offered on any system: SpiderCleaner itself, the web view it runs on, parts of the system and security
 products. The lists that name such products are best effort and will miss some. The other barriers do not depend
@@ -88,7 +89,7 @@ offers none if it does. A copy that macOS itself has never seen is not found tha
   App Management permission) and the other ones (the application is locked, or your user may not change its
   folder), and has a button that opens the system's settings. It never asks for a permission before it is
   needed.
-- Not planned for the first release: several applications in one go. One at a time, each with its own review.
+- Not in this version: several applications in one go. One at a time, each with its own review.
 
 ## Reviewing leftovers
 
@@ -150,7 +151,8 @@ offers none if it does. A copy that macOS itself has never seen is not found tha
 - Disk space becomes free only when an item is deleted for good.
 
 Tested with made-up systems on macOS, Linux and Windows. Tested on a real Linux with the data folder of a dummy
-Flatpak, and on a real Windows with the install folder of a dummy program. Not tested on a real Mac. The second
+Flatpak, and on a real Windows with the install folder of a dummy program. Not tested on a real Mac: the run
+on the hosted Mac moved applications to the Trash and moved no leftovers. The second
 drive of a Windows computer was tested with a virtual disk on the test machine: nothing is moved to it, from
 it or together with it, and a delete stops at it.
 The full disk was tested on Linux, on a volume of 6 MB without a free byte: start, plan and delete for good,
@@ -186,7 +188,7 @@ was tested on Linux by mounting one volume through two devices.
   project's key, the system's password prompt for the `.deb` update, and any update on macOS.
 - No account, no advertising, no telemetry. This is a rule of the project, not a setting.
 
-## What the first release will not do
+## What this version does not do
 
 - **No uninstall for applications owned by the system administrator (root), App Store applications, installer
   packages and Homebrew casks on macOS.** They are listed with the reason.
@@ -199,14 +201,15 @@ was tested on Linux by mounting one volume through two devices.
 - **No guessing by name.** A folder that only has a similar name is not treated as a leftover.
 - **No bringing back an uninstalled app.** Restore returns leftovers from the recovery folder. On macOS the
   application itself is in the Trash until you empty it. Elsewhere, install it again.
-- **No signed Windows installer.** Windows may show a SmartScreen warning. Each release will list checksums.
+- **No signed Windows installer.** Windows shows a SmartScreen warning on a first install: choose "More info",
+  then "Run anyway". Each release lists checksums in `SHA256SUMS.txt`.
 - **No extras.** No memory booster, no duplicate finder, no secure erase, no driver cleaning, no startup manager.
 
-## What is still open around the first release
+## What is still open after the first release
 
-- The checks of this project have never run on GitHub, because the project is not uploaded yet. With the first
-  upload they run on Linux, macOS and Windows, and the macOS part runs for the first time, on a GitHub-hosted
-  Mac with dummy applications.
+- The checks of this project run on GitHub on every push, on Linux, macOS and Windows. There the macOS part
+  ran for the first time on 2026-12-25, on a GitHub-hosted Mac with dummy applications (the table at the top
+  says what it showed).
 - The author tests macOS by hand on his own Mac **after** the first release, with the released app: an
   uninstall, an uninstall without the App Management permission, a look for leftovers without Full Disk Access,
   and the second-copy check. [Testing on a Mac](testing-on-macos.md) is his list. Until that is done, the macOS

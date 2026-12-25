@@ -339,7 +339,7 @@ for (const mode of Object.keys(MODES)) {
     await page.getByRole('heading', { name: 'The disk is full' }).waitFor()
     await visit('unavailable')
   })
-  await run(mode, 'release', '&update=ready&links=1', async (page, visit) => {
+  await run(mode, 'release', '&update=ready', async (page, visit) => {
     await visit('unavailable')
     await nav(page, 'Settings')
     await page.getByRole('switch').waitFor()

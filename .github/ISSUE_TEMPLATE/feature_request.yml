@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        SpiderCleaner is at its beginning. The planned features and the things it will not do are in [docs/features.md](https://github.com/Fahed-Alhammadi/SpiderCleaner/blob/main/docs/features.md). Please look there first.
+        SpiderCleaner is at an early version (0.1.x). What it does and the things it will not do are in [docs/features.md](https://github.com/Fahed-Alhammadi/SpiderCleaner/blob/main/docs/features.md). Please look there first.
   - type: textarea
     id: problem
     attributes:

@@ -4,12 +4,13 @@
 
 <p align="center">
   <b>Uninstall an app, see what it left behind, and keep a way back.</b><br>
-  A free desktop app for macOS, Linux and Windows. In development, not released yet.
+  A free desktop app for macOS, Linux and Windows.
 </p>
 
 <p align="center">
   <a href="https://github.com/Fahed-Alhammadi/SpiderCleaner/actions/workflows/ci.yml"><img src="https://github.com/Fahed-Alhammadi/SpiderCleaner/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
-  <img src="https://img.shields.io/badge/macOS%20%C2%B7%20Linux%20%C2%B7%20Windows-not%20released-111923" alt="For macOS, Linux and Windows. Not released yet.">
+  <a href="https://github.com/Fahed-Alhammadi/SpiderCleaner/releases/latest"><img src="https://img.shields.io/github/v/release/Fahed-Alhammadi/SpiderCleaner?label=release&color=185AA6" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/for-macOS%20%C2%B7%20Linux%20%C2%B7%20Windows-111923" alt="For macOS, Linux and Windows">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-185AA6" alt="MIT License"></a>
 </p>
 
@@ -24,14 +25,14 @@
 ---
 
 You remove an app, and months later its caches, settings and helper files are still on your disk. Cleaning tools offer
-to delete them, but you cannot see why a file was picked, and a wrong pick is gone for good. SpiderCleaner is meant to
-do this slowly and in the open: the system uninstalls the app, SpiderCleaner checks that it is gone, shows each
+to delete them, but you cannot see why a file was picked, and a wrong pick is gone for good. SpiderCleaner does
+this slowly and in the open: the system uninstalls the app, SpiderCleaner checks that it is gone, shows each
 leftover with the reason, and moves what you choose into a recovery folder that you can restore from.
 
-> **Status:** nothing is released, and there is no download. The app is built for macOS, Linux and Windows. On
-> Linux and on Windows a release build was tested on a real system, with dummy applications that the tests
-> installed themselves. The part for macOS was tested with made-up systems only and has **not run on a real Mac
-> yet**. A development build works on **sample data** only: made-up applications in a test folder.
+> **Status:** an early release (0.1.x). On Linux and on Windows a release build was tested on a real system, with
+> dummy applications that the tests installed themselves. **The macOS app is the least tested of the three:** its
+> part ran on a test Mac hosted by GitHub, with dummy applications, and not yet as the packaged app on a Mac in
+> daily use. [Features and limits](docs/features.md) says what was tested where.
 
 ## Contents
 
@@ -60,30 +61,35 @@ against them.
 
 ## Quick start
 
-There is nothing to install yet. You can build the app from source and try the whole flow with sample data: about a
-dozen made-up applications in a test folder. The window of a development run was looked at on macOS. On Linux and
-Windows the same flow runs in the tests.
+Download the file for your system from the
+[latest release](https://github.com/Fahed-Alhammadi/SpiderCleaner/releases/latest). `X.Y.Z` is the version.
 
-You need Node.js 26, Rust through [rustup](https://rustup.rs), and what Tauri needs on your system
-([Building and testing](docs/development.md#what-you-need) lists it).
+| System | File | Then |
+| --- | --- | --- |
+| macOS 15 or later, Apple silicon and Intel | `SpiderCleaner_X.Y.Z_universal.dmg` | Open it and drag SpiderCleaner into Applications. Signed and notarized. |
+| Windows 11, 64-bit | `SpiderCleaner_X.Y.Z_x64-setup.exe` | Run it. It installs for your user only. |
+| Ubuntu 26.04 and 24.04, Debian 13, 64-bit | `SpiderCleaner_X.Y.Z_amd64.deb` | `sudo apt install ./SpiderCleaner_X.Y.Z_amd64.deb` |
+| The same Linux systems, without installing | `SpiderCleaner_X.Y.Z_amd64.AppImage` | `chmod +x SpiderCleaner_X.Y.Z_amd64.AppImage`, then start it |
 
-```bash
-git clone https://github.com/Fahed-Alhammadi/SpiderCleaner.git
-cd SpiderCleaner/desktop
-npm ci
-npm run tauri:dev
-```
+Then open SpiderCleaner, choose an application and press Uninstall. Nothing is removed before you confirm it in a
+dialog of the system.
 
-Run the tests from the project folder:
-
-```bash
-cargo test --workspace
-```
+- **Windows:** the installer is not code signed, so Windows shows SmartScreen ("Windows protected your PC") on a
+  first install. Choose "More info", then "Run anyway". To be sure the file is the project's, compare it with
+  `SHA256SUMS.txt` of the release.
+- **Linux:** the `.deb` also brings the words of the password prompt. If the AppImage says that FUSE is missing,
+  start it with `APPIMAGE_EXTRACT_AND_RUN=1 ./SpiderCleaner_X.Y.Z_amd64.AppImage`.
+- **Updates:** the app looks for a new version by itself and never restarts by itself.
+- There is no build for ARM on Windows or Linux, and no MSI.
 
 > [!IMPORTANT]
-> A development build cannot act on the apps or folders of your computer, and there is no switch for that. It works
-> on made-up applications in a test folder below its own data folder, and a banner says so on every screen. See
-> [Development builds cannot touch real apps](docs/safety.md#development-builds-cannot-touch-real-apps).
+> **The macOS app is the least tested of the three.** Its uninstall ran on a test Mac hosted by GitHub, with
+> dummy applications, never as the packaged app on a Mac in daily use. The author's test by hand follows this
+> release. Until then, start with an application you can do without. It goes to the Trash, not away.
+
+To build from source and try the whole flow with sample data, see
+[Building and testing](docs/development.md). A development build cannot act on the apps or folders of your
+computer: [why](docs/safety.md#development-builds-cannot-touch-real-apps).
 
 ## Features
 
@@ -126,18 +132,20 @@ build does on a real system differs per system: the table below says what.
 | Can be uninstalled | Applications that belong to you: the system moves them to the Trash | Debian packages (through the system's password prompt) and Flatpaks of your user | Programs with their own uninstaller, and MSI products |
 | Listed only, with the reason | App Store, installer packages, Homebrew, applications of the system | Snaps, Flatpaks for all users, packages the system needs | Entries without a safe uninstall command. Microsoft Store apps are not listed at all. |
 | Leftovers that can be moved | Eight places in `~/Library`, by the exact identifier | The data folder of a Flatpak | The install folder a program left in `AppData\Local\Programs`. A folder in `Program Files` is named only. |
-| Tested on a real system | **No.** With made-up systems only. | **Yes**, with dummy packages, on Ubuntu 26.04, 24.04 and Debian 13, through the real `pkexec` and polkit. Snaps were read from recorded output only. | **Yes**, with dummy programs on a Windows 11 test machine. One MSI product was removed too: a dummy made for the test, installed for the current user. |
+| Tested on a real system | **Partly.** On a test Mac hosted by GitHub, with dummy applications. Not on a Mac in daily use. | **Yes**, with dummy packages, on Ubuntu 26.04, 24.04 and Debian 13, through the real `pkexec` and polkit. Snaps were read from recorded output only. | **Yes**, with dummy programs on a Windows 11 test machine. One MSI product was removed too: a dummy made for the test, installed for the current user. |
 
-**About macOS, plainly.** The rules for macOS ran in tests against made-up applications and scripted answers of
-the system. The small part that really asks macOS was compiled and has never run. Its tests are made for
-GitHub's hosted Macs and run there with the first upload of this project. The author tests it by hand on his own
-Mac after the first release, with the released app. Until he has, treat the macOS build as unproven.
+**About macOS, plainly.** On 2026-12-25 the part that asks macOS ran for the first time, on a test Mac hosted by
+GitHub. The system moved dummy applications to the Trash with their content, from `~/Applications` and from
+`/Applications`. macOS answered whether it knows a second copy: yes while one existed, no after it was removed.
+A dummy that was running was refused and not closed. Not shown yet: the refusal when the App Management
+permission is missing, Full Disk Access, "Put Back" in the Trash, the packaged app on a Mac in daily use, and
+an update on macOS. The author tests that by hand after the release: [Testing on a Mac](docs/testing-on-macos.md).
 
 Not seen by anybody yet: the password dialog of a Linux desktop, a prompt for administrator rights on Windows
 (so also the uninstall of an MSI product for all users), a vendor's real MSI product, and an update from a
 published release. Trial builds with a throwaway key did update themselves on Linux and Windows.
 
-[**See the full list of features**](docs/features.md), with what was tested where and what the first release will
+[**See the full list of features**](docs/features.md), with what was tested where and what this version does
 not do.
 
 ## How it works
@@ -157,14 +165,14 @@ SpiderCleaner is a Tauri app. A Rust core holds the rules: what counts as proof 
 may be offered, and what is blocked. The interface is written in React and only shows lists and asks for decisions.
 It cannot name paths or run commands by itself.
 
-The released app will contact GitHub to look for an update, and nothing else. A development build contacts nothing:
+The released app contacts GitHub to look for an update, and nothing else. A development build contacts nothing:
 its update check is switched off. [How it works](docs/how-it-works.md) follows one uninstall step by step.
 
 ## Documentation
 
 | | |
 | --- | --- |
-| [Features and limits](docs/features.md) | What each system lists and can uninstall, what was tested where, and what the first release will not do |
+| [Features and limits](docs/features.md) | What each system lists and can uninstall, what was tested where, and what this version does not do |
 | [How it works](docs/how-it-works.md) | One uninstall step by step, the parts of the program, what it contacts |
 | [How SpiderCleaner decides](docs/safety.md) | The kinds of evidence, the exact-identifier rule, how each system uninstalls, what is never touched |
 | [Building and testing](docs/development.md) | What you need, the commands, where things are |
@@ -178,7 +186,8 @@ All pictures show version 0.1.0 with sample data. The applications in them are m
 top is a drawing of the idea, not a picture of the app. The three pictures under Features are the app's own
 interface, drawn by a browser at double size so that they are sharp: they are not window screenshots
 ([how they are made](docs/development.md#the-pictures)). The window screenshots below come from a development
-build on macOS. Pictures of a release build with dummy applications are in
+build on macOS.
+Pictures of a release build with dummy applications are in
 [`screenshots/windows`](screenshots/windows) (the whole flow: uninstall, leftover, move, restore, a folder
 that is in use, a Windows Installer product, a delete for good, and a folder that holds a mounted drive) and [`screenshots/linux`](screenshots/linux) (a package through the password prompt's
 stand-in, then a Flatpak with its leftover, the move and the restore).
@@ -190,7 +199,7 @@ stand-in, then a Flatpak with its leftover, the move and the restore).
 | --- | --- |
 | <img src="screenshots/desktop/01-applications.png" alt="The list of sample applications with version, source and status." width="100%"> | <img src="screenshots/desktop/03-uninstall-confirmation.png" alt="The system dialog that asks before an uninstall, with name, version, identifier and the number of the plan." width="100%"> |
 | <img src="screenshots/desktop/12-not-removed.png" alt="An uninstall that failed: Not removed, the exit code of the uninstaller, and no leftovers offered." width="100%"> | <img src="screenshots/desktop/13-history.png" alt="The history of jobs with their outcomes: three completed and one failed." width="100%"> |
-| <img src="screenshots/desktop/14-settings.png" alt="Settings: appearance, automatic updates, the sample data group and About." width="100%"> | <img src="screenshots/desktop/15-about.png" alt="About SpiderCleaner with the icon, the version, What's new, the software license and the third-party licenses." width="100%"> |
+| <img src="screenshots/desktop/14-settings.png" alt="Settings: appearance, automatic updates, the row All releases, the sample data group and About." width="100%"> | <img src="screenshots/desktop/15-about.png" alt="About SpiderCleaner with the icon, the version, and the first rows: help, feedback, the website, the source code and What's new." width="100%"> |
 
 A dark set is in [`screenshots/desktop/dark`](screenshots/desktop/dark).
 
