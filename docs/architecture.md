@@ -9,7 +9,7 @@
 > of that release on a Mac in daily use: where an older section says that something on macOS stays for a test
 > by hand, 13.25 says whether it was seen. 13.26 is the change of CI of 2026-12-26: where an older section says
 > that CI runs every job on every push, or that the release counts only the run of a push, 13.26 is the later
-> word.
+> word. 13.27 (icons) and 13.28 (sizes) are what version 0.2.0 added.
 
 The page is written for the people who work on the crates. Types and signatures in the code blocks are the contract
 between crates. Anything not shown is private to its crate. Where the code grew beyond the first design, the section
@@ -3879,7 +3879,7 @@ The first run of that job shows how long the entry takes, and its log is to be r
 `desktop/tests/release-scripts.test.ts` hold the workflows to these rules, and the two scripts have tests
 of their own.
 
-### 13.27 Icons of applications, as built (2026-12-26, after 0.1.0)
+### 13.27 Icons of applications, as built (2026-12-26, released in 0.2.0)
 
 Every application shows its own icon in the window: in the list (32 points), the details (64), the result
 of an uninstall and the heading of Leftovers (48), and in the rows of Recovery and History (32). The
@@ -3993,7 +3993,7 @@ the icon of a dummy application that brings none. The system's general icon came
 the check for every icon: 10200 bytes, read in 155 ms. The test asks from its own thread, not from the main
 thread, and AppKit answered there. Reading the icon changed nothing in the bundle.
 
-### 13.28 Sizes of applications, as built (2026-12-26, after 0.1.0)
+### 13.28 Sizes of applications, as built (2026-12-26, released in 0.2.0)
 
 The list of applications has a Size column, and the details show the size too. The details of the opened
 application also show "Data it keeps": the folders that carry its exact identifier, with their sizes. Both
@@ -4176,9 +4176,9 @@ numbers in `src/mock/sample.ts`. The shapes are also in `contract/apps.json`, `c
 
 - A "more than" size and a "not measured" folder in a real window: the dummies do not produce them.
 - The window run on Ubuntu 26.04 and Debian.
-- The walk through a bundle on a real macOS. Its real test (`real_macos.rs`: the size of a dummy is more
-  than zero and complete, and reading it changed nothing) runs on the GitHub runner with the next push of
-  code.
+- A large bundle on a real macOS, and the sizes in a real window there. The walk itself ran on the GitHub
+  runner with the push of this change (`real_macos.rs`, run 51958858792: the dummy measured 460 bytes,
+  complete, and reading it changed nothing).
 - Whether macOS asks for access when only the names in `~/Library/Containers` are listed.
 - How accurate the sizes are that installers record.
 - A real web view at 200 percent.

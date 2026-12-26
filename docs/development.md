@@ -1,6 +1,6 @@
 # Building and testing
 
-> **Status:** the app is released (0.1.x). A development build runs the whole flow on sample data: made-up
+> **Status:** the app is released (0.2.x). A development build runs the whole flow on sample data: made-up
 > applications in a test folder. The adapters for macOS, Linux and Windows are used only by a release build
 > under the released identifier. Never build and run such a build on a computer you use while you work on the
 > code: read "Tests on a real system" below. CI runs every job named here on each push that changes code.

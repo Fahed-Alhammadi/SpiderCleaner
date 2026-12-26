@@ -410,8 +410,10 @@ describe('release-version', () => {
     const parts = [...changelog.matchAll(/^## (.+)$/gm)].map((m) => m[1])
     expect(parts[0]).toBe('Unreleased')
     expect(parts).toContain('0.1.0 (2026-12-25)')
+    expect(parts[1]).toBe('0.2.0 (2026-12-26)')
     const { changelogNotes } = await latestJson()
     expect(changelogNotes(changelog, '0.1.0')).toMatch(/^\*\*The first version: /)
+    expect(changelogNotes(changelog, '0.2.0')).toMatch(/^\*\*Every application shows its own icon and its size, /)
     expect(changelog).not.toMatch(/This text is prepared/)
   })
 

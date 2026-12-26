@@ -1,6 +1,6 @@
 # Features and limits
 
-> **Status:** an early release (0.1.x) for macOS, Linux and Windows. The download is on the
+> **Status:** an early release (0.2.x) for macOS, Linux and Windows. The download is on the
 > [releases page](https://github.com/Fahed-Alhammadi/SpiderCleaner/releases/latest). The table below says for
 > each system what it lists, what it can uninstall, and what was really tested and where. **On macOS the
 > released app was tested by hand on one Mac in daily use, next to the automatic tests on a hosted test Mac.**
@@ -117,11 +117,14 @@ not be read completely.
   for either. The Uninstall button is fully visible and can be clicked at 1120 x 760 and at the smallest
   window. Light and dark, the dark one through an emulated colour scheme. The real tests on Windows passed. The test of a closed
   subfolder ran in a session without administrator rights and passed. The second-volume script passed.
-- **The whole set of tests.** Linux: 987 tests in a debug build and 1009 in a release build. Windows: 879 and
-  922. The tests of the window: 330 on Linux, 324 and 3 skipped on Windows.
-- **Not tested yet.** The walk through an application bundle on a real macOS: its real test runs on the
-  GitHub runner with the next push of code. Whether macOS asks for access when only the names in
-  `~/Library/Containers` are listed. A "more than" size and a "not measured" folder in a real window: the
+- **The whole set of tests, on the sources of this version.** Linux: 988 tests in a debug build and
+  1010 in a release build. Windows: 880 and 923. The tests of the window: 330 on Linux, 327 and 3 skipped
+  on Windows. A trial build of the packages was installed, started and removed again on Ubuntu 24.04
+  and 26.04, Debian 13 and Windows 11.
+- **Tested on a Mac hosted by GitHub (2026-12-26).** The walk through an application bundle, by a real test:
+  a dummy application of 460 bytes was measured completely, and reading it changed nothing.
+- **Not tested yet.** A large application bundle on macOS, and the sizes in a real window on macOS. Whether
+  macOS asks for access when only the names in `~/Library/Containers` are listed. A "more than" size and a "not measured" folder in a real window: the
   dummies do not produce them. How accurate the sizes are that installers record. 200 percent scaling in a
   real web view. The window run on Ubuntu 26.04 and Debian.
 

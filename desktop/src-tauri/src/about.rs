@@ -349,6 +349,22 @@ mod tests {
         assert!(!news.contains("Unreleased"));
     }
 
+    #[test]
+    fn whats_new_of_this_version_is_its_own_entry_of_the_real_changelog() {
+        // The version this build carries has an entry, so "What's new" is never the fallback.
+        let version = env!("CARGO_PKG_VERSION");
+        let news = whats_new(CHANGELOG, version);
+        assert!(news.starts_with(&format!("{version} (")), "{news}");
+        assert!(!news.contains("Unreleased"));
+        // 0.2.0: the summary line, and the older entry is not part of it.
+        let second = whats_new(CHANGELOG, "0.2.0");
+        assert!(
+            second.contains("\n\nEvery application shows its own icon and its size, "),
+            "{second}"
+        );
+        assert!(!second.contains("The first version: "));
+    }
+
     const CHANGES: &str = "# Changelog\n\nAll notable changes, newest first.\n\n\
         ## Unreleased\n\nNot out yet.\n\n\
         ## [1.2.0] - 2027-01-05\n\n**Before you update:** read `this`.\n\n### Added\n\n\

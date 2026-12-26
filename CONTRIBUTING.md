@@ -3,7 +3,7 @@
 Thank you for wanting to help. You do not have to write code for that: a clear bug report, or a word that confused you,
 is just as useful.
 
-> **Status:** the app is released (0.1.x) for macOS, Linux and Windows. A development build runs the whole flow
+> **Status:** the app is released (0.2.x) for macOS, Linux and Windows. A development build runs the whole flow
 > on sample data: made-up applications in a test folder. Only a release build uses the parts that ask a real
 > system. What was tested where is in [docs/features.md](docs/features.md): the macOS part has fewer automatic tests
 > than the other two, and one test by hand on a Mac in daily use.

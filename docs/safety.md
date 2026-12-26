@@ -353,8 +353,9 @@ keeps": the folders that carry its exact identifier, with their sizes.
   anew, they are asked again. What an application keeps is not kept at all: it is measured each time its
   details open.
 - **At most four sizes and two measurements of "Data it keeps" run at once.**
-- **Not tested yet:** the walk through an application bundle on a real macOS, and whether macOS asks for access
-  when only the names in `~/Library/Containers` are listed. [Features](features.md#sizes) says what was tested.
+- **Not tested yet:** a large application bundle on macOS (the walk ran on a Mac hosted by GitHub, with a
+  dummy application), and whether macOS asks for access when only the names in `~/Library/Containers` are
+  listed. [Features](features.md#sizes) says what was tested.
 
 ## You are asked before anything changes
 

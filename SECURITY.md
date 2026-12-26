@@ -11,7 +11,8 @@ too.
 
 | Version | Supported |
 | --- | --- |
-| 0.1.x, the latest release | Yes |
+| 0.2.x, the latest release | Yes |
+| 0.1.x | No: update to the latest release |
 | `main` | Reports welcome |
 
 ## Reporting a vulnerability

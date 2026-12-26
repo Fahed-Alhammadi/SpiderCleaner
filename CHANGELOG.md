@@ -4,6 +4,10 @@ All notable changes to SpiderCleaner, newest first.
 
 ## Unreleased
 
+## 0.2.0 (2026-12-26)
+
+**Every application shows its own icon and its size, and the details show the data an application keeps.**
+
 - **Every application shows its own icon.** In the list, the details, the result of an uninstall,
   Leftovers, Recovery and History. The confirmation dialogs are the system's own and stay text only.
   - **Where the picture comes from.** macOS: the picture the system shows for the application. Linux: the
@@ -68,11 +72,14 @@ All notable changes to SpiderCleaner, newest first.
     visible and can be clicked at 1120 x 760 and at the smallest window. Light and dark, the dark one
     through an emulated colour scheme. The real tests on Windows passed. The test of a closed
     subfolder ran in a session without administrator rights and passed. The second-volume script passed.
-  - **The whole set of tests.** Linux: 987 tests in a debug build and 1009 in a release build. Windows: 879
-    and 922. The tests of the window: 330 on Linux, 324 and 3 skipped on Windows.
-  - **Not tested yet.** The walk through an application bundle on a real macOS: its real test runs on the
-    GitHub runner with the next push of code. Whether macOS asks for access when only the names in
-    `~/Library/Containers` are listed. A "more than" size and a "not measured" folder in a real window:
+  - **The whole set of tests, on the sources of this version.** Linux: 988 tests in a debug build and
+    1010 in a release build. Windows: 880 and 923. The tests of the window: 330 on Linux, 327 and 3 skipped
+    on Windows. A trial build of the packages was installed, started and removed again on Ubuntu 24.04
+    and 26.04, Debian 13 and Windows 11.
+  - **Tested on a Mac hosted by GitHub (2026-12-26).** The walk through an application bundle, by a real
+    test: a dummy application of 460 bytes was measured completely, and reading it changed nothing.
+  - **Not tested yet.** A large application bundle on macOS, and the sizes in a real window on macOS.
+    Whether macOS asks for access when only the names in `~/Library/Containers` are listed. A "more than" size and a "not measured" folder in a real window:
     the dummies do not produce them. How accurate the sizes are that installers record. 200 percent
     scaling in a real web view. The window run on Ubuntu 26.04 and Debian.
 - **Version 0.1.0 was tested by hand on a Mac in daily use** (2026-12-25 and 26, by the author, on his own
@@ -82,7 +89,14 @@ All notable changes to SpiderCleaner, newest first.
   reload keys did not load the window again. Not seen on macOS: the refusal when the App Management
   permission is missing (macOS refused nothing in this test), Full Disk Access, an update on macOS, a full
   disk and VoiceOver. It was one Mac and one person. The entry of 0.1.0 below is the text the released app
-  shows, so it still says what was known on the day of the release. No code changed.
+  shows, so it still says what was known on the day of the release. Version 0.2.0 itself has not been
+  tested by hand on a Mac yet.
+- **A correction to the entry of 0.1.0.** It says that the full disk was tested "on Linux only, and not for
+  an uninstall". Later on the day of that release, five uninstalls ran on a full disk on Linux, and the
+  same tests of the engine ran by hand on a small volume on Windows. Not tested: a full disk on macOS.
+- **This is the first version an installed app can update to.** An update from a published release, with
+  the project's key, has not been seen before this release, and no update has been seen on macOS at all.
+  If the app does not offer 0.2.0 by itself, download it from the release page and install it over 0.1.0.
 
 ## 0.1.0 (2026-12-25)
 

@@ -127,7 +127,8 @@ describe('what the pages say about the release', () => {
 
   it('the security policy supports the released line, and no page speaks of a time before the first release', () => {
     const security = read('SECURITY.md')
-    expect(security).toMatch(/^\| 0\.1\.x, the latest release \| Yes \|$/m)
+    expect(security).toMatch(/^\| 0\.2\.x, the latest release \| Yes \|$/m)
+    expect(security).toMatch(/^\| 0\.1\.x \| No: update to the latest release \|$/m)
     expect(security).toContain('SHA256SUMS.txt')
     for (const page of [...PAGES, ...WEBSITE]) {
       // The architecture keeps its dated records of the time before the first push (its status block says so).
@@ -154,7 +155,8 @@ describe('what the pages say about the release', () => {
     expect(architecture).toMatch(/### 13\.25 The released 0\.1\.0 on a Mac in daily use: the author's test by hand \(2026-12-25 and 26\)/)
 
     // The changelog entry of 0.1.0 is what the released app shows and what the tag holds. It stays as it
-    // was on the day of the release. The later fact is under "Unreleased".
+    // was on the day of the release. The later fact is in the entry of 0.2.0 (everything above the entry
+    // of 0.1.0 is read here, so the name `unreleased` means "since 0.1.0").
     const changelog = read('CHANGELOG.md')
     const released = changelog.indexOf('\n## 0.1.0 (2026-12-25)\n')
     expect(released).toBeGreaterThan(0)
@@ -179,7 +181,7 @@ describe('what the pages say about the release', () => {
     }
 
     // Next to the download, and where the systems are compared: by hand, on a Mac in daily use, one Mac.
-    const texts: [string, string][] = [['CHANGELOG.md (Unreleased)', unreleased]]
+    const texts: [string, string][] = [['CHANGELOG.md (since 0.1.0)', unreleased]]
     for (const page of [['README.md'], ['SUPPORT.md'], ['docs', 'features.md'], ['docs', 'releasing.md'], ['docs', 'testing-on-macos.md'], ['docs', 'architecture.md'], ['Website', 'index.html']]) {
       texts.push([page.join('/'), flat(read(...page))])
     }
@@ -225,7 +227,7 @@ describe('what the pages say about the icons of applications', () => {
     expect(window).toMatch(/export const ANSWER_WITHIN_MS = 10_000\n/)
     const changelog = read('CHANGELOG.md')
     const unreleased = changelog.slice(changelog.indexOf('\n## Unreleased\n'), changelog.indexOf('\n## 0.1.0 (2026-12-25)\n'))
-    for (const [name, page] of [['CHANGELOG.md (Unreleased)', unreleased], ['docs/features.md', read('docs', 'features.md')], ['docs/safety.md', read('docs', 'safety.md')]] as const) {
+    for (const [name, page] of [['CHANGELOG.md (since 0.1.0)', unreleased], ['docs/features.md', read('docs', 'features.md')], ['docs/safety.md', read('docs', 'safety.md')]] as const) {
       const text = flat(page)
       expect(text, name).toMatch(/at most 512, at most 32 MiB/)
       expect(text, name).toMatch(/A PNG has at most 1024 x 1024 pixels and 256 KiB\. An SVG has at most 128 KiB/)
@@ -259,7 +261,7 @@ describe('what the pages say about the icons of applications', () => {
 describe('what the pages say about the sizes of applications', () => {
   const changelog = read('CHANGELOG.md')
   const unreleased = changelog.slice(changelog.indexOf('\n## Unreleased\n'), changelog.indexOf('\n## 0.1.0 (2026-12-25)\n'))
-  const pages = [['CHANGELOG.md (Unreleased)', unreleased], ['docs/features.md', read('docs', 'features.md')], ['docs/safety.md', read('docs', 'safety.md')]] as const
+  const pages = [['CHANGELOG.md (since 0.1.0)', unreleased], ['docs/features.md', read('docs', 'features.md')], ['docs/safety.md', read('docs', 'safety.md')]] as const
 
   it('the limits are the ones of the code', () => {
     // One walk: the default limits of fsops, which the macOS adapter and the engine both use.
@@ -303,7 +305,10 @@ describe('what the pages say about the sizes of applications', () => {
       // The container of an installed application is named and stays closed.
       expect(text, name).toMatch(/`~\/Library\/Containers` is named(,)? (from the list of that folder, )?but not opened or measured/)
       // What no run has shown yet is said.
-      expect(text, name).toMatch(/[Nn]ot tested yet[.:]\*{0,2} .{0,300}walk through an application bundle on a real macOS/)
+      // The walk ran on a hosted Mac with a dummy (2026-12-26): a large bundle is what is still open.
+      expect(text, name).toMatch(/[Nn]ot tested yet[.:]\*{0,2} .{0,300}large application bundle on macOS/)
+      expect(text, name).toMatch(/Mac hosted by GitHub/)
+      expect(text, name).not.toMatch(/runs on the GitHub runner with the next push/)
       // No page promises a complete or exact size.
       expect(text, name).not.toMatch(/exact size|100 ?% complete|100 percent complete/i)
     }

@@ -2,7 +2,7 @@
 
 SpiderCleaner is made by one person. A question with the right details gets a good answer much sooner.
 
-> **Status:** an early release (0.1.x). The download is on the
+> **Status:** an early release (0.2.x). The download is on the
 > [releases page](https://github.com/Fahed-Alhammadi/SpiderCleaner/releases/latest), and the
 > [README](README.md#quick-start) says which file is for which system. On macOS the released app was tested by hand
 > on one Mac in daily use: [Features and limits](docs/features.md) says what was tested where.

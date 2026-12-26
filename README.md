@@ -29,10 +29,11 @@ to delete them, but you cannot see why a file was picked, and a wrong pick is go
 this slowly and in the open: the system uninstalls the app, SpiderCleaner checks that it is gone, shows each
 leftover with the reason, and moves what you choose into a recovery folder that you can restore from.
 
-> **Status:** an early release (0.1.x). On Linux and on Windows a release build was tested on a real system, with
+> **Status:** an early release (0.2.x). On Linux and on Windows a release build was tested on a real system, with
 > dummy applications that the tests installed themselves. **On macOS** its part ran on a test Mac hosted by
 > GitHub, with dummy applications, and the author tested the released 0.1.0 by hand on his own Mac: one Mac,
-> one person. [Features and limits](docs/features.md) says what was tested where.
+> one person. Version 0.2.0 adds icons and sizes: they were tested in a real window on Linux and Windows, not
+> yet on macOS. [Features and limits](docs/features.md) says what was tested where.
 
 ## Contents
 
@@ -183,8 +184,7 @@ its update check is switched off. [How it works](docs/how-it-works.md) follows o
 
 ## Screenshots
 
-All pictures show the current state of development with sample data: version 0.1.0 plus the icons and
-sizes that the next version brings. The applications in them are made up. The picture at the
+All pictures show version 0.2.0 with sample data. The applications in them are made up. The picture at the
 top is a drawing of the idea, not a picture of the app. The three pictures under Features are the app's own
 interface, drawn by a browser at double size so that they are sharp: they are not window screenshots
 ([how they are made](docs/development.md#the-pictures)). The window screenshots below come from a development
