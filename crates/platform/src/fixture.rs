@@ -24,11 +24,12 @@
 //! Build a sandbox with [`FixtureBuilder`], open one with [`FixtureAdapter::open`].
 
 mod builder;
+mod icons;
 mod sample;
 
 pub use builder::{AppSpec, Fixture, FixtureBuilder, HomeEntry};
 
-use crate::{AdapterKind, PlatformAdapter, PlatformError, RecordedDir, RecordedTraces};
+use crate::{AdapterKind, AppIcon, PlatformAdapter, PlatformError, RecordedDir, RecordedTraces};
 use serde::{Deserialize, Serialize};
 use spidercleaner_core::exact_id::{OutsideLeftover, OutsideReason};
 use spidercleaner_core::{
@@ -530,6 +531,17 @@ impl PlatformAdapter for FixtureAdapter {
             },
         };
         Ok(RecordedTraces { install_dir, names })
+    }
+
+    /// The made-up system draws a picture from the identifier of an installed application.
+    /// Nothing is stored: a record file stays as small as it was. One application of the
+    /// sample system has no picture, so that the window's tile with a letter is seen too.
+    fn icon(&self, app: &AppKey) -> Result<Option<AppIcon>, PlatformError> {
+        match self.find(app) {
+            Ok(_) => Ok(icons::icon_for(self.platform, app.id.as_str())),
+            Err(PlatformError::NotFound) => Ok(None),
+            Err(e) => Err(e),
+        }
     }
 }
 

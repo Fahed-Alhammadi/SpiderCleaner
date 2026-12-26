@@ -232,6 +232,7 @@ describe('the contract with the Rust side', () => {
     invoke.mockResolvedValue(null)
     const plan = fixtures.plans.cleanup
     await api.ipc.appDetail(fixtures.apps.apps[0]!.key)
+    await api.ipc.appIcon(fixtures.apps.apps[0]!.key)
     await api.ipc.planUninstall(fixtures.apps.apps[0]!.key)
     await api.ipc.planUninstall(fixtures.apps.apps[0]!.key, { removeSystemSettings: true })
     await api.ipc.scanLeftovers(fixtures.removals.removed[0]!.job)
@@ -249,6 +250,7 @@ describe('the contract with the Rust side', () => {
     const notes = { source: 'app-bundle', scope: 'current-user', id: 'com.example.lumavane.notes' }
     expect(invoke.mock.calls).toEqual([
       ['app_detail', { app: notes }],
+      ['app_icon', { app: notes }],
       // The one choice of an uninstall is a yes or no. "No" when the screen says nothing.
       ['plan_uninstall', { app: notes, options: { removeSystemSettings: false } }],
       ['plan_uninstall', { app: notes, options: { removeSystemSettings: true } }],

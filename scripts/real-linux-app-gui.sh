@@ -25,6 +25,10 @@
 # The clicks go to fixed places inside the window (1120 x 760, as tauri.conf.json sets it, and
 # the Ubuntu font at the size set below). When the layout of a screen changes, the places below
 # must follow: look at the pictures of a run to find them.
+# Since the icons of 0.2: the panel's title has the icon beside it (64 px high, 40 more than the
+# name alone), the result's name 48 px (28 more) and the heading of the leftovers 48 px (24 more).
+# The six places below these were moved down by as much, from a measurement of the same pages in
+# Chromium. A run of this script on Ubuntu 24.04 confirmed all six on 2026-12-26.
 set -eu
 
 [ -f /.dockerenv ] || { echo "not a container: refusing" >&2; exit 2; }
@@ -53,6 +57,34 @@ chown -R tester:tester /home/tester/.config
 state() { dpkg-query -W -f '${db:Status-Abbrev}' "$PACKAGE" 2>/dev/null || true; }
 case "$(state)" in ii*) ;; *) echo "$PACKAGE is not installed: nothing to drive" >&2; exit 1 ;; esac
 
+# Pictures for the dummies the window shows, so that a picture of the window can tell an icon
+# from the tile with a letter: a PNG for the dummy package, an SVG for a second dummy package
+# of the list, and further down a PNG for the dummy Flatpak. Each dummy package is built again
+# with its picture in the hicolor theme and the line in its desktop file that names it, and
+# installed over itself, as in-container.sh does it for the dummy notes.
+PICTURES=/opt/spidercleaner-dummies/pictures
+mkdir -p "$PICTURES"
+convert -size 128x128 xc:'#1d4ed8' -fill '#f59e0b' -draw 'circle 64,64 64,20' \
+    -fill '#ffffff' -draw 'rectangle 50,50 78,78' "PNG32:$PICTURES/package.png"
+convert -size 128x128 xc:'#7c3aed' -fill '#22c55e' -draw 'polygon 64,14 114,64 64,114 14,64' \
+    -fill '#ffffff' -draw 'circle 64,64 64,46' "PNG32:$PICTURES/flatpak.png"
+cat > "$PICTURES/package.svg" <<'SVG'
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0f766e"/><circle cx="32" cy="32" r="20" fill="#fde047"/><path d="M32 17 46 42H18z" fill="#be123c"/></svg>
+SVG
+chmod -R a+rX "$PICTURES"
+# with_picture <package> <the picture> <its place below the hicolor theme>
+with_picture() {
+    dir="/opt/spidercleaner-dummies/$1"
+    grep -q '^Icon=' "$dir/usr/share/applications/$1.desktop" && return 0
+    mkdir -p "$dir/usr/share/icons/hicolor/$(dirname "$3")"
+    cp "$2" "$dir/usr/share/icons/hicolor/$3"
+    printf 'Icon=%s\n' "$1" >> "$dir/usr/share/applications/$1.desktop"
+    dpkg-deb --build --root-owner-group "$dir" "$dir.deb" >/dev/null
+    dpkg -i "$dir.deb" >/dev/null
+}
+with_picture "$PACKAGE" "$PICTURES/package.png" "128x128/apps/$PACKAGE.png"
+with_picture spidercleaner-dummy-ink "$PICTURES/package.svg" "scalable/apps/spidercleaner-dummy-ink.svg"
+
 # The dummy Flatpak of the test user, installed again (the tests before this script uninstalled
 # it), with a data folder as a real application leaves one.
 has_flatpak=no
@@ -60,6 +92,17 @@ if grep -q 'flatpak-user' /etc/spidercleaner-throwaway; then
     cat > /tmp/flatpak-again.sh <<FLATPAK
 set -eu
 cd "\$HOME"
+# The picture of the dummy Flatpak: exported with it, as real applications do. flatpak checks an
+# exported picture in a sandbox of its own, which a container may not allow: then without that
+# sandbox, and when that fails too, without the picture.
+exported=fp/app/export/share/icons/hicolor/128x128/apps
+if [ ! -e "\$exported/$FLATPAK.png" ]; then
+    mkdir -p "\$exported"
+    cp $PICTURES/flatpak.png "\$exported/$FLATPAK.png"
+    flatpak build-export fp/repo fp/app stable >/dev/null 2>&1 \\
+        || flatpak build-export --disable-sandbox fp/repo fp/app stable >/dev/null 2>&1 \\
+        || { rm -f "\$exported/$FLATPAK.png"; flatpak build-export fp/repo fp/app stable >/dev/null; }
+fi
 flatpak list --app --user --columns=application | grep -qx $FLATPAK \\
     || flatpak --user install --noninteractive -y spidercleaner-dummy $FLATPAK >/dev/null 2>&1
 flatpak list --app --user --columns=application | grep -qx $FLATPAK
@@ -253,7 +296,7 @@ unchanged 02-application-detail keys-05-back-to-the-panel "after the checks"
 
 # ---- The uninstall, with the same keys while it runs ----
 slowly 25
-click 850 626
+click 850 666
 sleep 4
 shot 03-uninstall-confirmation
 confirm
@@ -301,14 +344,14 @@ if [ "$has_flatpak" != yes ]; then
 fi
 
 # "Done" closes the result of the package.
-click 980 152
+click 980 180
 sleep 1
 # Flatpak shows the name of the application as its metadata has it: the last part of the ID.
 search 'SpiderDummy'
 click 400 249
 sleep 5
 shot 05-flatpak-detail
-click 846 448
+click 846 488
 sleep 4
 shot 06-flatpak-confirmation
 confirm
@@ -322,13 +365,13 @@ if flatpak_installed; then echo "GUI: the Flatpak is still installed" >&2; exit 
 [ "$(wc -l < "$LOG" 2>/dev/null || echo 0)" -eq "$after" ] || { echo "GUI: a Flatpak of the user reached pkexec" >&2; exit 1; }
 
 # "Look for leftovers", then the one row, then "Move to recovery folder...".
-click 871 152
+click 871 180
 sleep 5
 shot 08-leftovers
-click 529 180
+click 529 204
 sleep 1
 shot 09-leftover-chosen
-click 1001 288
+click 1001 312
 sleep 4
 shot 10-move-confirmation
 confirm

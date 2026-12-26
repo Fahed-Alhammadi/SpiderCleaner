@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArchiveRestore, CircleAlert, EyeOff, FolderLock, FolderSearch, PackageCheck, ScanSearch } from 'lucide-react'
+import { AppIcon } from '../AppIcon'
 import { blockedReason, toFailure, useLoad, useRunner, type Core, type Failure } from '../core'
 import { formatBytes, formatDate, isoTime } from '../format'
 import type { AccessGap, CandidateId, CandidateView, JobId, RemovedApp, ScanView } from '../ipc'
@@ -181,11 +182,16 @@ export function Leftovers({
                       aria-describedby={removal.canScan ? undefined : `cannot-${removal.job}`}
                       onClick={() => choose(removal)}
                     >
-                      <span className="cell-title">{removal.name}</span>
-                      <span className="cell-sub">
-                        <time dateTime={isoTime(removal.verifiedAtMs)}>
-                          {t.leftovers.verifiedOn(formatDate(removal.verifiedAtMs))}
-                        </time>
+                      <span className="with-icon">
+                        <AppIcon app={removal.app} name={removal.name} size="row" />
+                        <span className="with-icon-text">
+                          <span className="cell-title">{removal.name}</span>
+                          <span className="cell-sub">
+                            <time dateTime={isoTime(removal.verifiedAtMs)}>
+                              {t.leftovers.verifiedOn(formatDate(removal.verifiedAtMs))}
+                            </time>
+                          </span>
+                        </span>
                       </span>
                     </button>
                     {!removal.canScan && (
@@ -297,7 +303,10 @@ export function Leftovers({
                     )}
                   {scan && scan.candidates.length > 0 && (
                     <>
-                      <h2 className="scan-heading">{t.leftovers.scanHeading(scan.app.name ?? scan.app.key.id)}</h2>
+                      <div className="with-icon scan-title">
+                        <AppIcon app={scan.app.key} name={scan.app.name ?? scan.app.key.id} size="result" />
+                        <h2 className="scan-heading">{t.leftovers.scanHeading(scan.app.name ?? scan.app.key.id)}</h2>
+                      </div>
                       {run.is === 'failed' && <ErrorNote failure={run.failure} />}
                       {run.is === 'declined' && (
                         <p className="inline-note" role="status">

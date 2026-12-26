@@ -8,6 +8,7 @@
  * Rules that hold for every call:
  * - The window sends IDs and its own choices, never a plan, a scan, a path, a command or an address. Rust acts
  *   only on its own copies.
+ * - Every answer is JSON, but one: `appIcon` gets the bytes of a picture.
  * - A step that changes something is confirmed in a native dialog that Rust opens (`runPlan`, `rebuildJournal`,
  *   `resetSampleData`). The window cannot answer that dialog.
  * - A refused call rejects with an `IpcError`. Use `isIpcError` and decide from `code`, never from `message`.
@@ -27,6 +28,7 @@ export const COMMANDS = [
   'list_recovery',
   'list_history',
   'app_detail',
+  'app_icon',
   'plan_uninstall',
   'scan_leftovers',
   'plan_cleanup',
@@ -825,6 +827,28 @@ export type UpdateState =
   | { state: 'ready'; version: string }
   | { state: 'failed'; step: UpdateStep; lastCheckedAtMs: number | null }
 
+// ---- Icons ---------------------------------------------------------------------------------------------------------
+
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+
+/**
+ * The answer of `app_icon` as a picture the window can show. Rust sends the bytes of the file, not JSON, and
+ * it has checked them: a PNG by its first eight bytes, anything else is an SVG text. No bytes means "no icon".
+ * The bytes arrive as an `ArrayBuffer`. A typed array and a list of numbers are read too, since which one
+ * arrives is the choice of the web view's bridge. Anything else is "no icon".
+ */
+export function iconBlob(answer: unknown): Blob | null {
+  let bytes: Uint8Array<ArrayBuffer>
+  if (ArrayBuffer.isView(answer)) bytes = new Uint8Array(answer.buffer as ArrayBuffer, answer.byteOffset, answer.byteLength).slice()
+  // By its tag, not by `instanceof`: the buffer may come from another realm than this script.
+  else if (Object.prototype.toString.call(answer) === '[object ArrayBuffer]') bytes = new Uint8Array(answer as ArrayBuffer)
+  else if (Array.isArray(answer) && answer.every((byte) => Number.isInteger(byte) && byte >= 0 && byte <= 255)) bytes = Uint8Array.from(answer as number[])
+  else return null
+  if (bytes.length === 0) return null
+  const png = PNG_SIGNATURE.every((byte, index) => bytes[index] === byte)
+  return new Blob([bytes], { type: png ? 'image/png' : 'image/svg+xml' })
+}
+
 // ---- Calls ---------------------------------------------------------------------------------------------------------
 
 /**
@@ -846,6 +870,11 @@ export const ipc = {
 
   /** Reads what the adapter says about one application: why it is read-only, how it would be uninstalled. */
   appDetail: (app: AppKey): Promise<AppDetail> => invoke<AppDetail>('app_detail', { app }),
+  /**
+   * The picture of one application, as the system shows it: a PNG or an SVG file. Null: it has none that could
+   * be read. A missing icon is never a refusal. Show it only in an `<img>`, through `URL.createObjectURL`.
+   */
+  appIcon: (app: AppKey): Promise<Blob | null> => invoke<unknown>('app_icon', { app }).then(iconBlob),
 
   /**
    * On a real system Rust first works out what the uninstall will do (`PlanView.preview`) and starts nothing

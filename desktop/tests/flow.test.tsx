@@ -3,13 +3,28 @@
  * in for the native dialog of the app.
  */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from '../src/App'
 import { createMockBackend, dpkgRefusal, type MockOptions, type MockPrompt } from '../src/mock/backend'
 import { manySampleApps } from '../src/mock/sample'
 import { t } from '../src/text'
 
-afterEach(cleanup)
+// jsdom makes no `blob:` address. Each picture gets one that names its kind.
+const realCreate = URL.createObjectURL
+const realRevoke = URL.revokeObjectURL
+let addresses = 0
+let givenBack: string[] = []
+beforeEach(() => {
+  addresses = 0
+  givenBack = []
+  URL.createObjectURL = (blob: Blob) => `blob:test/${blob.type}/${(addresses += 1)}`
+  URL.revokeObjectURL = (address: string) => void givenBack.push(address)
+})
+afterEach(() => {
+  cleanup()
+  URL.createObjectURL = realCreate
+  URL.revokeObjectURL = realRevoke
+})
 
 function start(options: MockOptions = {}) {
   const prompts: MockPrompt[] = []
@@ -34,6 +49,70 @@ async function uninstall(name: string) {
 }
 
 describe('the flow on the sample backend', () => {
+  it('shows the icon of each application in the list, the panel, the result, the leftovers, Recovery and History', async () => {
+    const { container } = start()
+    await screen.findByRole('table', { name: 'Installed applications' })
+    const rowOf = (name: string) => [...container.querySelectorAll('tbody tr')].find((row) => row.querySelector('.cell-title')?.textContent === name)!
+    const iconOf = (box: Element) => box.querySelector('.app-icon') as HTMLElement
+    const srcOf = (box: Element) => (box.querySelector('img.app-icon') as HTMLImageElement | null)?.getAttribute('src') ?? null
+    // The pictures arrive after the list. Until then, and for the one application without an icon: the tile.
+    await waitFor(() => expect(container.querySelectorAll('tbody img.app-icon')).toHaveLength(13))
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(14)
+    const printer = iconOf(rowOf('Maplewick Print Driver'))
+    expect([printer.tagName, printer.dataset.letter, printer.getAttribute('aria-hidden')]).toEqual(['SPAN', 'M', 'true'])
+    const calendar = srcOf(rowOf('Brightmere Calendar'))!
+    expect(calendar).toMatch(/^blob:test\/image\/svg\+xml\//)
+    expect(srcOf(rowOf('Brightmere Tasks'))).not.toBe(calendar)
+    // Its own row: the icon of the app.
+    expect(srcOf(rowOf('SpiderCleaner'))).toMatch(/^blob:test\/image\/png\//)
+    for (const image of container.querySelectorAll('img.app-icon')) expect(image.getAttribute('alt')).toBe('')
+
+    fireEvent.click(screen.getByText('Maplewick Print Driver'))
+    expect(iconOf(container.querySelector('.panel')!).className).toBe('app-icon app-icon-panel app-icon-none')
+    fireEvent.click(screen.getByText('Brightmere Calendar'))
+    expect(container.querySelector('.panel img.app-icon-panel')!.getAttribute('src')).toBe(calendar)
+
+    // The application is gone after the uninstall. Its picture is the one that was read before.
+    fireEvent.click(button('Uninstall...'))
+    expect(await screen.findByRole('heading', { name: 'Verified removed' })).toBeTruthy()
+    await waitFor(() => expect(names(container)).not.toContain('Brightmere Calendar'))
+    expect(container.querySelector('.result img.app-icon-result')!.getAttribute('src')).toBe(calendar)
+
+    nav('Look for leftovers')
+    const heading = await screen.findByRole('heading', { name: 'Leftovers of Brightmere Calendar' })
+    expect(srcOf(heading.parentElement!)).toBe(calendar)
+    expect(iconOf(heading.parentElement!).className).toBe('app-icon app-icon-result')
+    expect(srcOf(screen.getByRole('button', { name: /Brightmere Calendar/ }))).toBe(calendar)
+
+    nav('Move to recovery folder...')
+    await screen.findByRole('heading', { name: 'Moved to the recovery folder' })
+    nav('Open Recovery')
+    await screen.findByRole('table', { name: 'Items in the recovery folder' })
+    expect([...container.querySelectorAll('tbody tr')].map(srcOf)).toEqual([calendar, calendar])
+
+    nav('History')
+    await screen.findByRole('table', { name: 'What SpiderCleaner did' })
+    expect([...container.querySelectorAll('tbody tr')].map(srcOf)).toEqual([calendar, calendar])
+    // One picture each was made at first, whatever page showed it. The list was read anew once, after the
+    // uninstall: the twelve applications that were still in it were asked again, and each new picture took
+    // the place of its old one. The removed application was not asked again: its picture is the first one.
+    expect(addresses).toBe(13 + 12)
+    expect(new Set(givenBack).size).toBe(12)
+    expect(givenBack).not.toContain(calendar)
+  })
+
+  it('keeps the picture on the result page of an uninstall that failed', async () => {
+    const { container } = start()
+    await screen.findByRole('table', { name: 'Installed applications' })
+    await waitFor(() => expect(container.querySelectorAll('tbody img.app-icon')).toHaveLength(13))
+    await uninstall('Quillmoor Writer')
+    expect(await screen.findByRole('heading', { name: 'Not removed' })).toBeTruthy()
+    const shown = container.querySelector('.result img.app-icon-result')!.getAttribute('src')
+    expect(shown).toMatch(/^blob:test\/image\/svg\+xml\//)
+    const row = [...container.querySelectorAll('tbody tr')].find((entry) => entry.querySelector('.cell-title')?.textContent === 'Quillmoor Writer')
+    if (row) expect(row.querySelector('img.app-icon')!.getAttribute('src')).toBe(shown)
+  })
+
   it('uninstalls, verifies, finds leftovers, moves them, restores one and deletes the rest', async () => {
     // The leftovers are the ones of the sample system of a development run (contract/sample.json).
     const cache = '~/Library/Caches/com.example.brightmere.calendar'

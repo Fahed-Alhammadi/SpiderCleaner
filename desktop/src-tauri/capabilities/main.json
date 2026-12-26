@@ -13,6 +13,7 @@
     "allow-list-recovery",
     "allow-list-history",
     "allow-app-detail",
+    "allow-app-icon",
     "allow-plan-uninstall",
     "allow-scan-leftovers",
     "allow-plan-cleanup",

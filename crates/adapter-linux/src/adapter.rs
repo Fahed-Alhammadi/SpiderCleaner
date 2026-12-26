@@ -2,6 +2,11 @@
 //! the removal of a package, the removal itself and the look afterwards. Plain code over
 //! [`LinuxPorts`].
 //!
+//! The picture of an application is found by name: the `Icon=` of a package's desktop file, or
+//! the ID of a Flatpak application. The names are remembered at every list, and
+//! [`LinuxAdapter::icon`] asks `ports.icons` for the files `icons::candidates` names. A snap
+//! has no picture in this step.
+//!
 //! What this file never does: delete, move or write a file. The only changing steps are the two
 //! commands built in [`LinuxAdapter::dpkg_command`] and [`LinuxAdapter::flatpak_command`], and
 //! both go through `CommandRunner::act` with the permit.
@@ -13,6 +18,7 @@
 //! that runs as root removes the named package or nothing.
 
 use crate::deny::{LINUX_RULES, SYSTEM_PRIORITIES};
+use crate::icons;
 use crate::parse::{self, DpkgRow, FlatpakRow};
 use crate::ports::LinuxPorts;
 use spidercleaner_core::{
@@ -22,9 +28,9 @@ use spidercleaner_core::{
 use spidercleaner_fsops::{FsError, FsRoot, RootMode};
 use spidercleaner_platform::deny::{SELF_RULES, denied};
 use spidercleaner_platform::{
-    AccessGap, AdapterKind, AppDetail, CommandEnd, CommandError, CommandOutput, CommandSpec,
-    Elevation, PlatformAdapter, PlatformError, QueryError, ReadOnlyReason, UninstallMethod,
-    UninstallOptions, UninstallPreview,
+    AccessGap, AdapterKind, AppDetail, AppIcon, CommandEnd, CommandError, CommandOutput,
+    CommandSpec, Elevation, ICON_MAX_BYTES, PlatformAdapter, PlatformError, QueryError,
+    ReadOnlyReason, UninstallMethod, UninstallOptions, UninstallPreview,
 };
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
@@ -72,6 +78,9 @@ struct Entry {
     /// preview or detail asks apt again.
     reasons: Vec<ReadOnlyReason>,
     kind: Kind,
+    /// What its picture is called: the `Icon=` of a package's desktop file, the ID of a
+    /// Flatpak application. `None` for a package without `Icon=` and for a snap.
+    icon: Option<String>,
 }
 
 /// One reading of the system. An error of a source is kept: it makes the list incomplete, and
@@ -157,6 +166,9 @@ struct State {
     /// The list shows them as blocked until a later simulation says otherwise. A simulation
     /// is made for every detail and every preview, so an old answer never decides.
     removes_more: HashMap<AppKey, (Option<String>, ReadOnlyReason)>,
+    /// What the picture of each application of the last list is called: the name of an icon
+    /// or the path of a file. Written anew by every `inventory`, read by `icon`.
+    icons: HashMap<AppKey, String>,
 }
 
 /// The adapter for Linux. Made with [`LinuxAdapter::new`] from its ports: sandbox roots and a
@@ -312,16 +324,20 @@ impl LinuxAdapter {
 
         // `owners` is sorted, so the first file of a package is its first by name.
         let mut first_error = None;
-        let mut names: BTreeMap<&str, (String, String)> = BTreeMap::new();
+        let mut names: BTreeMap<&str, (String, String, Option<String>)> = BTreeMap::new();
         for (package, file) in &owners {
             if names.contains_key(package.as_str()) || !rows.contains_key(package) {
                 continue;
             }
             match self.read_desktop_file(file) {
-                Ok(Some(name)) => {
+                Ok(Some(entry)) => {
                     names.insert(
                         package,
-                        (name.unwrap_or_else(|| package.clone()), file.clone()),
+                        (
+                            entry.name.unwrap_or_else(|| package.clone()),
+                            file.clone(),
+                            entry.icon,
+                        ),
                     );
                 }
                 Ok(None) => {}
@@ -330,7 +346,7 @@ impl LinuxAdapter {
             }
         }
 
-        for (package, (name, desktop_file)) in names {
+        for (package, (name, desktop_file, icon)) in names {
             let row = &rows[package];
             let Ok(id) = AppId::new(package) else {
                 continue;
@@ -376,15 +392,17 @@ impl LinuxAdapter {
                     version: row.version.clone(),
                     desktop_file,
                 },
+                icon,
             });
         }
         first_error.map_or(Ok(()), Err)
     }
 
-    /// `Ok(Some(name))`: a shown application, with its name if it has one. `Ok(None)`: the file
-    /// does not count (not an application, hidden, gone, or a link, which is not followed).
-    /// An error: the file could not be read, and nobody knows what it says.
-    fn read_desktop_file(&self, file: &str) -> Result<Option<Option<String>>, QueryError> {
+    /// `Ok(Some(entry))`: a shown application, with its name and the name of its icon if it
+    /// has them. `Ok(None)`: the file does not count (not an application, hidden, gone, or a
+    /// link, which is not followed). An error: the file could not be read, and nobody knows
+    /// what it says.
+    fn read_desktop_file(&self, file: &str) -> Result<Option<parse::DesktopEntry>, QueryError> {
         let Some(root) = &self.ports.desktop_files else {
             return Err(QueryError::Failed(
                 "the folder of the desktop files could not be opened".to_owned(),
@@ -394,9 +412,7 @@ impl LinuxAdapter {
             return Ok(None);
         };
         match root.read_file(&path, MAX_DESKTOP_FILE_BYTES) {
-            Ok(bytes) => Ok(parse::desktop_entry(&bytes)
-                .filter(|entry| entry.shown_application)
-                .map(|entry| entry.name)),
+            Ok(bytes) => Ok(parse::desktop_entry(&bytes).filter(|entry| entry.shown_application)),
             Err(FsError::NotFound | FsError::SymlinkInPath) => Ok(None),
             Err(FsError::PermissionDenied) => Err(QueryError::PermissionDenied),
             Err(e) => Err(QueryError::Failed(format!(
@@ -462,6 +478,8 @@ impl LinuxAdapter {
                     reference: row.reference(),
                     user: row.user,
                 },
+                // Flatpak exports the icons of an application under its ID.
+                icon: Some(row.id.clone()),
             });
         }
         Ok(())
@@ -501,6 +519,7 @@ impl LinuxAdapter {
                 },
                 reasons,
                 kind: Kind::Snap,
+                icon: None,
             });
         }
         Ok(())
@@ -1091,6 +1110,14 @@ impl PlatformAdapter for LinuxAdapter {
 
     fn inventory(&self) -> Result<Inventory, PlatformError> {
         let reading = self.read();
+        // Where the pictures are is remembered from this list, so that `icon` never reads the
+        // system's lists again. An application that is not in the list has no picture.
+        let icons = reading
+            .entries
+            .iter()
+            .filter_map(|e| Some((e.record.key.clone(), e.icon.clone()?)))
+            .collect();
+        self.state().icons = icons;
         Ok(Inventory {
             generation: self.generation.fetch_add(1, Ordering::SeqCst) + 1,
             taken_at_ms: self.clock.now_unix_ms(),
@@ -1156,6 +1183,27 @@ impl PlatformAdapter for LinuxAdapter {
             method,
             location,
         })
+    }
+
+    /// The picture of an application of the last list. It runs no tool: the name comes from
+    /// the memory of `inventory`, and the files are read through `ports.icons`, which only
+    /// reads. The first candidate that is a PNG or an SVG of at most `ICON_MAX_BYTES` is the
+    /// answer. A file that is too large, of another kind or not readable is passed over.
+    fn icon(&self, app: &AppKey) -> Result<Option<AppIcon>, PlatformError> {
+        let Some(files) = &self.ports.icons else {
+            return Ok(None);
+        };
+        let Some(name) = self.state().icons.get(app).cloned() else {
+            return Ok(None);
+        };
+        // A home folder whose path is not text gives no candidates below it.
+        let home = self.ports.home.display_path(&self.home);
+        let home = home.to_str().unwrap_or_default();
+        Ok(icons::candidates(&name, home).into_iter().find_map(|path| {
+            files
+                .read(&path, ICON_MAX_BYTES)
+                .and_then(AppIcon::from_bytes)
+        }))
     }
 
     fn prepare_uninstall(

@@ -8,6 +8,9 @@
 //! For whom an MSI product is installed is asked from Windows Installer itself, through
 //! `spidercleaner-winsys` (`msi_instances`): the place of an uninstall entry does not say it.
 //!
+//! The picture of an application is read from the one file the logic names, through
+//! `spidercleaner-winsys` (`icon_rgba`): the file is read as data and never run.
+//!
 //! What it does not do: it lists no MSIX packages (`msix_packages` answers `NotPresent`), it
 //! writes nothing to the registry, and it deletes nothing.
 //!
@@ -149,6 +152,7 @@ fn read_hive(hive: Hive, out: &mut Vec<RawEntry>) -> Result<(), QueryError> {
                 .into_iter()
                 .filter_map(|value| text(&key, value))
                 .collect(),
+            display_icon: text(&key, "DisplayIcon"),
         });
     }
     Ok(())
@@ -321,6 +325,31 @@ impl WinSystem for RealSystem {
                 MsiContext::UserManaged => MsiInstance::UserManaged,
             })
             .collect())
+    }
+
+    fn icon_rgba(&self, path: &str, index: i32, pixels: u32) -> Option<(u32, u32, Vec<u8>)> {
+        // The logic passes only what `icon_source` gave. It is checked once more, because
+        // this function is public through the trait.
+        if command::icon_source(&format!("\"{path}\"")) != Some((path.to_owned(), 0)) {
+            return None;
+        }
+        // A drive letter that stands for a network share: asking would talk to another
+        // computer.
+        if spidercleaner_winsys::drive_is_remote(path) {
+            return None;
+        }
+        // Where the file really is, after every link and junction on the way. A picture is
+        // read only from a plain file on a drive of this computer, so a link that leads to a
+        // share or a device gives none. The path Windows is handed is that resolved one.
+        let resolved = std::fs::canonicalize(path).ok()?;
+        let resolved = resolved.to_str()?.strip_prefix(r"\\?\")?.to_owned();
+        if command::look_path(Some(&resolved)) != command::LookPath::Folder(resolved.clone())
+            || spidercleaner_winsys::drive_is_remote(&resolved)
+            || !std::fs::metadata(&resolved).is_ok_and(|meta| meta.is_file())
+        {
+            return None;
+        }
+        spidercleaner_winsys::icon_rgba(&resolved, index, pixels)
     }
 
     fn program_files_dirs(&self) -> Vec<String> {

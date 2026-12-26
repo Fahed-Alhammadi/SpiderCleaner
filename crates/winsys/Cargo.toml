@@ -19,12 +19,13 @@ publish = false
 spidercleaner-core.workspace = true
 
 # The raw declarations of the Windows functions this crate calls. Looked up at crates.io on
-# 2026-12-24. Only what is named here is compiled.
+# 2026-12-24, and again on 2026-12-26 (still the newest). Only what is named here is compiled.
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.101.0", features = [
     "Wdk_Foundation",
     "Wdk_Storage_FileSystem",
     "Win32_Foundation",
+    "Win32_Graphics_Gdi",
     "Win32_Security",
     "Win32_Storage_FileSystem",
     "Win32_System_ApplicationInstallationAndServicing",

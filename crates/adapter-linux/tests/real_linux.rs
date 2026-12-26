@@ -19,7 +19,7 @@
 //! What neither can show: the graphical password dialog of a desktop.
 #![cfg(all(not(debug_assertions), target_os = "linux"))]
 
-use spidercleaner_adapter_linux::real;
+use spidercleaner_adapter_linux::{IconFiles, real};
 use spidercleaner_core::{
     AppId, AppKey, AppRecord, BlockReason, BuildSafety, CancelToken, InstallSource, JobOutcome,
     MutationPermit, NativeOutcome, PermitScope, RELEASE_IDENTIFIER, RelPath, Scope,
@@ -28,8 +28,8 @@ use spidercleaner_engine::{Engine, EngineConfig, EnginePorts};
 use spidercleaner_fsops::FsRoot;
 use spidercleaner_platform::system::SystemClock;
 use spidercleaner_platform::{
-    AdapterKind, Elevation, PlatformAdapter, PlatformError, QueryError, ReadOnlyReason,
-    UninstallMethod, UninstallOptions,
+    AdapterKind, Elevation, ICON_MAX_BYTES, IconFormat, PlatformAdapter, PlatformError, QueryError,
+    ReadOnlyReason, UninstallMethod, UninstallOptions,
 };
 use std::io::{BufRead, BufReader};
 use std::os::unix::fs::MetadataExt;
@@ -56,6 +56,9 @@ const SECRET_SETTINGS: &str = "/etc/apt/apt.conf.d/99spidercleaner-secret";
 const FLATPAK_ID: &str = "org.example.SpiderDummy";
 const FLATPAK_SHARED_ID: &str = "org.example.SpiderShared";
 const FLATPAK_UMLAUT_ID: &str = "org.example.SpiderUmlaut";
+const FLATPAK_ICON_ID: &str = "org.example.SpiderIcon";
+/// The picture `in-container.sh` gives the dummy notes and the dummy Flatpak with an icon.
+const NOTES_ICON: &str = "/usr/share/icons/hicolor/128x128/apps/spidercleaner-dummy-notes.png";
 
 // The run with the real pkexec.
 const PKEXEC: &str = "/usr/bin/pkexec";
@@ -212,6 +215,8 @@ fn real_dpkg_apt_and_flatpak_in_a_throwaway_container() {
     };
 
     the_list(&m);
+    the_icons(&m);
+    the_reader_of_icon_files(&m);
     refusals(&m);
     let engine = open_engine(&m);
     uninstall_through_the_engine(&m, &engine);
@@ -302,6 +307,139 @@ fn the_list(m: &Machine) {
             .iter()
             .any(|a| a.key.source == InstallSource::Snap)
     );
+}
+
+fn the_icons(m: &Machine) {
+    step("the icons: the real icon theme folders, read through the adapter");
+    let picture = std::fs::read(NOTES_ICON).expect("the picture the dummy package ships");
+    assert!(picture.starts_with(b"\x89PNG\r\n\x1a\n"));
+    m.adapter.inventory().unwrap();
+    // The package names its icon in its desktop file, and the file is in the hicolor theme.
+    let icon = m
+        .adapter
+        .icon(&deb(NOTES))
+        .unwrap()
+        .expect("the icon of the dummy notes");
+    assert_eq!(icon.format(), IconFormat::Png);
+    assert_eq!(icon.bytes(), picture);
+    // A package whose desktop file names no icon, and one that is not installed.
+    assert_eq!(m.adapter.icon(&deb(SOLO)), Ok(None));
+    assert_eq!(m.adapter.icon(&deb(LATE)), Ok(None));
+
+    if m.has("flatpak-user") {
+        // This dummy exports no picture.
+        let plain = flatpak(FLATPAK_ID, Scope::CurrentUser);
+        assert_eq!(m.adapter.icon(&plain), Ok(None));
+    }
+    if m.has("flatpak-icon") {
+        let exported = m
+            .home
+            .join(".local/share/flatpak/exports/share/icons/hicolor/128x128/apps")
+            .join(format!("{FLATPAK_ICON_ID}.png"));
+        let kind = std::fs::symlink_metadata(&exported).unwrap().file_type();
+        println!(
+            "    flatpak exported {} as a {}",
+            exported.display(),
+            if kind.is_symlink() { "link" } else { "file" }
+        );
+        let icon = m
+            .adapter
+            .icon(&flatpak(FLATPAK_ICON_ID, Scope::CurrentUser))
+            .unwrap()
+            .expect("the icon the dummy Flatpak exports");
+        assert_eq!(icon.format(), IconFormat::Png);
+        assert_eq!(icon.bytes(), picture);
+    } else {
+        println!("NOT RUN: the Flatpak that exports an icon is not installed here.");
+    }
+}
+
+/// The reader itself, on files made here in the tester's home folder and on two files of the
+/// system that are no plain files.
+fn the_reader_of_icon_files(m: &Machine) {
+    step("the reader of icon files: links, loops, pipes, devices and files that are too large");
+    let files = real::RealIconFiles;
+    let dir = m.home.join("spidercleaner-icon-reader");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir(&dir).unwrap();
+    let at = |name: &str| dir.join(name).to_str().unwrap().to_owned();
+    let link = |to: &str, name: &str| std::os::unix::fs::symlink(to, dir.join(name)).unwrap();
+
+    std::fs::write(dir.join("plain.png"), b"0123456789").unwrap();
+    assert_eq!(
+        files.read(&at("plain.png"), 10).as_deref(),
+        Some(&b"0123456789"[..])
+    );
+    // One byte more than asked for: not read, whatever the content is.
+    assert_eq!(files.read(&at("plain.png"), 9), None);
+    assert_eq!(files.read(&at("plain.png"), 0), None);
+    std::fs::write(dir.join("empty.png"), b"").unwrap();
+    assert_eq!(files.read(&at("empty.png"), 10), Some(Vec::new()));
+
+    // Links are followed, also a link to a link and a link with a relative target.
+    link(&at("plain.png"), "link.png");
+    link("link.png", "second.png");
+    assert_eq!(
+        files.read(&at("second.png"), 10).as_deref(),
+        Some(&b"0123456789"[..])
+    );
+    // A loop, a link to nothing, a folder, a link to a folder, nothing at all.
+    link("b.png", "a.png");
+    link("a.png", "b.png");
+    link("gone.png", "dangling.png");
+    std::fs::create_dir(dir.join("folder.png")).unwrap();
+    link("folder.png", "to-folder.png");
+    for name in [
+        "a.png",
+        "dangling.png",
+        "folder.png",
+        "to-folder.png",
+        "missing.png",
+    ] {
+        assert_eq!(files.read(&at(name), ICON_MAX_BYTES), None, "{name}");
+    }
+
+    // A pipe nobody writes to, also behind a link: the answer comes at once.
+    let made = Command::new("/usr/bin/mkfifo")
+        .arg(dir.join("pipe.png"))
+        .status()
+        .unwrap();
+    assert!(made.success());
+    link("pipe.png", "to-pipe.png");
+    let started = std::time::Instant::now();
+    assert_eq!(files.read(&at("pipe.png"), ICON_MAX_BYTES), None);
+    assert_eq!(files.read(&at("to-pipe.png"), ICON_MAX_BYTES), None);
+    // Devices: one that never ends, and a link to it.
+    link("/dev/zero", "zero.png");
+    assert_eq!(files.read("/dev/zero", ICON_MAX_BYTES), None);
+    assert_eq!(files.read(&at("zero.png"), ICON_MAX_BYTES), None);
+    assert_eq!(files.read("/dev/null", ICON_MAX_BYTES), None);
+    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+
+    // A file of the system that says it is empty and is not: what is read is counted.
+    let cmdline = files.read("/proc/self/cmdline", ICON_MAX_BYTES).unwrap();
+    assert!(!cmdline.is_empty());
+    assert_eq!(files.read("/proc/self/cmdline", cmdline.len() - 1), None);
+
+    // The limit of an icon: exactly that many bytes are read, one more is not. A large file
+    // is refused by its size (sparse here: 300 MiB that take no room).
+    let limit = vec![7_u8; ICON_MAX_BYTES];
+    std::fs::write(dir.join("limit.png"), &limit).unwrap();
+    assert_eq!(files.read(&at("limit.png"), ICON_MAX_BYTES), Some(limit));
+    std::fs::write(dir.join("over.png"), vec![7_u8; ICON_MAX_BYTES + 1]).unwrap();
+    assert_eq!(files.read(&at("over.png"), ICON_MAX_BYTES), None);
+    let huge = std::fs::File::create(dir.join("huge.png")).unwrap();
+    huge.set_len(300 * 1024 * 1024).unwrap();
+    drop(huge);
+    assert_eq!(files.read(&at("huge.png"), ICON_MAX_BYTES), None);
+
+    // Only a whole path is taken.
+    assert_eq!(files.read("plain.png", 10), None);
+    assert_eq!(files.read("", 10), None);
+    // A file the tester may not read.
+    assert_eq!(files.read("/etc/shadow", ICON_MAX_BYTES), None);
+
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 fn refusals(m: &Machine) {

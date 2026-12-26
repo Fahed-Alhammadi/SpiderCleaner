@@ -117,6 +117,17 @@ pub trait MacSystem: Send + Sync {
     /// register did not answer that one either.
     fn bundles_with_identifier(&self, bundle_id: &str) -> Result<Vec<String>, QueryError>;
 
+    /// The icon the system shows for this bundle, as width, height and pixels: four bytes for
+    /// each, red, green, blue, alpha, row by row from the top. Of the sizes the system has, it
+    /// is the smallest whose longer side is at least `pixels`, and the largest when none is
+    /// that large. `None`: no picture. That is never an error: the window then shows a letter.
+    ///
+    /// A read only. It changes nothing, takes no permit and runs nothing from the bundle. The
+    /// system answers with its general picture for an application that brings no icon.
+    fn icon_rgba(&self, _place: &BundlePlace, _pixels: u32) -> Option<(u32, u32, Vec<u8>)> {
+        None
+    }
+
     /// Moves one bundle to the user's Trash with the system's own interface. This is the
     /// uninstall of macOS. It never deletes, and it never falls back to anything else.
     ///

@@ -21,6 +21,10 @@ thiserror.workspace = true
 # Reads `Info.plist` (XML and binary) as a stream of events. No serde support is needed.
 # 1.11.0 is the newest stable (crates.io, 2026-12-24) and is already in the tree through Tauri.
 plist = { version = "1.11.0", default-features = false }
+# Reads the icon of an application, which macOS hands out as a TIFF file (`icon.rs`). 0.11.3 is
+# the newest stable (crates.io, 2026-12-26). No feature: the binding asks the system for a TIFF
+# that is not compressed, so no decompressor is built in. It brings `half` and `quick-error`.
+tiff = { version = "0.11.3", default-features = false }
 
 # Only `real` uses these, and `real` is compiled only into a release build for macOS. All are
 # already in the tree through Tauri (newest stable at crates.io, 2026-12-24). Every call used is
@@ -30,13 +34,18 @@ objc2 = "0.6.5"
 objc2-foundation = { version = "0.3.2", default-features = false, features = [
     "std",
     "NSArray",
+    "NSData",
     "NSError",
     "NSFileManager",
+    "NSGeometry",
     "NSString",
     "NSURL",
 ] }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = [
     "std",
+    "NSBitmapImageRep",
+    "NSImage",
+    "NSImageRep",
     "NSRunningApplication",
     "NSWorkspace",
 ] }

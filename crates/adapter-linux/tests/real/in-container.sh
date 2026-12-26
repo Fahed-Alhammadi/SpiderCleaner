@@ -11,6 +11,7 @@
 #
 # SPIDERCLEANER_REAL_EXTRAS=1 (run.sh sets it) adds what only the adapter's own test looks at:
 #   - a dummy Flatpak whose name has letters outside ASCII,
+#   - a dummy Flatpak that exports an icon,
 #   - three more dummy packages, and after the first run a second one with the REAL pkexec:
 #     the stand-in is removed, polkitd and pkexec are installed from the distribution, the
 #     action file of SpiderCleaner (mounted at /policy) is installed where the .deb puts it,
@@ -35,10 +36,14 @@ apt-get install -y -qq --no-install-recommends sudo flatpak ostree dbus >/dev/nu
 WORK=/opt/spidercleaner-dummies
 mkdir -p "$WORK"
 
+# A picture for the dummies: a PNG of 16 by 16 pixels in one colour, as base64 (82 bytes).
+DUMMY_PNG=iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGUlEQVR42mPQztnwnxLMMGrAqAGjBgwXAwAZQ0YfuVnp+QAAAABJRU5ErkJggg==
+
 # One dummy package: name, version, shown name, extra control lines, "conf" for a settings
-# file, "prerm" for a script that writes down how it was started.
+# file, "prerm" for a script that writes down how it was started, "icon" for a picture in the
+# icon theme and the line in the desktop file that names it.
 build() {
-    name=$1; version=$2; shown=$3; extra=$4; conf=${5:-}; prerm=${6:-}
+    name=$1; version=$2; shown=$3; extra=$4; conf=${5:-}; prerm=${6:-}; icon=${7:-}
     dir="$WORK/$name"
     mkdir -p "$dir/DEBIAN" "$dir/usr/share/applications"
     {
@@ -51,6 +56,11 @@ build() {
     } > "$dir/DEBIAN/control"
     printf '[Desktop Entry]\nType=Application\nName=%s\nExec=/bin/true\n' "$shown" \
         > "$dir/usr/share/applications/$name.desktop"
+    if [ -n "$icon" ]; then
+        mkdir -p "$dir/usr/share/icons/hicolor/128x128/apps"
+        printf '%s' "$DUMMY_PNG" | base64 -d > "$dir/usr/share/icons/hicolor/128x128/apps/$name.png"
+        printf 'Icon=%s\n' "$name" >> "$dir/usr/share/applications/$name.desktop"
+    fi
     if [ -n "$conf" ]; then
         mkdir -p "$dir/etc"
         echo "setting=1" > "$dir/etc/$name.conf"
@@ -75,7 +85,7 @@ PRERM
     dpkg-deb --build --root-owner-group "$dir" "$WORK/$name.deb" >/dev/null
 }
 
-build spidercleaner-dummy-notes 1.2.3 "Dummy Notes" "" conf
+build spidercleaner-dummy-notes 1.2.3 "Dummy Notes" "" conf "" icon
 build spidercleaner-dummy-addon 0.5 "Dummy Addon" "Depends: spidercleaner-dummy-notes"
 build spidercleaner-dummy-solo 2.0-1 "Dummy Solo" "" conf
 build spidercleaner-dummy-paint 3.1 "Dummy Paint" ""
@@ -167,10 +177,23 @@ if flatpak build-export fp/repo fp/umlaut stable >/dev/null \
     && flatpak --user install --noninteractive -y spidercleaner-dummy org.example.SpiderUmlaut >/dev/null 2>&1; then
     touch fp/umlaut-installed
 fi
+# A fourth one that exports an icon, as real applications do. flatpak checks an exported
+# picture in a sandbox of its own, which a container may not allow: then without it.
+mkdir -p fp/icon/files/bin fp/icon/export/share/icons/hicolor/128x128/apps
+printf '[Application]\nname=org.example.SpiderIcon\nruntime=org.example.Platform/%s/1\nsdk=org.example.Platform/%s/1\ncommand=dummy\n' "$arch" "$arch" > fp/icon/metadata
+cp fp/app/files/bin/dummy fp/icon/files/bin/dummy
+printf '%s' iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAGUlEQVR42mPQztnwnxLMMGrAqAGjBgwXAwAZQ0YfuVnp+QAAAABJRU5ErkJggg== \
+    | base64 -d > fp/icon/export/share/icons/hicolor/128x128/apps/org.example.SpiderIcon.png
+if { flatpak build-export fp/repo fp/icon stable >/dev/null 2>&1 \
+        || flatpak build-export --disable-sandbox fp/repo fp/icon stable >/dev/null; } \
+    && flatpak --user install --noninteractive -y spidercleaner-dummy org.example.SpiderIcon >/dev/null 2>&1; then
+    touch fp/icon-installed
+fi
 FLATPAK
 if su tester -c "EXTRAS=$EXTRAS dbus-run-session -- sh /tmp/flatpak-setup.sh"; then
     FEATURES="$FEATURES flatpak-user"
     [ ! -e /home/tester/fp/umlaut-installed ] || FEATURES="$FEATURES flatpak-umlaut"
+    [ ! -e /home/tester/fp/icon-installed ] || FEATURES="$FEATURES flatpak-icon"
     # A second dummy for all users, to see a read-only row.
     if flatpak --system remote-add --no-gpg-verify spidercleaner-dummy /home/tester/fp/repo 2>/dev/null \
         && flatpak --system install --noninteractive -y spidercleaner-dummy org.example.SpiderShared >/dev/null 2>&1; then

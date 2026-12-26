@@ -51,6 +51,12 @@ struct State {
     msi: BTreeMap<String, Result<Vec<MsiInstance>, QueryError>>,
     /// Every product code Windows Installer was asked about.
     msi_asked: Vec<String>,
+    /// How often the uninstall entries were read.
+    entries_read: usize,
+    /// The pictures the made-up Windows has, by file and number: width, height, points.
+    icons: BTreeMap<(String, i32), (u32, u32, Vec<u8>)>,
+    /// Every picture that was asked for: file, number, size.
+    icons_asked: Vec<(String, i32, u32)>,
 }
 
 #[derive(Default)]
@@ -77,7 +83,8 @@ impl RunningUninstall for FakeRunning {
 
 impl WinSystem for FakeSystem {
     fn uninstall_entries(&self) -> Result<Vec<RawEntry>, QueryError> {
-        let state = self.state.lock().unwrap();
+        let mut state = self.state.lock().unwrap();
+        state.entries_read += 1;
         match &state.entries_error {
             Some(e) => Err(e.clone()),
             None => Ok(state.entries.clone()),
@@ -170,6 +177,12 @@ impl WinSystem for FakeSystem {
             .get(&product_code.to_ascii_uppercase())
             .cloned()
             .unwrap_or(Ok(vec![MsiInstance::Machine]))
+    }
+
+    fn icon_rgba(&self, path: &str, index: i32, pixels: u32) -> Option<(u32, u32, Vec<u8>)> {
+        let mut state = self.state.lock().unwrap();
+        state.icons_asked.push((path.to_owned(), index, pixels));
+        state.icons.get(&(path.to_owned(), index)).cloned()
     }
 
     /// On Windows the folders of the test sandbox are real, so the look is the real one. On
@@ -321,6 +334,7 @@ fn entry(hive: Hive, name: &str, display: &str) -> RawEntry {
         windows_installer: false,
         release_type: None,
         other_paths: Vec::new(),
+        display_icon: None,
     }
 }
 
@@ -2560,4 +2574,252 @@ fn only_what_was_shown_and_confirmed_is_started() {
         preview.command.as_deref(),
         Some(format!("msiexec.exe /x {CODE}").as_str())
     );
+}
+
+// ---- the picture of an application ----
+
+mod icons {
+    use super::*;
+    use spidercleaner_platform::{AppIcon, IconFormat};
+
+    const NOTES_EXE: &str = r"C:\Program Files\Example Notes\notes.exe";
+    const UNINSTALLER: &str = r"C:\Program Files\Example Notes\uninstall.exe";
+
+    /// Two by two points: red, green, blue, and one that is see-through.
+    const POINTS: [u8; 16] = [255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 0, 0, 0, 0];
+
+    fn notes_key() -> AppKey {
+        key(
+            InstallSource::UninstallEntry,
+            Scope::CurrentUser,
+            "ExampleNotes",
+        )
+    }
+
+    impl World {
+        fn has_icon(&self, path: &str, index: i32) {
+            self.system
+                .state
+                .lock()
+                .unwrap()
+                .icons
+                .insert((path.to_owned(), index), (2, 2, POINTS.to_vec()));
+        }
+
+        fn icons_asked(&self) -> Vec<(String, i32, u32)> {
+            self.system.state.lock().unwrap().icons_asked.clone()
+        }
+
+        fn entries_read(&self) -> usize {
+            self.system.state.lock().unwrap().entries_read
+        }
+    }
+
+    fn png(icon: &AppIcon) {
+        assert_eq!(icon.format(), IconFormat::Png);
+        assert_eq!(
+            AppIcon::from_bytes(icon.bytes().to_vec()).as_ref(),
+            Some(icon)
+        );
+    }
+
+    #[test]
+    fn the_icon_comes_from_the_file_and_number_display_icon_names() {
+        let w = world(vec![RawEntry {
+            display_icon: Some(format!("\"{NOTES_EXE}\",-101")),
+            ..notes()
+        }]);
+        w.has_icon(NOTES_EXE, -101);
+        // The uninstaller has a picture too. It is not the one that is asked for.
+        w.has_icon(UNINSTALLER, 0);
+        w.adapter.inventory().unwrap();
+        let read_before = w.entries_read();
+        let icon = w.adapter.icon(&notes_key()).unwrap().expect("an icon");
+        png(&icon);
+        assert_eq!(w.icons_asked(), vec![(NOTES_EXE.to_owned(), -101, 128)]);
+        // The registry is not read again for a picture, and nothing is started.
+        assert_eq!(w.entries_read(), read_before);
+        assert!(w.launches().is_empty());
+    }
+
+    #[test]
+    fn without_display_icon_the_uninstallers_own_file_is_asked() {
+        let w = world(vec![notes()]);
+        w.has_icon(UNINSTALLER, 0);
+        w.adapter.inventory().unwrap();
+        let icon = w.adapter.icon(&notes_key()).unwrap().expect("an icon");
+        png(&icon);
+        assert_eq!(w.icons_asked(), vec![(UNINSTALLER.to_owned(), 0, 128)]);
+    }
+
+    #[test]
+    fn a_display_icon_that_cannot_be_used_falls_back_to_the_uninstaller() {
+        for unusable in [
+            r"%ProgramFiles%\Example Notes\notes.exe,0",
+            r"\\server\share\notes.exe",
+            r"C:\Program Files\Example Notes\readme.txt",
+            "notes.exe",
+        ] {
+            let w = world(vec![RawEntry {
+                display_icon: Some(unusable.to_owned()),
+                ..notes()
+            }]);
+            w.adapter.inventory().unwrap();
+            assert_eq!(w.adapter.icon(&notes_key()).unwrap(), None, "{unusable}");
+            assert_eq!(
+                w.icons_asked(),
+                vec![(UNINSTALLER.to_owned(), 0, 128)],
+                "{unusable}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_application_that_is_only_listed_still_has_its_icon() {
+        // No uninstaller at all: read-only, and the picture from `DisplayIcon`.
+        let w = world(vec![RawEntry {
+            uninstall_string: None,
+            display_icon: Some(format!("{NOTES_EXE},0")),
+            ..notes()
+        }]);
+        w.has_icon(NOTES_EXE, 0);
+        w.adapter.inventory().unwrap();
+        assert!(w.adapter.icon(&notes_key()).unwrap().is_some());
+        // An uninstall string that is refused names no file that is asked for a picture.
+        let w = world(vec![RawEntry {
+            uninstall_string: Some(r"C:\Windows\System32\cmd.exe /c del x".to_owned()),
+            ..notes()
+        }]);
+        w.adapter.inventory().unwrap();
+        assert_eq!(w.adapter.icon(&notes_key()).unwrap(), None);
+        assert!(w.icons_asked().is_empty());
+    }
+
+    #[test]
+    fn an_msi_product_has_an_icon_only_from_display_icon() {
+        let product = key(InstallSource::Msi, Scope::Machine, CODE);
+        let w = world(vec![RawEntry {
+            windows_installer: true,
+            uninstall_string: Some(format!("MsiExec.exe /X{CODE}")),
+            ..entry(Hive::LocalMachine64, CODE, "Example Product")
+        }]);
+        w.adapter.inventory().unwrap();
+        assert_eq!(w.adapter.icon(&product).unwrap(), None);
+        assert!(w.icons_asked().is_empty());
+
+        let cached = r"C:\Windows\Installer\{A1B2C3D4-1111-2222-3333-444455556666}\icon.ico";
+        let w = world(vec![RawEntry {
+            windows_installer: true,
+            uninstall_string: Some(format!("MsiExec.exe /X{CODE}")),
+            display_icon: Some(cached.to_owned()),
+            ..entry(Hive::LocalMachine64, CODE, "Example Product")
+        }]);
+        w.has_icon(cached, 0);
+        w.adapter.inventory().unwrap();
+        assert!(w.adapter.icon(&product).unwrap().is_some());
+        assert_eq!(w.icons_asked(), vec![(cached.to_owned(), 0, 128)]);
+    }
+
+    #[test]
+    fn an_application_that_left_the_list_has_no_icon() {
+        let w = world(vec![notes()]);
+        w.has_icon(UNINSTALLER, 0);
+        // Before the first list nothing is known.
+        assert_eq!(w.adapter.icon(&notes_key()).unwrap(), None);
+        w.adapter.inventory().unwrap();
+        assert!(w.adapter.icon(&notes_key()).unwrap().is_some());
+        // Gone from the registry, but the list was not read again: the memory still has it.
+        w.system.state.lock().unwrap().entries.clear();
+        assert!(w.adapter.icon(&notes_key()).unwrap().is_some());
+        // The next list forgets it. No error, and Windows is not asked.
+        w.adapter.inventory().unwrap();
+        let asked_before = w.icons_asked().len();
+        assert_eq!(w.adapter.icon(&notes_key()).unwrap(), None);
+        assert_eq!(w.icons_asked().len(), asked_before);
+        // An application nobody listed.
+        let unknown = key(InstallSource::UninstallEntry, Scope::Machine, "Nobody");
+        assert_eq!(w.adapter.icon(&unknown).unwrap(), None);
+    }
+
+    #[test]
+    fn a_list_that_cannot_be_read_forgets_every_icon() {
+        let w = world(vec![notes()]);
+        w.has_icon(UNINSTALLER, 0);
+        w.adapter.inventory().unwrap();
+        assert!(w.adapter.icon(&notes_key()).unwrap().is_some());
+        w.system.state.lock().unwrap().entries_error =
+            Some(QueryError::Failed("made-up failure".into()));
+        assert!(!w.adapter.inventory().unwrap().complete);
+        assert_eq!(w.adapter.icon(&notes_key()).unwrap(), None);
+    }
+
+    #[test]
+    fn no_picture_from_windows_is_no_icon_and_no_error() {
+        // The made-up Windows has no picture for the file.
+        let w = world(vec![notes()]);
+        w.adapter.inventory().unwrap();
+        assert_eq!(w.adapter.icon(&notes_key()).unwrap(), None);
+        assert_eq!(w.icons_asked().len(), 1);
+        // A picture whose points do not fit its size is refused, not shown broken.
+        w.system
+            .state
+            .lock()
+            .unwrap()
+            .icons
+            .insert((UNINSTALLER.to_owned(), 0), (2, 2, vec![0; 15]));
+        assert_eq!(w.adapter.icon(&notes_key()).unwrap(), None);
+    }
+
+    /// A system that does not override the port has no pictures.
+    #[test]
+    fn the_port_answers_none_unless_a_system_says_otherwise() {
+        struct Plain;
+        impl WinSystem for Plain {
+            fn uninstall_entries(&self) -> Result<Vec<RawEntry>, QueryError> {
+                Ok(vec![notes()])
+            }
+            fn entry_exists(&self, _key: &EntryKey) -> Result<bool, QueryError> {
+                Ok(true)
+            }
+            fn msix_packages(&self) -> Result<Vec<MsixPackage>, QueryError> {
+                Err(QueryError::NotPresent)
+            }
+            fn dir_state(&self, _path: &str) -> DirState {
+                DirState::Unknown
+            }
+            fn launch(
+                &self,
+                _permit: &MutationPermit,
+                _launch: &Launch,
+                _may_ask_for_rights: bool,
+                _cancel: &CancelToken,
+            ) -> Result<Box<dyn RunningUninstall>, LaunchError> {
+                Err(LaunchError::NotFound)
+            }
+            fn is_elevated(&self) -> Result<bool, QueryError> {
+                Ok(false)
+            }
+            fn sleep_ms(&self, _ms: u64) {}
+            fn folder_chain(&self, _path: &str) -> PathLook {
+                PathLook::Unknown
+            }
+            fn msi_instances(&self, _code: &str) -> Result<Vec<MsiInstance>, QueryError> {
+                Ok(Vec::new())
+            }
+        }
+        assert_eq!(Plain.icon_rgba(UNINSTALLER, 0, 128), None);
+        let tmp = tempfile::tempdir().unwrap();
+        let permit = BuildSafety::current(DEV_IDENTIFIER).sandbox_permit();
+        let root = Arc::new(FsRoot::create_sandbox(tmp.path(), &permit).unwrap());
+        let adapter = WindowsAdapter::new(
+            root,
+            RelPath::root(),
+            Arc::new(Plain),
+            Arc::new(TestClock::at(1_700_000_000_000)),
+        );
+        assert_eq!(adapter.inventory().unwrap().apps.len(), 1);
+        assert_eq!(adapter.icon(&notes_key()).unwrap(), None);
+        drop(adapter);
+        drop(tmp);
+    }
 }

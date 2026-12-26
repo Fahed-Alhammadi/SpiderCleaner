@@ -8,6 +8,7 @@
 //! the beginning of another one.
 
 use super::{AppSpec, Behaviour, FixtureBuilder};
+use crate::deny::{SELF_RULES, denied};
 use spidercleaner_core::{BlockReason, InstallSource, PlaceId, Platform, Scope};
 
 /// How one sample application looks on one system.
@@ -229,12 +230,29 @@ static SAMPLES: [Sample; 13] = [
     },
 ];
 
-pub(super) fn sample(platform: Platform) -> FixtureBuilder {
-    let column = match platform {
+fn column(platform: Platform) -> usize {
+    match platform {
         Platform::Macos => 0,
         Platform::Linux => 1,
         Platform::Windows => 2,
-    };
+    }
+}
+
+/// The identifier of the one sample application that has no icon on `platform`: the last of
+/// the list that is not SpiderCleaner itself. The app draws its own icon for that one.
+pub(super) fn without_icon(platform: Platform) -> &'static str {
+    let column = column(platform);
+    SAMPLES
+        .iter()
+        .rev()
+        .map(|sample| (sample.on[column].id, sample.name))
+        .find(|(id, name)| denied(&[SELF_RULES], id, name, None).is_empty())
+        .map(|(id, _)| id)
+        .expect("a sample application that is not SpiderCleaner")
+}
+
+pub(super) fn sample(platform: Platform) -> FixtureBuilder {
+    let column = column(platform);
     let mut builder = FixtureBuilder::new(platform);
     for sample in &SAMPLES {
         let on = &sample.on[column];

@@ -846,3 +846,126 @@ fn an_uninstaller_that_ends_well_and_leaves_its_entry_is_waited_for_longer() {
     assert!(took < Duration::from_secs(60), "{took:?}");
     assert!(dummy.key_exists() && dummy.install_dir().is_dir());
 }
+
+// ---- the picture of an application ----
+
+fn system_file(name: &str) -> String {
+    format!(
+        "{}\\{name}",
+        spidercleaner_winsys::system_directory().expect("Windows names its system folder")
+    )
+}
+
+/// The binding reads the first icon of a program of Windows itself, and gives nothing for
+/// what holds no icon or is not a plain file on a drive of this computer. Nothing is started
+/// and nothing is written.
+#[test]
+fn the_icon_of_a_real_program_is_read_and_everything_else_gives_none() {
+    if !enabled() {
+        return;
+    }
+    let system = RealSystem::new(&permit()).unwrap();
+    let notepad = system_file("notepad.exe");
+    let (width, height, points) = system
+        .icon_rgba(&notepad, 0, 128)
+        .expect("notepad.exe has an icon");
+    println!("notepad.exe: {width} x {height}");
+    assert!((1..=1024).contains(&width) && (1..=1024).contains(&height));
+    assert_eq!(points.len(), width as usize * height as usize * 4);
+    assert!(points.as_chunks::<4>().0.iter().any(|p| p[3] != 0));
+    // What the window gets: a PNG below the limit.
+    let icon = spidercleaner_platform::AppIcon::from_rgba(width, height, &points)
+        .expect("the picture fits the limit");
+    assert_eq!(icon.format(), spidercleaner_platform::IconFormat::Png);
+    println!("as PNG: {} bytes", icon.bytes().len());
+
+    let tmp = tempfile::tempdir().unwrap();
+    let text = tmp.path().join("readme.txt");
+    std::fs::write(&text, b"only text\r\n").unwrap();
+    let text_as_icon = tmp.path().join("text.ico");
+    std::fs::write(&text_as_icon, b"only text\r\n").unwrap();
+    let missing = tmp.path().join("missing.exe");
+    let folder = tmp.path().join("folder.exe");
+    std::fs::create_dir(&folder).unwrap();
+    for (what, path) in [
+        ("a text file", text.to_str().unwrap().to_owned()),
+        ("text named .ico", text_as_icon.to_str().unwrap().to_owned()),
+        ("a missing file", missing.to_str().unwrap().to_owned()),
+        ("a folder", folder.to_str().unwrap().to_owned()),
+        ("a bare name", "notepad.exe".to_owned()),
+        (
+            "a variable",
+            r"%SystemRoot%\System32\notepad.exe".to_owned(),
+        ),
+        (
+            "a network path",
+            r"\\localhost\C$\Windows\System32\notepad.exe".to_owned(),
+        ),
+        ("a device path", format!(r"\\?\{notepad}")),
+        (
+            "a path with ..",
+            format!(r"{}\..\System32\notepad.exe", system_file("drivers")),
+        ),
+        ("a quoted path", format!("\"{notepad}\"")),
+        ("a path with a number", format!("{notepad},0")),
+    ] {
+        assert_eq!(system.icon_rgba(&path, 0, 128), None, "{what}: {path}");
+    }
+    assert_eq!(system.icon_rgba(&notepad, 0, 0), None);
+    assert_eq!(system.icon_rgba(&notepad, 0, 4096), None);
+    assert_eq!(system.icon_rgba(&notepad, 100_000, 128), None);
+    // Reading wrote nothing.
+    assert_eq!(std::fs::read(&text).unwrap(), b"only text\r\n");
+    assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 3);
+}
+
+/// The whole way: an entry that names its icon as installers write it, the list, the icon.
+#[test]
+fn a_listed_dummy_shows_the_icon_its_entry_names() {
+    if !enabled() {
+        return;
+    }
+    let notepad = system_file("notepad.exe");
+    let dummy = Dummy::install("remove", false);
+    // Before the first list nothing is known about it.
+    assert_eq!(dummy.adapter.icon(&dummy.app_key()), Ok(None));
+    // No `DisplayIcon`: the uninstaller's own file is asked, and the dummy program has no
+    // icon in it. That is an answer and no error.
+    assert!(dummy.listed());
+    assert_eq!(dummy.adapter.icon(&dummy.app_key()), Ok(None));
+    // With quotes and a number, as most installers write it.
+    dummy.write_entry(&[("DisplayIcon", &format!("\"{notepad}\",0"))]);
+    // The memory is the last list: still nothing.
+    assert_eq!(dummy.adapter.icon(&dummy.app_key()), Ok(None));
+    assert!(dummy.listed());
+    let icon = dummy
+        .adapter
+        .icon(&dummy.app_key())
+        .unwrap()
+        .expect("the icon of notepad.exe");
+    assert_eq!(icon.format(), spidercleaner_platform::IconFormat::Png);
+    assert!(icon.bytes().len() <= spidercleaner_platform::ICON_MAX_BYTES);
+    // Without quotes and without a number.
+    dummy.write_entry(&[("DisplayIcon", &notepad)]);
+    assert!(dummy.listed());
+    assert_eq!(dummy.adapter.icon(&dummy.app_key()).unwrap(), Some(icon));
+    // A value that names no usable file falls back to the uninstaller: no icon, no error.
+    dummy.write_entry(&[("DisplayIcon", r"%SystemRoot%\System32\notepad.exe,0")]);
+    assert!(dummy.listed());
+    assert_eq!(dummy.adapter.icon(&dummy.app_key()), Ok(None));
+    // Nothing of this touched the dummy.
+    assert!(dummy.key_exists() && dummy.install_dir().join(MARKER).is_file());
+    // After it left the list, it has no icon.
+    dummy.write_entry(&[("DisplayIcon", &notepad)]);
+    assert!(dummy.listed());
+    root()
+        .options()
+        .read()
+        .write()
+        .open(UNINSTALL)
+        .unwrap()
+        .remove_tree(&dummy.key_name)
+        .unwrap();
+    assert!(!dummy.listed());
+    assert_eq!(dummy.adapter.icon(&dummy.app_key()), Ok(None));
+}

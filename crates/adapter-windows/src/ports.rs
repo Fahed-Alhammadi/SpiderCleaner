@@ -48,6 +48,9 @@ pub struct RawEntry {
     /// `QuietUninstallString`, `ModifyPath`. Never run and never shown. Read only to see
     /// whether an installed program has files in a folder that is about to be offered.
     pub other_paths: Vec<String>,
+    /// `DisplayIcon` as the entry wrote it (it is in `other_paths` too, for the rule above).
+    /// Read only to show the application's picture: see [`crate::command::icon_source`].
+    pub display_icon: Option<String>,
 }
 
 /// One instance of an MSI product in the records of Windows Installer itself: for whom it is
@@ -253,5 +256,15 @@ pub trait WinSystem: Send + Sync {
     /// person why a folder that stayed behind cannot be chosen. Empty when unknown.
     fn program_files_dirs(&self) -> Vec<String> {
         Vec::new()
+    }
+
+    /// The picture of icon number `index` in the file `path`, about `pixels` wide and high:
+    /// width, height, and the points as red, green, blue and alpha, the top row first. The
+    /// logic passes only what [`crate::command::icon_source`] gave: a full path on a drive to
+    /// a file with the ending of an icon file. The file is read and never run, and nothing is
+    /// written. `None` when there is no such picture or it cannot be read: an application
+    /// then shows without one.
+    fn icon_rgba(&self, _path: &str, _index: i32, _pixels: u32) -> Option<(u32, u32, Vec<u8>)> {
+        None
     }
 }

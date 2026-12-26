@@ -91,6 +91,20 @@ pub async fn app_detail(
     blocking(move || core.app_detail(&app)).await
 }
 
+/// The icon of one application: the bytes of a PNG or an SVG file, not JSON. An empty answer
+/// means "no icon", and so does every failure to read one. Reads only.
+#[tauri::command]
+pub async fn app_icon(
+    core: State<'_, Arc<AppCore>>,
+    app: AppKey,
+) -> Result<tauri::ipc::Response, IpcError> {
+    let core = Arc::clone(core.inner());
+    let icon = blocking(move || Ok(core.icon(&app))).await?;
+    Ok(tauri::ipc::Response::new(
+        icon.map(|icon| icon.bytes().to_vec()).unwrap_or_default(),
+    ))
+}
+
 // ---- plans ----
 
 /// `options` is what the person chose besides the application. Leaving it out means "no" to
@@ -424,6 +438,25 @@ mod tests {
     impl Ipc {
         /// What the window gets: the resolved value, or what the call rejects with.
         fn call(&self, command: &str, args: Value) -> Result<Value, Value> {
+            self.invoke(command, args)
+                .map(|body| body.deserialize::<Value>().unwrap())
+        }
+
+        /// The bytes of an answer that is not JSON. A JSON answer is a failure here.
+        fn call_raw(&self, command: &str, args: Value) -> Result<Vec<u8>, Value> {
+            self.invoke(command, args).map(|body| match body {
+                tauri::ipc::InvokeResponseBody::Raw(bytes) => bytes,
+                tauri::ipc::InvokeResponseBody::Json(text) => {
+                    panic!("{command} answered with JSON: {text}")
+                }
+            })
+        }
+
+        fn invoke(
+            &self,
+            command: &str,
+            args: Value,
+        ) -> Result<tauri::ipc::InvokeResponseBody, Value> {
             let window = self.app.get_webview_window(crate::MAIN_WINDOW).unwrap();
             tauri::test::get_ipc_response(
                 &window,
@@ -444,7 +477,6 @@ mod tests {
                     invoke_key: tauri::test::INVOKE_KEY.to_string(),
                 },
             )
-            .map(|body| body.deserialize::<Value>().unwrap())
         }
 
         fn calendar(&self) -> Value {
@@ -770,6 +802,110 @@ mod tests {
     }
 
     #[test]
+    fn an_icon_comes_through_the_ipc_as_bytes_and_no_icon_as_an_empty_answer() {
+        let ipc = ipc(true);
+        let calendar = ipc.calendar();
+        let icon = ipc.call_raw("app_icon", json!({"app": calendar})).unwrap();
+        assert!(icon.starts_with(b"<svg xmlns="), "{icon:?}");
+        assert!(icon.ends_with(b"</svg>"));
+        assert_eq!(ipc.core.icon_reads(), 1);
+        // The same bytes again, from memory.
+        assert_eq!(
+            ipc.call_raw("app_icon", json!({"app": calendar})).unwrap(),
+            icon
+        );
+        assert_eq!(ipc.core.icon_reads(), 1);
+
+        // SpiderCleaner's own row: the PNG this build carries.
+        let apps = ipc.call("list_apps", json!({})).unwrap();
+        let key_of = |name: &str| {
+            apps["apps"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|app| app["name"] == name)
+                .unwrap()["key"]
+                .clone()
+        };
+        let own = ipc
+            .call_raw("app_icon", json!({"app": key_of("SpiderCleaner")}))
+            .unwrap();
+        assert_eq!(own, include_bytes!("../icons/128x128.png"));
+        assert_eq!(&own[..8], [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]);
+
+        // No icon is an empty answer, not an error: the sample without one, an application
+        // nobody knows.
+        let none = ipc
+            .call_raw("app_icon", json!({"app": key_of("Maplewick Print Driver")}))
+            .unwrap();
+        assert!(none.is_empty());
+        let mut unknown = calendar.clone();
+        unknown["id"] = json!("com.example.not-installed");
+        assert!(
+            ipc.call_raw("app_icon", json!({"app": unknown}))
+                .unwrap()
+                .is_empty()
+        );
+        // Still there after the uninstall.
+        let plan = ipc
+            .call("plan_uninstall", json!({"app": calendar}))
+            .unwrap();
+        ipc.call("run_plan", json!({"plan": plan["id"]})).unwrap();
+        assert_eq!(
+            ipc.call_raw("app_icon", json!({"app": calendar})).unwrap(),
+            icon
+        );
+        // An argument that is not a key is refused before the state is asked: a text where
+        // the key belongs, and an argument of another name. What a key that holds a path
+        // gets is the next test.
+        let reads = ipc.core.icon_reads();
+        for bad in [json!({"app": "/Applications/X.app"}), json!({"path": "/x"})] {
+            assert!(ipc.invoke("app_icon", bad).unwrap_err().is_string());
+        }
+        assert_eq!(ipc.core.icon_reads(), reads);
+        // Reading icons asked nobody anything but the one uninstall.
+        assert_eq!(ipc.consent.count(), 1);
+    }
+
+    /// What this proves: a key of the right shape whose identifier is a path is taken as an
+    /// identifier. It goes to the adapter once, the adapter looks it up among the
+    /// applications it knows, finds none and answers "no icon". What it does not prove: that
+    /// the adapter of a real system opens no file for such a key. Here the adapter is the
+    /// made-up system. Each real adapter has its own tests for that.
+    #[test]
+    fn a_key_whose_identifier_is_a_path_is_looked_up_as_an_identifier_and_has_no_icon() {
+        let ipc = ipc(true);
+        let calendar = ipc.calendar();
+        // The list was read: the adapter knows its applications. No icon was asked for yet.
+        assert_eq!(ipc.core.icon_reads(), 0);
+        let mut asked = 0;
+        for source in spidercleaner_core::InstallSource::ALL {
+            for scope in ["current-user", "machine"] {
+                for id in ["/etc/passwd", "C:\\Windows\\win.ini", "../../x"] {
+                    let key = json!({"source": source, "scope": scope, "id": id});
+                    // Well-formed: the same text is a key for Rust.
+                    let parsed: AppKey = serde_json::from_value(key.clone()).unwrap();
+                    assert_eq!(parsed.id.as_str(), id);
+                    let body = ipc.call_raw("app_icon", json!({"app": key})).unwrap();
+                    assert!(body.is_empty(), "{source:?} {scope} {id}: {body:?}");
+                    // It reached the adapter, once, and was not kept as an answer.
+                    asked += 1;
+                    assert_eq!(ipc.core.icon_reads(), asked, "{source:?} {scope} {id}");
+                }
+            }
+        }
+        assert_eq!(asked, 9 * 2 * 3);
+        // The adapter still answers for what it knows, and nobody was asked anything.
+        assert!(
+            !ipc.call_raw("app_icon", json!({"app": calendar}))
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(ipc.consent.count(), 0);
+        assert!(ipc.core.waiting_plans().is_empty());
+    }
+
+    #[test]
     fn a_refusal_is_the_error_of_the_contract() {
         let ipc = ipc(true);
         assert_eq!(
@@ -978,6 +1114,7 @@ mod tests {
             [
                 ("list_history", "limit", "u32"),
                 ("app_detail", "app", "AppKey"),
+                ("app_icon", "app", "AppKey"),
                 ("plan_uninstall", "app", "AppKey"),
                 ("plan_uninstall", "options", "Option<UninstallChoice>"),
                 ("scan_leftovers", "removal", "JobId"),

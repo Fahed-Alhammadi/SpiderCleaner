@@ -592,3 +592,73 @@ fn a_folder_is_found_in_any_text_by_the_end_of_its_path() {
     assert!(!text_names_folder(r"C:\a\b", ""));
     assert!(!text_names_folder(r"C:\a\b", r"\"));
 }
+
+#[test]
+fn the_file_and_the_number_of_an_icon_are_read_from_display_icon() {
+    for (text, expected) in [
+        // Quotes around a path with a space, then the number.
+        (r#""C:\P F\a.exe",0"#, Some((r"C:\P F\a.exe", 0))),
+        // No quotes, a space in the path, a resource identifier.
+        (
+            r"C:\Program Files\A\a.exe,-101",
+            Some((r"C:\Program Files\A\a.exe", -101)),
+        ),
+        // No number: the first icon.
+        (r"C:\a.ico", Some((r"C:\a.ico", 0))),
+        // A comma in a folder name is part of the path.
+        (r"C:\a,b\c.exe", Some((r"C:\a,b\c.exe", 0))),
+        (r"C:\a,b\c.exe,3", Some((r"C:\a,b\c.exe", 3))),
+        // The number inside the quotes, spaces around the parts, forward slashes.
+        (r#""C:\P F\a.exe,2""#, Some((r"C:\P F\a.exe", 2))),
+        (r#"  "C:\P F\a.exe" , 7  "#, Some((r"C:\P F\a.exe", 7))),
+        (
+            r"C:/Apps/Tool/lib.DLL, 4",
+            Some((r"C:\Apps\Tool\lib.DLL", 4)),
+        ),
+        (r"C:\Apps\icons.icl,12", Some((r"C:\Apps\icons.icl", 12))),
+        (r"C:\Apps\panel.CPL", Some((r"C:\Apps\panel.CPL", 0))),
+        // A variable, a network path, a bare name, another kind of file.
+        (r"%SystemRoot%\x.exe", None),
+        (r"\\srv\s\a.exe", None),
+        (r"\\?\C:\a.exe", None),
+        ("a.exe", None),
+        (r"C:\a.txt", None),
+        // Everything else that is no icon.
+        (r"C:a.exe", None),
+        (r"C:\Apps\..\x.exe", None),
+        (r"C:\Apps\noending", None),
+        (r"C:\Apps\.exe", None),
+        // What follows the last comma is no number: it stays part of the name, and that
+        // name has no ending of an icon file.
+        (r"C:\Apps\a.exe,", None),
+        (r"C:\Apps\a.exe,99999999999", None),
+        (r#""C:\Apps\a.exe" /icon"#, None),
+        (r#""C:\Apps\a.exe",x"#, None),
+        (r#""C:\Apps\unclosed.exe"#, None),
+        (r#"C:\Apps\a"b.exe"#, None),
+        ("C:\\Apps\\a\n.exe", None),
+        ("", None),
+        ("   ", None),
+        (r#""""#, None),
+    ] {
+        let expected = expected.map(|(path, index): (&str, i32)| (path.to_owned(), index));
+        assert_eq!(icon_source(text), expected, "{text}");
+    }
+    assert_eq!(
+        icon_source(&format!(r"C:\{}.exe", "x".repeat(MAX_UNINSTALL_STRING))),
+        None
+    );
+}
+
+#[test]
+fn an_icon_is_never_cut_at_a_space_the_way_a_command_is() {
+    // `named_file` reads a command: it stops at the end of the program. An icon is one file.
+    let text = r"C:\Program Files\Some App\app.exe /S,0";
+    assert_eq!(icon_source(text), None);
+    let quoted = r#""C:\Program Files\Some App\app.exe",0"#;
+    assert_eq!(named_file(quoted), None);
+    assert_eq!(
+        icon_source(quoted),
+        Some((r"C:\Program Files\Some App\app.exe".to_owned(), 0))
+    );
+}

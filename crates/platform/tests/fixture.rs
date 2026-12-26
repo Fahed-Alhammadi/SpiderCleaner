@@ -14,8 +14,8 @@ use spidercleaner_core::{
 use spidercleaner_fsops::{FsError, FsRoot};
 use spidercleaner_platform::fixture::{DATA_DIR, FIXTURE_DIR, FIXTURE_MARKER, HOME_DIR};
 use spidercleaner_platform::{
-    AdapterKind, AppSpec, Behaviour, Fixture, FixtureAdapter, FixtureBuilder, HomeEntry,
-    PlatformAdapter, PlatformError,
+    AdapterKind, AppIcon, AppSpec, Behaviour, Fixture, FixtureAdapter, FixtureBuilder, HomeEntry,
+    ICON_MAX_BYTES, IconFormat, PlatformAdapter, PlatformError,
 };
 use std::collections::BTreeSet;
 use std::fs;
@@ -1298,4 +1298,68 @@ fn the_sample_system_plays_the_whole_story_on_macos() {
             .unwrap_err(),
         PlatformError::Blocked(BlockReason::SecurityProduct)
     );
+}
+
+#[test]
+fn every_sample_but_one_has_an_icon() {
+    for (platform, without) in [
+        (Platform::Macos, "com.example.maplewick.printdriver"),
+        (Platform::Linux, "maplewick-printdriver"),
+        (Platform::Windows, "{91D3E6B7-0A5C-4C28-8F4E-D7B2A6193E05}"),
+    ] {
+        let w = world(FixtureBuilder::sample(platform));
+        let apps = w.adapter.inventory().unwrap().apps;
+        let mut none = Vec::new();
+        let mut seen = BTreeSet::new();
+        for app in &apps {
+            let Some(icon) = w.adapter.icon(&app.key).unwrap() else {
+                none.push(app.key.id.as_str().to_owned());
+                continue;
+            };
+            assert_eq!(icon.format(), IconFormat::Svg);
+            assert!(icon.bytes().len() <= ICON_MAX_BYTES);
+            assert_eq!(
+                AppIcon::from_bytes(icon.bytes().to_vec()),
+                Some(icon.clone())
+            );
+            // The same on a second call.
+            assert_eq!(w.adapter.icon(&app.key).unwrap(), Some(icon.clone()));
+            seen.insert(icon.bytes().to_vec());
+        }
+        assert_eq!(none, [without], "{platform:?}");
+        // The samples do not all look the same.
+        assert!(seen.len() >= 6, "{platform:?}: {}", seen.len());
+    }
+}
+
+#[test]
+fn an_icon_read_changes_nothing_and_an_unknown_application_has_none() {
+    let w = world(FixtureBuilder::sample(Platform::Linux));
+    let before = listing(&w);
+    let key = AppKey {
+        source: InstallSource::Flatpak,
+        scope: Scope::CurrentUser,
+        id: AppId::new("com.example.lumavane.Notes").unwrap(),
+    };
+    assert!(w.adapter.icon(&key).unwrap().is_some());
+    // Another source, another scope or another identifier is another application.
+    let mut other = key.clone();
+    other.source = InstallSource::Deb;
+    assert_eq!(w.adapter.icon(&other).unwrap(), None);
+    let mut other = key.clone();
+    other.scope = Scope::Machine;
+    assert_eq!(w.adapter.icon(&other).unwrap(), None);
+    let mut other = key.clone();
+    other.id = AppId::new("com.example.nobody").unwrap();
+    assert_eq!(w.adapter.icon(&other).unwrap(), None);
+    assert_eq!(listing(&w), before);
+
+    // Gone between the list and the question: no icon, and no error.
+    let record = w.adapter.inventory().unwrap().find(&key).unwrap().clone();
+    let outcome = w
+        .adapter
+        .native_uninstall(&w.permit, &record, &CancelToken::new())
+        .unwrap();
+    assert_eq!(outcome, NativeOutcome::Succeeded);
+    assert_eq!(w.adapter.icon(&key).unwrap(), None);
 }

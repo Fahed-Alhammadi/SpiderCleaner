@@ -12,6 +12,9 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicU32;
 
+/// Width, height and pixels, as the port hands an icon out.
+type Picture = (u32, u32, Vec<u8>);
+
 /// What the made-up system does when it is asked to move a bundle to the Trash.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Trash {
@@ -37,6 +40,9 @@ struct FakeSystem {
     /// What the made-up register of applications names for every identifier.
     registered: Mutex<Result<Vec<String>, QueryError>>,
     register_questions: Mutex<Vec<String>>,
+    /// The picture the made-up system has for every bundle, by the size that is asked for.
+    icons: Mutex<HashMap<u32, Picture>>,
+    icon_questions: Mutex<Vec<(BundlePlace, u32)>>,
     system_apps: PathBuf,
     user_apps: PathBuf,
     trash_dir: PathBuf,
@@ -81,6 +87,14 @@ impl MacSystem for FakeSystem {
             .unwrap()
             .push(bundle_id.to_owned());
         self.registered.lock().unwrap().clone()
+    }
+
+    fn icon_rgba(&self, place: &BundlePlace, pixels: u32) -> Option<(u32, u32, Vec<u8>)> {
+        self.icon_questions
+            .lock()
+            .unwrap()
+            .push((place.clone(), pixels));
+        self.icons.lock().unwrap().get(&pixels).cloned()
     }
 
     fn trash_bundle(
@@ -165,6 +179,8 @@ impl World {
             trash_calls: Mutex::new(Vec::new()),
             registered: Mutex::new(Ok(Vec::new())),
             register_questions: Mutex::new(Vec::new()),
+            icons: Mutex::new(HashMap::new()),
+            icon_questions: Mutex::new(Vec::new()),
             system_apps: tmp.path().join("Applications"),
             user_apps: tmp.path().join("UserApplications"),
             trash_dir: tmp.path().join("Trash"),
@@ -225,6 +241,16 @@ impl World {
 
     fn set_trash(&self, plan: Trash) {
         *self.fake.trash.lock().unwrap() = plan;
+    }
+
+    /// The picture the made-up system answers with when a size is asked for.
+    fn set_icon(&self, pixels: u32, width: u32, height: u32, rgba: Vec<u8>) {
+        let picture = (width, height, rgba);
+        self.fake.icons.lock().unwrap().insert(pixels, picture);
+    }
+
+    fn icon_questions(&self) -> Vec<(BundlePlace, u32)> {
+        self.fake.icon_questions.lock().unwrap().clone()
     }
 
     fn set_running(&self, answer: Result<Vec<RunningApp>, QueryError>) {
@@ -1625,4 +1651,173 @@ fn a_question_to_the_receipts_that_fails_blocks_and_never_changes_the_key() {
     let healed = world.adapter.inventory().unwrap();
     assert!(healed.find(&notes).unwrap().blockers.is_empty());
     assert_eq!(world.uninstall(&notes), Ok(NativeOutcome::Succeeded));
+}
+
+// ---- The icon ----
+
+/// Two by two pixels: red, green, blue and one that lets everything through.
+const FOUR_PIXELS: [u8; 16] = [255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 0, 0, 0, 0];
+
+/// Pixels that no PNG makes small: a picture of them is above the limit for one icon.
+fn noise(side: u32) -> Vec<u8> {
+    let mut state = 0x2545_F491_4F6C_DD1D_u64;
+    (0..side * side * 4)
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state.to_le_bytes()[0]
+        })
+        .collect()
+}
+
+#[test]
+fn the_icon_of_a_listed_application_is_a_png_of_the_systems_pixels() {
+    let w = World::new();
+    w.bundle(AppFolder::User, "Tools/Notes.app", "com.example.notes");
+    w.set_icon(128, 2, 2, FOUR_PIXELS.to_vec());
+    let key = user_key("com.example.notes");
+    w.adapter.inventory().unwrap();
+
+    let icon = w.adapter.icon(&key).unwrap().expect("an icon");
+    assert_eq!(Some(&icon), AppIcon::from_rgba(2, 2, &FOUR_PIXELS).as_ref());
+    assert_eq!(AppIcon::from_bytes(icon.bytes().to_vec()), Some(icon));
+    // Asked once, for the place the list found and for 128 pixels.
+    let place = BundlePlace {
+        folder: AppFolder::User,
+        path: RelPath::parse("Tools/Notes.app").unwrap(),
+    };
+    assert_eq!(w.icon_questions(), [(place, 128)]);
+    // A read: nothing was moved and nothing was asked of `pkgutil` again.
+    assert!(w.trash_calls().is_empty());
+    assert!(w.path(AppFolder::User, "Tools/Notes.app").is_dir());
+}
+
+#[test]
+fn an_icon_does_not_read_the_folders_again() {
+    let w = World::new();
+    let bundle = w.bundle(AppFolder::User, "Notes.app", "com.example.notes");
+    w.set_icon(128, 2, 2, FOUR_PIXELS.to_vec());
+    let key = user_key("com.example.notes");
+    let listed = w.adapter.inventory().unwrap();
+    let questions = w.fake.package_questions.lock().unwrap().len();
+
+    // The bundle is gone from the disk, and the memory still has its place: the system is
+    // asked, and what it answers is taken. The list was not read again for it.
+    std::fs::remove_dir_all(&bundle).unwrap();
+    assert!(w.adapter.icon(&key).unwrap().is_some());
+    assert_eq!(w.fake.package_questions.lock().unwrap().len(), questions);
+    assert_eq!(
+        w.adapter.inventory().unwrap().generation,
+        listed.generation + 1
+    );
+}
+
+#[test]
+fn an_application_that_is_not_in_the_memory_has_no_icon() {
+    let w = World::new();
+    w.bundle(AppFolder::User, "Notes.app", "com.example.notes");
+    w.set_icon(128, 2, 2, FOUR_PIXELS.to_vec());
+    let key = user_key("com.example.notes");
+    // Before the first list nothing is known.
+    assert_eq!(w.adapter.icon(&key), Ok(None));
+    // `detail` and `preflight` read the folders and do not fill the memory.
+    w.adapter.detail(&key).unwrap();
+    w.adapter.preflight(&key).unwrap();
+    assert_eq!(w.adapter.icon(&key), Ok(None));
+    w.adapter.inventory().unwrap();
+    // Another key: the same identifier in the other folder, and an unknown one.
+    assert_eq!(w.adapter.icon(&machine_key("com.example.notes")), Ok(None));
+    assert_eq!(w.adapter.icon(&user_key("com.example.other")), Ok(None));
+    // The system was never asked for any of them.
+    assert!(w.icon_questions().is_empty());
+    assert!(w.adapter.icon(&key).unwrap().is_some());
+}
+
+#[test]
+fn a_system_without_a_picture_gives_no_icon() {
+    let w = World::new();
+    w.bundle(AppFolder::User, "Notes.app", "com.example.notes");
+    let key = user_key("com.example.notes");
+    w.adapter.inventory().unwrap();
+    assert_eq!(w.adapter.icon(&key), Ok(None));
+    // Asked once. "No picture" is not asked again in a smaller size.
+    assert_eq!(w.icon_questions().len(), 1);
+}
+
+#[test]
+fn a_new_list_forgets_an_application_that_is_gone() {
+    let w = World::new();
+    let notes = w.bundle(AppFolder::User, "Notes.app", "com.example.notes");
+    w.bundle(AppFolder::System, "Paint.app", "com.example.paint");
+    w.set_icon(128, 2, 2, FOUR_PIXELS.to_vec());
+    let (notes_key, paint_key) = (
+        user_key("com.example.notes"),
+        machine_key("com.example.paint"),
+    );
+    w.adapter.inventory().unwrap();
+    assert!(w.adapter.icon(&notes_key).unwrap().is_some());
+    assert!(w.adapter.icon(&paint_key).unwrap().is_some());
+
+    std::fs::remove_dir_all(&notes).unwrap();
+    w.bundle(AppFolder::User, "Draw.app", "com.example.draw");
+    w.adapter.inventory().unwrap();
+    let asked = w.icon_questions().len();
+    assert_eq!(w.adapter.icon(&notes_key), Ok(None));
+    assert_eq!(w.icon_questions().len(), asked);
+    assert!(w.adapter.icon(&paint_key).unwrap().is_some());
+    assert!(
+        w.adapter
+            .icon(&user_key("com.example.draw"))
+            .unwrap()
+            .is_some()
+    );
+}
+
+#[test]
+fn a_moved_bundle_gets_its_icon_from_the_new_place_after_a_new_list() {
+    let w = World::new();
+    let old = w.bundle(AppFolder::User, "Notes.app", "com.example.notes");
+    w.set_icon(128, 2, 2, FOUR_PIXELS.to_vec());
+    let key = user_key("com.example.notes");
+    w.adapter.inventory().unwrap();
+    std::fs::create_dir(w.path(AppFolder::User, "Tools")).unwrap();
+    std::fs::rename(&old, w.path(AppFolder::User, "Tools/Notes.app")).unwrap();
+    w.adapter.inventory().unwrap();
+    w.adapter.icon(&key).unwrap();
+    let (place, _) = w.icon_questions().pop().unwrap();
+    assert_eq!(place.path, RelPath::parse("Tools/Notes.app").unwrap());
+}
+
+#[test]
+fn a_picture_that_is_too_large_is_asked_for_in_a_smaller_size() {
+    let w = World::new();
+    w.bundle(AppFolder::User, "Notes.app", "com.example.notes");
+    let key = user_key("com.example.notes");
+    w.adapter.inventory().unwrap();
+
+    // 1025 pixels are above the longest side, and noise of 512 pixels is above 256 KiB.
+    w.set_icon(128, 1025, 1025, Vec::new());
+    w.set_icon(64, 512, 512, noise(512));
+    w.set_icon(32, 2, 2, FOUR_PIXELS.to_vec());
+    let icon = w.adapter.icon(&key).unwrap();
+    assert_eq!(icon, AppIcon::from_rgba(2, 2, &FOUR_PIXELS));
+    let sizes: Vec<u32> = w.icon_questions().iter().map(|(_, size)| *size).collect();
+    assert_eq!(sizes, [128, 64, 32]);
+
+    // Nothing fits: no icon, and no fourth question.
+    w.set_icon(32, 512, 512, noise(512));
+    assert_eq!(w.adapter.icon(&key), Ok(None));
+    assert_eq!(w.icon_questions().len(), 6);
+
+    // The system has only one size and answers with it again: it is not asked a third time.
+    w.set_icon(128, 512, 512, noise(512));
+    assert_eq!(w.adapter.icon(&key), Ok(None));
+    assert_eq!(w.icon_questions().len(), 8);
+
+    // Pixels that do not fit the size they come with are no picture.
+    for pixels in [128, 64, 32] {
+        w.set_icon(pixels, 2, 2, vec![0; 15]);
+    }
+    assert_eq!(w.adapter.icon(&key), Ok(None));
 }

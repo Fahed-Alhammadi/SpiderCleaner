@@ -4,6 +4,28 @@ All notable changes to SpiderCleaner, newest first.
 
 ## Unreleased
 
+- **Every application shows its own icon.** In the list, the details, the result of an uninstall,
+  Leftovers, Recovery and History. The confirmation dialogs are the system's own and stay text only.
+  - **Where the picture comes from.** macOS: the picture the system shows for the application. Linux: the
+    icon the desktop file names, from the usual icon folders (PNG first, then SVG), also for Flatpak
+    applications. Snaps show no icon. Windows: the icon the uninstall entry names (`DisplayIcon`),
+    otherwise the uninstaller's own file. MSI products that name no icon, and entries that are removed
+    through a store command, show no icon.
+  - **No icon means a tile with the first letter of the name.** A missing icon never hides or blocks
+    anything.
+  - **Reading an icon changes nothing on disk and runs nothing from the application.** Icons are kept in
+    memory only (at most 512, at most 32 MiB). They are never stored and never sent anywhere. After a
+    restart, items of applications that are gone show the letter tile.
+  - **Limits.** A PNG has at most 1024 x 1024 pixels and 256 KiB. An SVG has at most 128 KiB and is
+    screened: no embedded documents, no scripts, no pictures from outside, and only a few repeated parts.
+    A read that does not answer is given up: after 2 seconds before an uninstall, after 10 seconds in the
+    window.
+  - **Tested.** Linux: in a real window on Ubuntu 24.04 (PNG, SVG, Flatpak, the result page, Leftovers,
+    Recovery), and by real tests on Ubuntu 26.04, 24.04 and Debian 13. Windows: in a real window on
+    Windows 11 (the list, the details, the result page, Leftovers, Recovery and History), and by real tests.
+  - **Not tested yet.** macOS on a real system: the part that asks macOS has only been compiled, and its
+    real test runs on the GitHub runner with the next push of code. Applications with their own icon
+    file on macOS. Dark mode and 200 percent scaling in a real web view.
 - **Version 0.1.0 was tested by hand on a Mac in daily use** (2026-12-25 and 26, by the author, on his own
   Mac, with the dmg from the release page and applications he chose). Gatekeeper accepted the app and it
   started. An application was uninstalled and lay in the Trash, and "Put Back" returned it. Leftovers were

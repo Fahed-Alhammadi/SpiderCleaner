@@ -13,6 +13,7 @@
 //!   system and is tested in debug builds with a scripted runner and sandbox folders.
 //! - `parse`: reads what the tools print. Pure functions over text.
 //! - [`deny`]: what is never offered, as data.
+//! - [`icons`]: where the picture of an application can be. Pure functions over text.
 //! - `real`: the binding to the real system. Compiled only into a release build for Linux.
 //!
 //! The test below is that rule. In a debug build, and on every other system, it must fail to
@@ -34,6 +35,7 @@
 
 pub mod adapter;
 pub mod deny;
+pub mod icons;
 mod parse;
 pub mod ports;
 
@@ -42,4 +44,4 @@ pub mod ports;
 pub mod real;
 
 pub use adapter::LinuxAdapter;
-pub use ports::{LinuxPorts, ToolPaths};
+pub use ports::{IconFiles, LinuxPorts, ToolPaths};

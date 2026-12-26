@@ -30,8 +30,8 @@ use spidercleaner_core::{
 };
 use spidercleaner_fsops::{FsError, FsRoot, RootMode};
 use spidercleaner_platform::{
-    AccessGap, AdapterKind, AppDetail, Elevation, PlatformAdapter, PlatformError, ReadOnlyReason,
-    UninstallMethod, UninstallOptions, UninstallPreview,
+    AccessGap, AdapterKind, AppDetail, AppIcon, Elevation, PlatformAdapter, PlatformError,
+    ReadOnlyReason, UninstallMethod, UninstallOptions, UninstallPreview,
 };
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -49,7 +49,15 @@ struct Checked {
 struct State {
     checked: HashMap<AppKey, Checked>,
     gaps: Vec<AccessGap>,
+    /// Where the bundle of each application of the last whole list lies. Written anew by every
+    /// `inventory`, and read only by `icon`, which so never reads the folders itself.
+    places: HashMap<AppKey, BundlePlace>,
 }
+
+/// The sizes an icon is asked for, in pixels. The first is the one the window wants (64 points
+/// on a screen with two pixels for a point). The smaller ones are asked only when the picture
+/// of the size before could not be taken.
+const ICON_PIXELS: [u32; 3] = [128, 64, 32];
 
 /// The adapter for macOS. Made with [`MacAdapter::new`] from roots and a system: sandbox roots
 /// and a made-up system in a test, real ones from `real::open` in a release build.
@@ -219,6 +227,12 @@ impl PlatformAdapter for MacAdapter {
 
     fn inventory(&self) -> Result<Inventory, PlatformError> {
         let (reading, generation) = self.read(None);
+        // Only what this list holds can get an icon: an application that is gone is forgotten.
+        self.state().places = reading
+            .apps
+            .iter()
+            .map(|found| (found.key.clone(), found.place.clone()))
+            .collect();
         Ok(Inventory {
             generation,
             taken_at_ms: self.clock.now_unix_ms(),
@@ -344,6 +358,31 @@ impl PlatformAdapter for MacAdapter {
             installed_for: None,
             command: None,
         })
+    }
+
+    /// The icon the system shows for the bundle, of an application of the last whole list. The
+    /// folders are not read again for it. Nothing is an error here: an application the last
+    /// list did not hold, and a picture that cannot be had, are both "no icon".
+    fn icon(&self, app: &AppKey) -> Result<Option<AppIcon>, PlatformError> {
+        let Some(place) = self.state().places.get(app).cloned() else {
+            return Ok(None);
+        };
+        let mut before = None;
+        for pixels in ICON_PIXELS {
+            let Some((width, height, rgba)) = self.system.icon_rgba(&place, pixels) else {
+                return Ok(None);
+            };
+            if let Some(icon) = AppIcon::from_rgba(width, height, &rgba) {
+                return Ok(Some(icon));
+            }
+            // Too large as a file, or not a picture. A smaller one is asked for, unless the
+            // system has none: it then answers with the same size again.
+            if before == Some((width, height)) {
+                break;
+            }
+            before = Some((width, height));
+        }
+        Ok(None)
     }
 
     fn access_gaps(&self) -> Vec<AccessGap> {

@@ -33,7 +33,8 @@ use spidercleaner_core::{
 use spidercleaner_fsops::FsRoot;
 use spidercleaner_platform::system::SystemClock;
 use spidercleaner_platform::{
-    AccessGap, Elevation, PlatformError, ReadOnlyReason, UninstallMethod, UninstallOptions,
+    AccessGap, AppIcon, Elevation, IconFormat, PlatformError, ReadOnlyReason, UninstallMethod,
+    UninstallOptions,
 };
 use std::path::Path;
 use std::sync::Arc;
@@ -102,6 +103,30 @@ fn a_dummy_application_of_the_user_goes_to_the_trash() {
     assert_eq!(detail.method, Some(UninstallMethod::MacTrash));
     assert_eq!(detail.location.as_deref(), bundle.to_str());
 
+    // The dummy brings no icon, so the system answers with its general picture for an
+    // application. It comes back as a PNG that passes the check for every icon.
+    let started = std::time::Instant::now();
+    let icon = adapter
+        .icon(&key)
+        .unwrap()
+        .expect("the system has a picture for the dummy");
+    println!(
+        "icon: {:?}, {} bytes, read in {} ms",
+        icon.format(),
+        icon.bytes().len(),
+        started.elapsed().as_millis()
+    );
+    assert_eq!(icon.format(), IconFormat::Png);
+    assert_eq!(AppIcon::from_bytes(icon.bytes().to_vec()), Some(icon));
+    // Reading the icon changed nothing: the bundle is the same object with the same content.
+    assert_eq!(adapter.inventory().unwrap().apps, before.apps);
+    // An application the list does not hold has no icon, and that is no error.
+    let unknown = support::key(
+        Scope::CurrentUser,
+        &format!("{ID_PREFIX}no-such-application"),
+    );
+    assert_eq!(adapter.icon(&unknown), Ok(None));
+
     let preview = adapter
         .prepare_uninstall(&key, &UninstallOptions::default())
         .unwrap();
@@ -117,6 +142,8 @@ fn a_dummy_application_of_the_user_goes_to_the_trash() {
     assert!(after.find(&key).is_none());
     assert!(adapter.access_gaps().is_empty());
     assert_eq!(adapter.preflight(&key), Err(PlatformError::NotFound));
+    // The list after the removal forgot the place: no icon for what is gone.
+    assert_eq!(adapter.icon(&key), Ok(None));
 
     find_in_trash_and_remove(name);
 }

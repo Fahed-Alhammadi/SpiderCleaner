@@ -95,7 +95,25 @@ Rules that the tests hold:
   the application. The engine's new list still decides.
 - A tool that is missing means "none of that kind". A tool that fails makes the list incomplete.
 
+## Icons
+
+`icon()` answers with the picture of an application of the last list, as PNG or SVG, or with none. It starts
+no tool and changes nothing.
+
+- A package: the `Icon=` line of its desktop file. A Flatpak: its application ID. A snap: no picture.
+- A name (no `/`, no `..`) is looked for in the `hicolor` theme of `~/.local/share/icons`,
+  `~/.local/share/flatpak/exports/share/icons`, `/var/lib/flatpak/exports/share/icons` and
+  `/usr/share/icons`, in this order. In each: the PNG of 128, 256, 96, 64 and 48 pixels, then the scalable
+  SVG. Last `/usr/share/pixmaps`, PNG then SVG. That is 26 files at most.
+- An `Icon=` with a path is read only when it ends in `.png` or `.svg` and has no `..`.
+- The first file that is a PNG or an SVG of at most 256 KiB is the answer. A larger file, another format
+  (XPM, for example) or a file that cannot be read is passed over.
+- The reader (`real::RealIconFiles`) follows links, because icon themes are full of them. It reads plain
+  files only, never more than the limit and one byte, and never waits for a pipe or a device.
+
 ## Files
+
+- `src/icons.rs`: the list of files an icon can be in. Pure functions.
 
 - `src/parse.rs`: reads what the tools print. Pure functions.
 - `src/adapter.rs`: `LinuxAdapter`, the logic over `LinuxPorts`.
@@ -117,7 +135,8 @@ sh crates/adapter-linux/tests/real/run.sh            # real tests, needs Docker
 `PREBUILT=<path>`) and runs it in one container each of `ubuntu:26.04`, `ubuntu:24.04` and `debian:13`,
 named `spidercleaner-real-<image>`, removed afterwards. In the container `in-container.sh` builds dummy
 packages with `dpkg-deb`, makes a normal user, and builds and installs dummy Flatpaks from a local
-repository (one has a name with letters outside ASCII). The test runs as the normal user, twice:
+repository (one has a name with letters outside ASCII, one exports an icon). One dummy package ships a
+picture in `/usr/share/icons/hicolor/128x128/apps`. The test runs as the normal user, twice:
 
 1. **With a stand-in for `pkexec`**, a script that runs its arguments as root. It can play another package
    tool that gets in while the prompt is open.
@@ -225,6 +244,12 @@ How a build gets the file:
 - An application is a package with a desktop file directly in `/usr/share/applications`. Files in
   subfolders, links, and packages without a desktop file are not listed.
 - A desktop file that is a link is not followed, so its package is not listed.
+- Icons: only the `hicolor` theme and `/usr/share/pixmaps` are asked, not the theme of the desktop. A data
+  folder moved with `XDG_DATA_HOME` or `XDG_DATA_DIRS` is not followed. An `Icon=` name with a file ending
+  (`notes.png`), an XPM picture and a snap give no picture. For a package with several desktop
+  files the icon of the first by name is used. On processors other than x86-64 and 64-bit ARM the reader opens
+  a file after looking at it, without the flag that keeps an open from waiting: a pipe swapped in between
+  the two steps could hold that one read.
 - When `flatpak` or `snap` is installed and fails (snapd stopped, for example), the whole list is
   incomplete, and an uninstall then cannot be verified by the engine.
 - A package that apt would only remove together with others shows as blocked in the list only after its

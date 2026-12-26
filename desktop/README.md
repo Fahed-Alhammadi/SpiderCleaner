@@ -143,7 +143,9 @@ The screens are in `src/screens/`, the shell in `src/App.tsx`. Three rules hold 
 
 `npm run dev` in a plain browser (http://localhost:1420) has no Rust side. There the sample backend in
 `src/mock/` answers: made-up applications in memory, the whole flow from uninstall to restore, and the browser's
-confirm box in place of the native dialog. It changes nothing on the computer. Options go into the address:
+confirm box in place of the native dialog. It changes nothing on the computer. The sample applications have
+made-up icons (`contract/icons.json`, which a test of the Rust side writes); one has none and shows the tile
+with its first letter. Options go into the address:
 
 | Address | Shows |
 |---|---|
@@ -174,6 +176,10 @@ guides, website) to a few facts that were wrong once.
 - The content security policy in `src-tauri/tauri.conf.json` allows scripts, styles and images from the app
   only, and connections to Tauri's own IPC only. The web UI cannot reach the network. Do not use inline
   styles (`style=` in React): the policy blocks them.
+- Pictures have one more source, `blob:` (`img-src 'self' blob:`, the same in both lines of the policy). It
+  is for the icons of applications: the command `app_icon` answers with the bytes of a PNG or an SVG file,
+  and the page shows them through a `blob:` address it makes itself, only inside `<img>`. There is no
+  `data:` and no address of the network. A Rust test (`lib.rs`) holds the policy to this.
 - The window loads only the app's own pages and opens no other window.
 - The web inspector exists in debug builds only.
 - The window has no plugin permission. Updates, dialogs and links are handled on the Rust side. Besides the

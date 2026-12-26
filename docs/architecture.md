@@ -1137,6 +1137,7 @@ returns `Result<View, IpcError>`. "Dialog" means: Rust opens a native confirmati
 | `list_recovery` | | `RecoveryView` | | |
 | `list_history` | `limit: u32` (1 to 500) | `HistoryView` | `bad-argument` | |
 | `app_detail` | `app: AppKey` | `AppDetailView` | `unknown-app`, `system-failed` | |
+| `app_icon` | `app: AppKey` | the bytes of a PNG or an SVG file, not JSON (at most 262144; an SVG at most 131072). Empty: no icon, also while another read of the same icon runs | none. Never `unavailable`: no engine, an unknown application and a failed read are all "no icon" | |
 | `plan_uninstall` | `app: AppKey`, `options: { removeSystemSettings }` (may be left out) | `PlanView` | `job-running`, `unknown-app`, `blocked`, `system-failed` | |
 | `scan_leftovers` | `removal: JobId` | `ScanView` | `job-running`, `removal-not-on-hand`, `not-removed` | |
 | `plan_cleanup` | `scan: ScanId`, `candidates: Vec<CandidateId>` | `PlanView` | `job-running`, `nothing-selected`, `unknown-scan`, `unknown-candidate`, `not-selectable`, `plan-invalid`, `wrong-root` | |
@@ -3869,3 +3870,112 @@ The first run of that job shows how long the entry takes, and its log is to be r
 `real-macos` was ([releasing.md](releasing.md), "The first runs on GitHub"). Tests in
 `desktop/tests/release-scripts.test.ts` hold the workflows to these rules, and the two scripts have tests
 of their own.
+
+### 13.27 Icons of applications, as built (2026-12-26, after 0.1.0)
+
+Every application shows its own icon in the window: in the list (32 points), the details (64), the result
+of an uninstall and the heading of Leftovers (48), and in the rows of Recovery and History (32). The
+confirmation dialogs are the system's own and stay text only: `consent.rs` did not change. The list itself
+is unchanged. Icons are asked one by one afterwards, so the list comes as fast as before.
+
+**The seam.** `PlatformAdapter::icon(&self, app: &AppKey) -> Result<Option<AppIcon>, PlatformError>`
+(`crates/platform/src/lib.rs`). The default answers `Ok(None)`. It is a read: it changes nothing and runs
+nothing of the application, so it takes no `MutationPermit`. `Ok(None)` stands for an application without
+a picture, a picture that cannot be read or shown, and an application that is no longer installed. A row
+without a picture is never an error.
+
+**`AppIcon` holds checked bytes** (`crates/platform/src/icon.rs`). There are two ways to make one, and no
+other.
+
+- `AppIcon::from_bytes` takes the bytes of a file. At most 262144 bytes (256 KiB). A PNG is known by its
+  eight signature bytes, and its first chunk must be `IHDR` with a width and a height from 1 to 1024. The
+  picture is not decoded. An SVG must be UTF-8 text that contains `<svg`, of at most 131072 bytes
+  (128 KiB). It is refused when it contains `<!doctype`, `<!entity`, `<foreignobject`, `<script`,
+  `<iframe` or `<image` in any case of letters, and when it has more than 16 `<use`, 8 `<filter` or
+  4 `<pattern`. This screen reads bytes and does not parse. It is a heuristic, not a proof, and it also
+  refuses a harmless drawing that only mentions one of the words.
+- `AppIcon::from_rgba` writes a PNG from plain pixels (crate `png`), with sides from 1 to 1024, and then
+  passes it through the same check.
+
+Anything else (ICO, JPEG, GIF, XPM, text that is not UTF-8) is "no icon".
+
+**Each adapter remembers, from the last whole `inventory()`, where the icon of each listed application
+is.** `icon()` reads that memory and never reads the system's list again. An application the last list
+did not hold has no icon. The memory is rewritten with every inventory and is never stored.
+
+| System | What is remembered | How it is read | No icon |
+| --- | --- | --- | --- |
+| macOS | The place of the bundle | The port `icon_rgba`. The binding asks `NSWorkspace` (`iconForFile`) and takes one size out of the TIFF the system writes (`icon.rs`: `order`, `from_tiff`, crate `tiff`, a TIFF of at most 8 MiB, a page of at most 1024 pixels). Asked for 128, then 64, then 32 pixels. One icon is read at a time (a lock around the AppKit calls). An application that brings no icon gets the system's general picture. | |
+| Linux | The `Icon=` of a package's desktop file, or the ID of a Flatpak application | `icons::candidates` turns the name into a short list of paths: the `hicolor` theme below `~/.local/share/icons`, the Flatpak exports of the user and of all users, `/usr/share/icons`. In each the PNG of 128, 256, 96, 64 and 48 pixels, then the scalable SVG. Last `/usr/share/pixmaps`. A full path is taken only when it ends in `.png` or `.svg` and has no `..`. The port `IconFiles` reads the first candidate that is a picture. `real::RealIconFiles` follows links, reads only a plain file and never more than the limit plus one byte. The desktop's own theme, `XDG_DATA_HOME` and `XDG_DATA_DIRS` are not looked at. | Snaps, a package without `Icon=` |
+| Windows | A file and the number of the icon in it: from `DisplayIcon` (`command::icon_source`), otherwise the uninstaller's own program | `icon_source` takes only a full path on a drive to a file ending in `exe`, `dll`, `ico`, `icl` or `cpl`. It refuses a variable (`%`), a network or device path, a relative path and `..`, and it never cuts the text at a space. The binding checks the path once more and calls `winsys::icon_rgba` (`PrivateExtractIconsW`, 128 pixels): the file is opened as data, no code of it runs, and what Windows made for the answer is given back before the call returns. | An MSI product that names no `DisplayIcon`, an entry that is removed through a store command |
+
+The bindings follow the rules of 13.2: logic over a port, a thin binding that exists only in a release
+build. `real::RealIconFiles` and `winsys::icon_rgba` each have a `compile_fail` doc test with a twin that
+compiles. `crates/winsys` is still the only crate with `unsafe`.
+
+**The app keeps the icons of a run in memory** (`desktop/src-tauri/src/icons.rs`, `IconCache`, held by
+`AppCore` behind its own lock, so an icon read waits for no job).
+
+- At most 512 icons and at most 32 MiB together (`MAX_KEPT_ICONS`, `MAX_KEPT_BYTES`). The oldest go first.
+  Nothing is written to disk, so after a restart the memory is empty.
+- SpiderCleaner's own row gets the icon the build carries (`icons/128x128.png`), by `SELF_RULES`. The
+  adapter is not asked for it.
+- "No icon" is not kept. The next call asks again.
+- **The in-flight rule.** Only one read runs for an application at a time. A call that comes while
+  another one reads the same icon answers "no icon" at once and starts no second read. So a read that
+  never ends holds one thread, however often the icon is asked for. The mark is taken away when the read
+  ends, also when it panics. The lock is not held while the adapter is asked.
+- When the list was read anew, the icons of the listed applications are forgotten (`forget_listed`): one
+  of them may have been replaced by another version. The icons of applications that are no longer listed
+  stay, because the pages of a removed application still show them.
+- **Before an uninstall starts, the icon is read once** on a helper thread, and the start waits for it at
+  most 2 seconds (`ICON_WAIT_BEFORE_UNINSTALL`, `get_within`). So the result page, Leftovers, Recovery and
+  History of the same run still show the picture of an application that is gone. No icon, or a read that
+  does not answer, never stops or fails the uninstall.
+
+**The command `app_icon`** (12.4, `commands.rs`) takes an `AppKey` and answers with raw bytes, not JSON:
+the bytes of a PNG or an SVG file. An empty body means "no icon". It has no error code: no engine, an
+unknown application and a failed read are all "no icon". `ipc.ts` (`appIcon`) turns the body into a
+`Blob` with the type of the picture, or into `null`. The mock answers the same way from
+`desktop/contract/icons.json`, which a Rust test writes from the sample system (`sample.rs`,
+`SPIDERCLEANER_WRITE_ICON_CONTRACT`).
+
+**The content security policy** has one more source for pictures: `img-src 'self' blob:`, the same in
+`csp` and `devCsp` of `tauri.conf.json`. There is no `data:` and no address of the network. A Rust test in
+`lib.rs` holds the policy to this.
+
+**The window** (`desktop/src/AppIcon.tsx`) is the one place that shows an icon.
+
+- Until the picture is there, and when there is none, a neutral tile with the first letter of the name
+  stands in its place. Tile and picture have the same box, so nothing moves when the picture arrives.
+- The picture has an empty `alt` and the tile is hidden from a screen reader: the name stands beside it.
+- **At most four requests run at a time** (`MAX_AT_ONCE`), in the order they came. A request that has not
+  answered after 10 seconds (`ANSWER_WITHIN_MS`) counts as "no icon" and gives its place to the next one.
+  A refused call also counts as "no icon" and is told to nobody.
+- The bytes are shown through a `blob:` address (`URL.createObjectURL`), only inside `<img>`, where the
+  web view runs no script of an SVG and loads nothing from outside. There is one address for each
+  application the window has seen. It is given back only when a newer picture of the same application
+  took its place.
+- When the list was read anew (`refreshIcons`), applications without an icon are asked once more, and
+  the ones with a picture are asked again in the background. The shown picture stays until the new
+  answer is there.
+- Recovery: the column of the application is 196 points wide (172 below 720 points), so the name keeps
+  the room it had before the icon stood in front of it.
+
+**What ran and what did not.**
+
+| Where | What |
+| --- | --- |
+| Linux, in a real window on Ubuntu 24.04 (`GUI=1 scripts/real-linux-app.sh`) | The icon of a dummy package as PNG and as SVG, the icon of a dummy Flatpak, the result page, Leftovers and Recovery |
+| Linux, real tests on Ubuntu 26.04, 24.04 and Debian 13 (`real_linux.rs`: `the_icons`, `the_reader_of_icon_files`) | The adapter and the reader of icon files |
+| Windows 11, in a real window on the test machine | The list and the details with the programs installed there. With dummy programs: the result page, Leftovers, Recovery and History, light and dark (dark by an emulated colour scheme) |
+| Windows 11, real tests (`real_windows.rs`) | The icon of a real program is read and everything else gives none. A listed dummy shows the icon its entry names. |
+| Every system | The logic of the three adapters over made-up ports, the cache, the command through Tauri's IPC on the mock runtime, the window component and the mock |
+
+**Not tested yet.**
+
+- macOS on a real system. The binding has only been compiled. Its real test (`real_macos.rs`: a dummy
+  without an icon of its own gets the system's general picture as a PNG) runs on the GitHub runner with
+  the next push of code.
+- An application with its own icon file on macOS.
+- Dark mode and 200 percent scaling in a real web view.

@@ -12,6 +12,7 @@ const COMMANDS: &[&str] = &[
     "list_recovery",
     "list_history",
     "app_detail",
+    "app_icon",
     "plan_uninstall",
     "scan_leftovers",
     "plan_cleanup",

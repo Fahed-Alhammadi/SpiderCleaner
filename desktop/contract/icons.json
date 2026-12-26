@@ -1,0 +1,48 @@
+{
+  "linux": {
+    "com.example.brightmere.Calendar": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#0f766e\"/><path fill=\"#fff\" d=\"M32 14 50 32 32 50 14 32z\"/></svg>",
+    "com.example.cindervale.Player": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#475569\"/><circle cx=\"32\" cy=\"32\" r=\"14\" fill=\"#fff\"/></svg>",
+    "com.example.havenreef.Sync": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#7c3aed\"/><circle cx=\"32\" cy=\"32\" r=\"13\" fill=\"none\" stroke=\"#fff\" stroke-width=\"6\"/></svg>",
+    "com.example.lumavane.Notes": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#b45309\"/><circle cx=\"32\" cy=\"32\" r=\"13\" fill=\"none\" stroke=\"#fff\" stroke-width=\"6\"/></svg>",
+    "com.example.lumavane.Notes.Helper": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#be123c\"/><path fill=\"#fff\" d=\"M32 14 50 32 32 50 14 32z\"/></svg>",
+    "com.example.saffrowell.Chat": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#3f6212\"/><path fill=\"#fff\" d=\"M16 18h32v6H16zM16 29h32v6H16zM16 40h32v6H16z\"/></svg>",
+    "com.example.tidewick.Mail": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#a21caf\"/><circle cx=\"32\" cy=\"32\" r=\"14\" fill=\"#fff\"/></svg>",
+    "fennick-terminal": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#be123c\"/><path fill=\"#fff\" d=\"M16 18h32v6H16zM16 29h32v6H16zM16 40h32v6H16z\"/></svg>",
+    "ironbriar-shield": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#0f766e\"/><path fill=\"#fff\" d=\"M32 14 50 32 32 50 14 32z\"/></svg>",
+    "maplewick-printdriver": null,
+    "pixelgrove-paint": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#a21caf\"/><path fill=\"#fff\" d=\"M32 14 50 32 32 50 14 32z\"/></svg>",
+    "quillmoor-writer": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#0f766e\"/><circle cx=\"32\" cy=\"32\" r=\"14\" fill=\"#fff\"/></svg>",
+    "spidercleaner": "self"
+  },
+  "macos": {
+    "com.example.brightmere.calendar": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#0f766e\"/><path fill=\"#fff\" d=\"M32 14 50 32 32 50 14 32z\"/></svg>",
+    "com.example.brightmere.tasks": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#7c3aed\"/><path fill=\"#fff\" d=\"M32 14 50 32 32 50 14 32z\"/></svg>",
+    "com.example.cindervale.player": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#475569\"/><circle cx=\"32\" cy=\"32\" r=\"14\" fill=\"#fff\"/></svg>",
+    "com.example.havenreef.sync": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#7c3aed\"/><circle cx=\"32\" cy=\"32\" r=\"13\" fill=\"none\" stroke=\"#fff\" stroke-width=\"6\"/></svg>",
+    "com.example.ironbriar.shield": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#0f766e\"/><circle cx=\"32\" cy=\"32\" r=\"13\" fill=\"none\" stroke=\"#fff\" stroke-width=\"6\"/></svg>",
+    "com.example.lumavane.notes": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#b45309\"/><circle cx=\"32\" cy=\"32\" r=\"13\" fill=\"none\" stroke=\"#fff\" stroke-width=\"6\"/></svg>",
+    "com.example.lumavane.notes.helper": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#be123c\"/><path fill=\"#fff\" d=\"M32 14 50 32 32 50 14 32z\"/></svg>",
+    "com.example.maplewick.printdriver": null,
+    "com.example.pixelgrove.paint": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#0f766e\"/><circle cx=\"32\" cy=\"32\" r=\"13\" fill=\"none\" stroke=\"#fff\" stroke-width=\"6\"/></svg>",
+    "com.example.quillmoor.writer": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#3f6212\"/><circle cx=\"32\" cy=\"32\" r=\"13\" fill=\"none\" stroke=\"#fff\" stroke-width=\"6\"/></svg>",
+    "com.example.saffrowell.chat": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#3f6212\"/><path fill=\"#fff\" d=\"M16 18h32v6H16zM16 29h32v6H16zM16 40h32v6H16z\"/></svg>",
+    "com.example.tidewick.mail": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#a21caf\"/><circle cx=\"32\" cy=\"32\" r=\"14\" fill=\"#fff\"/></svg>",
+    "fennick-terminal": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#be123c\"/><path fill=\"#fff\" d=\"M16 18h32v6H16zM16 29h32v6H16zM16 40h32v6H16z\"/></svg>",
+    "io.spidercleaner.desktop": "self"
+  },
+  "windows": {
+    "BrightmereCalendar": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#2563a8\"/><circle cx=\"32\" cy=\"32\" r=\"14\" fill=\"#fff\"/></svg>",
+    "CindervalePlayer": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#a21caf\"/><path fill=\"#fff\" d=\"M16 18h32v6H16zM16 29h32v6H16zM16 40h32v6H16z\"/></svg>",
+    "FennickTerminal": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#3f6212\"/><circle cx=\"32\" cy=\"32\" r=\"13\" fill=\"none\" stroke=\"#fff\" stroke-width=\"6\"/></svg>",
+    "HavenreefSync": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#b45309\"/><circle cx=\"32\" cy=\"32\" r=\"14\" fill=\"#fff\"/></svg>",
+    "LumavaneNotes": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#0f766e\"/><path fill=\"#fff\" d=\"M16 18h32v6H16zM16 29h32v6H16zM16 40h32v6H16z\"/></svg>",
+    "LumavaneNotesHelper": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#0f766e\"/><circle cx=\"32\" cy=\"32\" r=\"13\" fill=\"none\" stroke=\"#fff\" stroke-width=\"6\"/></svg>",
+    "QuillmoorWriter": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#2563a8\"/><circle cx=\"32\" cy=\"32\" r=\"13\" fill=\"none\" stroke=\"#fff\" stroke-width=\"6\"/></svg>",
+    "SaffrowellChat": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#2563a8\"/><path fill=\"#fff\" d=\"M32 14 50 32 32 50 14 32z\"/></svg>",
+    "io.spidercleaner.desktop": "self",
+    "{2E9D6A50-8C14-4F3B-A7D2-91B6E0C4F583}": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#475569\"/><path fill=\"#fff\" d=\"M16 18h32v6H16zM16 29h32v6H16zM16 40h32v6H16z\"/></svg>",
+    "{7B1F4C2E-52A9-4D7C-9E61-0C3A5D8F2B14}": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#475569\"/><circle cx=\"32\" cy=\"32\" r=\"14\" fill=\"#fff\"/></svg>",
+    "{91D3E6B7-0A5C-4C28-8F4E-D7B2A6193E05}": null,
+    "{C40A7F19-3B6E-4E85-B2D7-6F1E9A0D5C32}": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"><rect width=\"64\" height=\"64\" rx=\"14\" fill=\"#b45309\"/><circle cx=\"32\" cy=\"32\" r=\"14\" fill=\"#fff\"/></svg>"
+  }
+}

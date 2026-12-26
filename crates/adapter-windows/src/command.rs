@@ -462,6 +462,77 @@ pub fn named_file(text: &str) -> Option<String> {
     }
 }
 
+/// The endings of a file Windows can read an icon from: a program, a library, an icon file,
+/// an icon library, a Control Panel item. In lower case.
+pub const ICON_FILE_ENDINGS: &[&str] = &["exe", "dll", "ico", "icl", "cpl"];
+
+/// Where an entry's `DisplayIcon` says its icon is: a file as a full path on a drive, and the
+/// number of the icon in it (0 when none is written; a negative number is a resource
+/// identifier, as Windows reads it).
+///
+/// The forms installers write: `C:\App\a.exe`, `C:\App\a.exe,0`, `"C:\My App\a.exe",0`,
+/// `"C:\My App\a.exe,0"`, `C:\App\a.dll,-101`. What comes after the last comma is a number
+/// only when it reads as one, so a comma in a folder name stays part of the path. The text is
+/// never cut at a space.
+///
+/// `None` for everything else: a variable (`%`), a network or device path, a relative path, a
+/// bare name, a control character, `..`, text after a closing quote that is no number, and a
+/// file with another ending than [`ICON_FILE_ENDINGS`].
+///
+/// **Never for starting anything.** The file is only ever read for its picture.
+pub fn icon_source(text: &str) -> Option<(String, i32)> {
+    let text = text.trim_matches(' ');
+    if text.is_empty()
+        || text.chars().count() > MAX_UNINSTALL_STRING
+        || text.chars().any(char::is_control)
+        || text.contains('%')
+    {
+        return None;
+    }
+    let (file, index) = match text.strip_prefix('"') {
+        Some(rest) => {
+            let (inside, after) = rest.split_once('"')?;
+            let after = after.trim_matches(' ');
+            if after.is_empty() {
+                // `"file,index"`, or a quoted file alone.
+                split_icon_index(inside)
+            } else {
+                // `"file",index`. Anything else after the quote is not an icon.
+                (
+                    inside,
+                    after.strip_prefix(',')?.trim_matches(' ').parse().ok()?,
+                )
+            }
+        }
+        None => split_icon_index(text),
+    };
+    if file.contains('"') {
+        return None;
+    }
+    let LookPath::Folder(path) = look_path(Some(file)) else {
+        return None;
+    };
+    let name = path.rsplit('\\').next()?;
+    let (stem, ending) = name.rsplit_once('.')?;
+    let ending = ending.to_ascii_lowercase();
+    if stem.is_empty() || !ICON_FILE_ENDINGS.contains(&ending.as_str()) {
+        return None;
+    }
+    Some((path, index))
+}
+
+/// `file,index` into its two parts. The whole text and 0 when nothing after the last comma
+/// reads as a number.
+fn split_icon_index(text: &str) -> (&str, i32) {
+    match text.rsplit_once(',') {
+        Some((file, index)) => match index.trim_matches(' ').parse() {
+            Ok(index) => (file.trim_end_matches(' '), index),
+            Err(_) => (text, 0),
+        },
+        None => (text, 0),
+    }
+}
+
 /// Whether `text`, any value of an entry, names the folder that ends in `needle` or something
 /// in it. `needle` is the end of a folder's path in lower case with a backslash in front
 /// (`\programs\example notes`). A plain search in the text: it also finds a path behind a

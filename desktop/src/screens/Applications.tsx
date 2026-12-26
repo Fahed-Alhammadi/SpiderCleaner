@@ -14,6 +14,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
+import { AppIcon, refreshIcons } from '../AppIcon'
 import { blockedReason, failureText, toFailure, useLoad, useRunner, type Core, type Failure } from '../core'
 import {
   ACCESS_GAPS,
@@ -132,6 +133,12 @@ export function Applications({
           app.key.id.toLocaleLowerCase().includes(needle)),
     )
   }, [apps, query, source])
+  // A list that was read anew may hold an application that had no icon before, or one that was replaced and
+  // has another picture now: the listed ones are asked again. A picture stays until its new answer is there.
+  useEffect(() => {
+    if (data) refreshIcons(data.apps.map((app) => app.key))
+  }, [data])
+
   const open = apps.find((app) => keyOf(app.key) === openKey) ?? null
   const busy = runner.run.is === 'planning' || runner.run.is === 'waiting'
   const panel = runner.run.is === 'waiting' || runner.run.is === 'result' ? 'job' : open ? 'detail' : null
@@ -302,8 +309,13 @@ export function Applications({
                       onClick={() => openApp(key)}
                     >
                       <th scope="row">
-                        <span className="cell-title">{app.name}</span>
-                        <span className="cell-sub">{app.publisher ?? t.common.noPublisher}</span>
+                        <span className="with-icon">
+                          <AppIcon app={app.key} name={app.name} size="row" />
+                          <span className="with-icon-text">
+                            <span className="cell-title">{app.name}</span>
+                            <span className="cell-sub">{app.publisher ?? t.common.noPublisher}</span>
+                          </span>
+                        </span>
                       </th>
                       <td className="col-version num">{app.version ?? ''}</td>
                       <td className="col-source">{sourceText(app)}</td>
@@ -443,9 +455,12 @@ function Detail({
           <X {...ICON} />
         </button>
       </div>
-      <h2 id="detail-title" ref={headingRef} tabIndex={-1}>
-        {app.name}
-      </h2>
+      <div className="with-icon panel-title">
+        <AppIcon app={app.key} name={app.name} size="panel" />
+        <h2 id="detail-title" ref={headingRef} tabIndex={-1}>
+          {app.name}
+        </h2>
+      </div>
       <dl className="facts">
         <div>
           <dt>{t.apps.detail.publisher}</dt>
@@ -607,7 +622,10 @@ function UninstallOutcome({
         <ResultHeading tone="success" icon={CircleCheck}>
           {t.apps.result.verified}
         </ResultHeading>
-        <p className="result-name">{name}</p>
+        <div className="with-icon">
+          <AppIcon app={result.app.key} name={name} size="result" />
+          <p className="result-name">{name}</p>
+        </div>
         <p>{t.apps.result.verifiedBody(name)}</p>
         <div className="panel-actions row">
           <button type="button" className="button primary" onClick={() => onLeftovers(result.job)}>
@@ -635,7 +653,10 @@ function UninstallOutcome({
       <ResultHeading tone={notVerified ? 'warning' : 'danger'} icon={CircleAlert}>
         {notVerified ? t.apps.result.notVerified : t.apps.result.notRemoved}
       </ResultHeading>
-      <p className="result-name">{name}</p>
+      <div className="with-icon">
+        <AppIcon app={result.app.key} name={name} size="result" />
+        <p className="result-name">{name}</p>
+      </div>
       <p>{sentence}</p>
       {reason?.kind === 'blocked' && <p>{t.apps.result.blocked}</p>}
       {result.native?.outcome === 'failed' && (

@@ -100,7 +100,7 @@ build does on a real system differs per system: the table below says what.
 
 <img src="docs/assets/feature-uninstall.png" alt="The list of sample applications. Beside it the result of an uninstall: Verified removed, Brightmere Calendar, with the buttons Look for leftovers and Done." width="100%">
 
-- One list of applications, with version, source and the reason when one cannot be uninstalled.
+- One list of applications, each with its own icon, version, source and the reason when one cannot be uninstalled.
 - The system's own uninstaller removes the application. You confirm it in a dialog of the system first.
 - Afterwards SpiderCleaner reads the list again. Only then it says "Verified removed".
 - A failed or unclear uninstall is shown as it is, and no leftovers are offered.

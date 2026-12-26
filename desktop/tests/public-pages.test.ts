@@ -210,6 +210,48 @@ describe('what the pages say about the release', () => {
   })
 })
 
+describe('what the pages say about the icons of applications', () => {
+  it('the limits are the ones of the code', () => {
+    const icon = read('crates', 'platform', 'src', 'icon.rs')
+    expect(icon).toMatch(/pub const ICON_MAX_BYTES: usize = 262_144;/)
+    expect(icon).toMatch(/pub const SVG_MAX_BYTES: usize = 131_072;/)
+    expect(icon).toMatch(/const MAX_SIDE: u32 = 1024;/)
+    const cache = read('desktop', 'src-tauri', 'src', 'icons.rs')
+    expect(cache).toMatch(/pub const MAX_KEPT_ICONS: usize = 512;/)
+    expect(cache).toMatch(/pub const MAX_KEPT_BYTES: usize = 33_554_432;/)
+    expect(read('desktop', 'src-tauri', 'src', 'core_state.rs')).toMatch(/const ICON_WAIT_BEFORE_UNINSTALL: std::time::Duration = std::time::Duration::from_secs\(2\);/)
+    const window = read('desktop', 'src', 'AppIcon.tsx')
+    expect(window).toMatch(/export const MAX_AT_ONCE = 4\n/)
+    expect(window).toMatch(/export const ANSWER_WITHIN_MS = 10_000\n/)
+    const changelog = read('CHANGELOG.md')
+    const unreleased = changelog.slice(changelog.indexOf('\n## Unreleased\n'), changelog.indexOf('\n## 0.1.0 (2026-12-25)\n'))
+    for (const [name, page] of [['CHANGELOG.md (Unreleased)', unreleased], ['docs/features.md', read('docs', 'features.md')], ['docs/safety.md', read('docs', 'safety.md')]] as const) {
+      const text = flat(page)
+      expect(text, name).toMatch(/at most 512, at most 32 MiB/)
+      expect(text, name).toMatch(/A PNG has at most 1024 x 1024 pixels and 256 KiB\. An SVG has at most 128 KiB/)
+      expect(text, name).toMatch(/after 2 seconds before an uninstall, after 10 seconds in the window/)
+      // What an icon read must never do, and what a missing icon must never do.
+      expect(text, name).toMatch(/Reading an icon changes nothing on disk and runs nothing from the application\./)
+      expect(text, name).toMatch(/A missing icon never hides or blocks anything\./)
+      expect(text, name).toMatch(/never stored and never sent anywhere/)
+      // The dialogs are the system's own. No page promises an icon there.
+      expect(text, name).toMatch(/confirmation dialogs are the system's own and stay text only/)
+      // What was not seen is said.
+      expect(text, name).toMatch(/[Nn]ot tested yet[.:]\*{0,2} macOS on a real system/)
+    }
+    const architecture = flat(read('docs', 'architecture.md'))
+    expect(architecture).toMatch(/### 13\.27 Icons of applications, as built/)
+    expect(architecture).toMatch(/At most 512 icons and at most 32 MiB together/)
+    expect(architecture).toMatch(/At most four requests run at a time/)
+  })
+
+  it('the policy of the window lets pictures come from the app and from blob: only', () => {
+    const conf = JSON.parse(read('desktop', 'src-tauri', 'tauri.conf.json')) as { app: { security: { csp: string; devCsp: string } } }
+    for (const policy of [conf.app.security.csp, conf.app.security.devCsp]) expect(policy).toContain("img-src 'self' blob:;")
+    for (const page of [['desktop', 'README.md'], ['docs', 'architecture.md']]) expect(read(...page), page.join('/')).toContain("`img-src 'self' blob:`")
+  })
+})
+
 describe('the development guide', () => {
   it('names what a development run leaves on each of the three systems', () => {
     const text = read('docs', 'development.md')

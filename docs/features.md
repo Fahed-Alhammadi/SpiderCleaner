@@ -40,11 +40,36 @@ offers none if it does. A copy that macOS itself has never seen is not found tha
 ## The list of apps
 
 - One list, sorted by name, with search and a filter by source.
-- For each application its version, where it came from, and a short reason when it cannot be uninstalled.
+- For each application its icon, its version, where it came from, and a short reason when it cannot be uninstalled.
 - Open an application to see the whole reason in a sentence, where it is installed, and what an uninstall will
   do on this system.
 - When a part of the system could not be read, the screen says that the list may be incomplete. Then no removal
   is called verified.
+
+### Icons
+
+Every application shows its own icon: in the list, the details, the result of an uninstall, Leftovers,
+Recovery and History. The confirmation dialogs are the system's own and stay text only.
+
+| System | Where the picture comes from | No icon |
+| --- | --- | --- |
+| macOS | The picture the system shows for the application. | |
+| Linux | The icon the desktop file names, from the usual icon folders: PNG first, then SVG. Also for Flatpak applications. | Snaps |
+| Windows | The icon the uninstall entry names (`DisplayIcon`), otherwise the uninstaller's own file. | MSI products that name no icon, and entries that are removed through a store command |
+
+- **No icon means a tile with the first letter of the name.** A missing icon never hides or blocks anything.
+- **Reading an icon changes nothing on disk and runs nothing from the application.**
+- **Icons are kept in memory only:** at most 512, at most 32 MiB. They are never stored and never sent
+  anywhere. After a restart, items of applications that are gone show the letter tile.
+- **Limits.** A PNG has at most 1024 x 1024 pixels and 256 KiB. An SVG has at most 128 KiB and is screened
+  ([how](safety.md#icons-are-only-read)). A read that does not answer is given up: after 2 seconds before
+  an uninstall, after 10 seconds in the window.
+- **Tested.** Linux: in a real window on Ubuntu 24.04 (PNG, SVG, Flatpak, the result page, Leftovers,
+  Recovery), and by real tests on Ubuntu 26.04, 24.04 and Debian 13. Windows: in a real window on Windows 11
+  (the list and the details), and by real tests.
+- **Not tested yet.** macOS on a real system: the part that asks macOS has only been compiled, and its real
+  test runs on the GitHub runner with the next push of code. Applications with their own icon file on macOS.
+  Dark mode and 200 percent scaling in a real web view.
 
 ## Uninstalling
 
@@ -219,6 +244,8 @@ was tested on Linux by mounting one volume through two devices.
   "Restore" and "Delete for good" worked. Still not seen on macOS: an uninstall without the App Management
   permission, a look for leftovers without Full Disk Access, an update, a full disk and VoiceOver. One test
   by hand on one Mac is not what the automatic tests on Linux and Windows are.
+- The icons of applications on macOS have not been seen on a real system yet ([Icons](#icons) says what
+  was tested).
 - The password dialog of a Linux desktop and a prompt for administrator rights on Windows have not been seen
   by a person.
 - An update with the project's own key and from GitHub can be seen only with the second release. Trial builds

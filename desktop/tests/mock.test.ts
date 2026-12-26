@@ -10,6 +10,7 @@ let consentSeen: () => void = () => {}
 import { createMockBackend, DPKG_REMOVAL_NOTED, dpkgRefusal } from '../src/mock/backend'
 import { manySampleApps, sampleApps } from '../src/mock/sample'
 import sample from '../contract/sample.json'
+import iconsCase from '../contract/icons.json'
 import { fixtures } from './fixtures'
 
 /** The names of the fields, through the whole value. Arrays are described by their first entry. */
@@ -97,6 +98,89 @@ describe('the sample backend', () => {
     await expect(off.openLink('help')).rejects.toMatchObject({ code: 'link-unavailable' })
     expect(await ipc.updateState()).toEqual(fixtures.updates[0])
     await expect(ipc.updateCheck()).rejects.toMatchObject({ code: 'update-unavailable' })
+  })
+
+  it('serves the icons of the sample system as Rust does, and never refuses one', async () => {
+    const { readFileSync } = await import('node:fs')
+    const text = async (blob: Blob | null) => (blob ? new TextDecoder().decode(new Uint8Array(await blob.arrayBuffer())) : null)
+    const { ipc } = createMockBackend()
+    const apps = (await ipc.listApps()).apps
+    const icons = iconsCase.macos as Record<string, string | null>
+    // Every application of the sample system is in the file the Rust side wrote, and the other way round.
+    expect(apps.map((app) => app.key.id).sort()).toEqual(Object.keys(icons).sort())
+    let drawn = 0
+    for (const app of apps) {
+      const icon = await ipc.appIcon(app.key)
+      const told = icons[app.key.id]
+      if (told === null) {
+        expect(app.name).toBe('Maplewick Print Driver')
+        expect(icon).toBeNull()
+      } else if (told === 'self') {
+        // The picture the app serves for its own row (src-tauri/src/icons.rs).
+        expect(app.name).toBe('SpiderCleaner')
+        expect(icon!.type).toBe('image/png')
+        // The path in a variable: Vite would take a literal one here for a file of the page.
+        const path = '../src-tauri/icons/128x128.png'
+        const file = readFileSync(new URL(path, import.meta.url))
+        expect(Buffer.from(await icon!.arrayBuffer()).equals(file)).toBe(true)
+      } else {
+        expect(icon!.type).toBe('image/svg+xml')
+        expect(await text(icon)).toBe(told)
+        expect(told).toMatch(/^<svg /)
+        drawn += 1
+      }
+    }
+    expect(drawn).toBe(apps.length - 2)
+
+    // Nobody knows it: no icon, and no refusal.
+    const unknown = { source: 'app-bundle', scope: 'current-user', id: 'com.example.nobody' } as const
+    expect(await ipc.appIcon(unknown)).toBeNull()
+    // Another source or scope is another application.
+    const calendar = apps.find((app) => app.name === 'Brightmere Calendar')!
+    expect(await ipc.appIcon({ ...calendar.key, scope: 'machine' })).toBeNull()
+
+    // Uninstalled in this run: Rust read the icon once before the uninstall, so it is still served.
+    const tasks = apps.find((app) => app.name === 'Brightmere Tasks')!
+    await ipc.runPlan((await ipc.planUninstall(tasks.key)).id)
+    expect((await ipc.listApps()).apps.map((app) => app.name)).not.toContain('Brightmere Tasks')
+    expect(await text(await ipc.appIcon(tasks.key))).toBe(icons[tasks.key.id])
+  })
+
+  it('has no icon for an application removed before this run, and none without an engine but its own', async () => {
+    // The removals of the contract cases are of an earlier run: icons are kept in memory only.
+    const seeded = createMockBackend({ seeded: true }).ipc
+    const removed = (await seeded.listRemovals()).removed
+    expect(removed.length).toBeGreaterThan(0)
+    for (const entry of removed) expect(await seeded.appIcon(entry.app)).toBeNull()
+
+    const own = { source: 'app-bundle', scope: 'current-user', id: 'io.spidercleaner.desktop' } as const
+    const notes = { source: 'app-bundle', scope: 'current-user', id: 'com.example.lumavane.notes' } as const
+    for (const scenario of ['release', 'disk-full', 'sample-damaged'] as const) {
+      const { ipc } = createMockBackend({ scenario })
+      expect(await ipc.appIcon(notes), scenario).toBeNull()
+      expect((await ipc.appIcon(own))!.type, scenario).toBe('image/png')
+    }
+  })
+
+  it('serves the icons of the system it stands in for, and its own row on every system', async () => {
+    for (const platform of ['macos', 'linux', 'windows'] as const) {
+      const { ipc } = createMockBackend({ scenario: `system-${platform}` })
+      const apps = (await ipc.listApps()).apps
+      const own = apps.find((app) => app.name === 'SpiderCleaner')
+      if (own) expect((await ipc.appIcon(own.key))!.type, platform).toBe('image/png')
+      const icons = iconsCase[platform] as Record<string, string | null>
+      let drawn = 0
+      for (const app of apps) {
+        const told = icons[app.key.id]
+        const icon = await ipc.appIcon(app.key)
+        if (typeof told === 'string' && told !== 'self') {
+          expect(icon!.type).toBe('image/svg+xml')
+          drawn += 1
+        } else if (app !== own) expect(icon, `${platform} ${app.key.id}`).toBeNull()
+      }
+      // The stand-in for a real system has applications of its own: some carry the identifier of a sample.
+      expect(drawn, platform).toBeGreaterThan(0)
+    }
   })
 
   it('rejects with the error shape of the contract', async () => {

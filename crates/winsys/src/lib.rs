@@ -14,6 +14,8 @@
 //! - `drive_is_remote` (Windows only): whether a drive letter stands for a network share.
 //! - `msi_contexts` (Windows only): for whom Windows Installer has a product, asked from
 //!   Windows Installer itself. It only reads.
+//! - `icon_rgba` (Windows only): the picture of one icon in one file, as plain points. The
+//!   file is read as data and never run, and nothing is written.
 //! - `fs` (Windows only, every build): file operations by handle for `spidercleaner-fsops`.
 //!   Opening one name inside an opened folder without following a link, asking what an opened
 //!   object is, one rename that never replaces, and removing one opened object. No function
@@ -52,8 +54,17 @@
 //! use spidercleaner_winsys::start;
 //! ```
 //!
-//! This one compiles in every build. It shows that the failure above comes from the missing
-//! function and not from a mistake in the test itself.
+//! The same rule for reading an icon. It changes nothing, but it reads a file of a real
+//! application, and a debug build has no way to one.
+#![cfg_attr(not(spidercleaner_real_docs), doc = "```compile_fail")]
+#![cfg_attr(spidercleaner_real_docs, doc = "```")]
+//! // A debug build cannot name the reading of an icon.
+//! #[allow(unused_imports)]
+//! use spidercleaner_winsys::icon_rgba;
+//! ```
+//!
+//! This one compiles in every build. It shows that the failures above come from the missing
+//! functions and not from a mistake in the tests themselves.
 //!
 //! ```
 //! #[allow(unused_imports)]
@@ -72,8 +83,8 @@ mod sys;
 
 #[cfg(all(windows, not(debug_assertions)))]
 pub use sys::{
-    MsiContext, Progress, StartError, Started, drive_is_remote, is_elevated, msi_contexts, start,
-    system_directory,
+    MsiContext, Progress, StartError, Started, drive_is_remote, icon_rgba, is_elevated,
+    msi_contexts, start, system_directory,
 };
 
 // The permit is used only by the calls to Windows, which other systems do not have.

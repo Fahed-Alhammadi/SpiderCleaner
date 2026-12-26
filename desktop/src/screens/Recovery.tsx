@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { AlertTriangle, ArchiveRestore, CircleCheck, CircleDashed, Info } from 'lucide-react'
+import { AppIcon } from '../AppIcon'
 import { blockedReason, useLoad, useRunner, type Core } from '../core'
 import { formatBytes, formatDate, isoTime } from '../format'
 import { MAX_PURGE_ITEMS, type EntryState, type ItemId, type JobResult, type PlanView, type RecoveryEntry } from '../ipc'
@@ -195,7 +196,12 @@ export function Recovery({ core, tick }: { core: Core; tick: number }) {
                               {attention && isSelected && <span className="cell-note">{t.recovery.attentionNote}</span>}
                               {unfinished && <span className="cell-note">{t.recovery.unfinishedNote}</span>}
                             </th>
-                            <td className="col-app">{item.appName ?? <PathText>{item.app.id}</PathText>}</td>
+                            <td className="col-app">
+                              <span className="with-icon">
+                                <AppIcon app={item.app} name={item.appName ?? item.app.id} size="row" />
+                                <span className="with-icon-text">{item.appName ?? <PathText>{item.app.id}</PathText>}</span>
+                              </span>
+                            </td>
                             <td className="col-category">{t.category[item.category]}</td>
                             <td className="col-size num">{formatBytes(item.bytes)}</td>
                             <td className="col-date">

@@ -27,6 +27,7 @@ use crate::dto::{
     UninstallChoice,
 };
 use crate::events::Events;
+use crate::icons::IconCache;
 use crate::observer::{JobObserver, SharedSlot, Slot, SlotGuard, lock as lock_slot};
 use crate::sample::{self, Opened};
 use crate::views::{self, Names, Originals, Owners, Paths, ScanContext};
@@ -35,7 +36,7 @@ use spidercleaner_core::{
     PlanAction, PlanId, PlanKind, Platform, RelPath, ScanId, VerifiedRemoval, exact_id,
 };
 use spidercleaner_engine::{EngineError, EnginePorts, EntryState, RecoveryError, StartupReport};
-use spidercleaner_platform::{PlatformError, UninstallOptions, UninstallPreview};
+use spidercleaner_platform::{AppIcon, PlatformError, UninstallOptions, UninstallPreview};
 use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -141,10 +142,51 @@ pub struct AppCore {
     clock: Arc<dyn Clock>,
     slot: SharedSlot,
     inner: Mutex<Inner>,
+    /// The icons of this run, in memory only. Its own lock: an icon read waits for no job.
+    /// Shared with the helper thread that reads an icon before an uninstall.
+    icons: Arc<IconCache>,
+    /// What the tests see of the reads from the adapter.
+    icon_probe: IconProbe,
     /// Held while a state is read and sent, so the window gets the states in the order they
     /// were true. Without it a thread could read "a job runs", lose the race against the end
     /// of that job, and send its older state last.
     announcing: Mutex<()>,
+}
+
+/// How long the start of an uninstall waits for the icon of the application. A read can hang
+/// for ever (a Linux desktop file may name a picture on a dead network path), and an
+/// uninstall must not wait for a picture.
+const ICON_WAIT_BEFORE_UNINSTALL: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Lets the tests count the icon reads that reach the adapter, and hold one up. A build that
+/// is no test build has nothing in it.
+#[derive(Clone, Default)]
+struct IconProbe {
+    #[cfg(test)]
+    reads: Arc<std::sync::atomic::AtomicUsize>,
+    #[cfg(test)]
+    before_read: Arc<Mutex<Option<BeforeIconRead>>>,
+}
+
+#[cfg(test)]
+type BeforeIconRead = Arc<dyn Fn(&AppKey) + Send + Sync>;
+
+impl IconProbe {
+    /// Called right before the adapter is asked for the icon of `app`.
+    fn before_read(&self, _app: &AppKey) {
+        #[cfg(test)]
+        {
+            self.reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let hook = self
+                .before_read
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .clone();
+            if let Some(hook) = hook {
+                hook(_app);
+            }
+        }
+    }
 }
 
 fn refused(code: ErrorCode, message: &str) -> IpcError {
@@ -178,6 +220,8 @@ impl AppCore {
                 read_only: false,
                 journal_damaged: None,
             }),
+            icons: Arc::new(IconCache::default()),
+            icon_probe: IconProbe::default(),
             announcing: Mutex::new(()),
         };
         let engine = core.open_engine();
@@ -239,6 +283,7 @@ impl AppCore {
         inner.plans.clear();
         inner.removals.clear();
         inner.previews.clear();
+        self.icons.clear();
         match &engine {
             EngineState::Open(system) => {
                 let startup = system.engine.startup().clone();
@@ -471,6 +516,11 @@ impl AppCore {
     pub fn list_apps(&self) -> Result<AppsView, IpcError> {
         let system = self.system()?;
         let inventory = system.engine.inventory()?;
+        // An application that is still listed may have been replaced since its icon was
+        // read: it is read anew when the window asks next. The icons of applications that
+        // are gone from the list stay, for the result, Recovery and History pages.
+        self.icons
+            .forget_listed(inventory.apps.iter().map(|app| &app.key));
         Ok(AppsView {
             generation: inventory.generation,
             taken_at_ms: inventory.taken_at_ms,
@@ -503,6 +553,62 @@ impl AppCore {
             }),
             Err(e) => Err(IpcError::from(EngineError::from(e))),
         }
+    }
+
+    /// `app_icon`: the picture of one application, or `None` for "no icon". Never an error:
+    /// a build without an engine, an application the system no longer knows and a read that
+    /// failed all have no icon. Reads only.
+    ///
+    /// SpiderCleaner's own row gets the icon of this build, in every mode. Every other icon
+    /// is asked from the adapter and then kept in memory until the list of applications is
+    /// read anew with that application still in it. So an application that was uninstalled
+    /// in this run still has its picture.
+    ///
+    /// While one read of an icon runs, a second call for the same application answers "no
+    /// icon" at once. So a read that hangs holds one thread and no more.
+    pub fn icon(&self, app: &AppKey) -> Option<Arc<AppIcon>> {
+        self.icons.get(app, || {
+            let system = self.system().ok()?;
+            self.icon_probe.before_read(app);
+            system.adapter.icon(app).ok().flatten()
+        })
+    }
+
+    /// The icon of `app` for the pages that follow its uninstall, read while it is still
+    /// there. The read runs on a helper thread and is waited for at most `wait`: a read that
+    /// hangs must not hold up the uninstall. The helper may end later and keep its answer.
+    fn icon_before_uninstall(
+        &self,
+        system: &Opened,
+        app: &AppKey,
+        wait: std::time::Duration,
+    ) -> Option<Arc<AppIcon>> {
+        // The helper holds the adapter only, not the engine: a helper that never ends must
+        // not keep the engine's lock on the recovery folder.
+        let adapter = Arc::clone(&system.adapter);
+        let probe = self.icon_probe.clone();
+        let key = app.clone();
+        self.icons.get_within(app, wait, move || {
+            probe.before_read(&key);
+            adapter.icon(&key).ok().flatten()
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn icon_reads(&self) -> usize {
+        self.icon_probe
+            .reads
+            .load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Runs `hook` right before every read of an icon from the adapter, on the reading thread.
+    #[cfg(test)]
+    pub(crate) fn test_before_icon_read(&self, hook: impl Fn(&AppKey) + Send + Sync + 'static) {
+        *self
+            .icon_probe
+            .before_read
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(hook));
     }
 
     pub fn list_removals(&self) -> Result<RemovalsView, IpcError> {
@@ -977,7 +1083,16 @@ impl AppCore {
                     version: None,
                 },
             };
+            // The picture is read now, while the application is still there, and kept for the
+            // pages that follow. No icon is no reason to stop, and neither is a read that
+            // does not end.
+            let icon = self.icon_before_uninstall(&system, &label.key, ICON_WAIT_BEFORE_UNINSTALL);
             let result = system.engine.run_uninstall(id, plan.digest(), &cancel);
+            // The window may have read the list anew while the job ran, with the application
+            // still in it. That forgot the picture. It is put back for the pages that follow.
+            if let Some(icon) = &icon {
+                self.icons.keep(&label.key, icon);
+            }
             self.note(&result);
             result.map(|summary| {
                 // 7. The proof of removal stays in Rust, under the job that made it.

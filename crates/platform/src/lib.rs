@@ -42,6 +42,7 @@ use std::sync::Arc;
 
 pub mod deny;
 pub mod fixture;
+pub mod icon;
 pub mod offer;
 pub mod ports;
 
@@ -53,6 +54,7 @@ pub mod scripted;
 #[cfg(not(debug_assertions))]
 pub mod system;
 
+pub use icon::{AppIcon, ICON_MAX_BYTES, IconFormat};
 pub use offer::{
     AccessGap, AppDetail, Elevation, ReadOnlyReason, RecordedDir, RecordedTraces, UninstallMethod,
     UninstallOptions, UninstallPreview,
@@ -166,6 +168,15 @@ pub trait PlatformAdapter: Send + Sync {
     /// leftovers are found by identifier alone.
     fn recorded_traces(&self, _app: &AppKey) -> Result<RecordedTraces, PlatformError> {
         Ok(RecordedTraces::default())
+    }
+
+    /// The picture the system shows for `app`, checked and small enough for the window.
+    /// `Ok(None)` when it has none, when it cannot be read or shown, and when the application
+    /// is no longer installed: a row without a picture is never an error. A read only: it
+    /// changes nothing and runs nothing of the application, so it takes no permit. The default
+    /// is for an adapter without pictures.
+    fn icon(&self, _app: &AppKey) -> Result<Option<AppIcon>, PlatformError> {
+        Ok(None)
     }
 }
 

@@ -439,6 +439,7 @@ fn a_debug_build_has_no_way_to_a_real_adapter() {
         ("settings.rs", include_str!("../settings.rs")),
         ("about.rs", include_str!("../about.rs")),
         ("events.rs", include_str!("../events.rs")),
+        ("icons.rs", include_str!("../icons.rs")),
         ("menu.rs", include_str!("../menu.rs")),
         ("dto.rs", include_str!("../dto.rs")),
         ("main.rs", include_str!("../main.rs")),
@@ -463,6 +464,7 @@ fn a_debug_build_has_no_way_to_a_real_adapter() {
         "core_state.rs",
         "dto.rs",
         "events.rs",
+        "icons.rs",
         "lib.rs",
         "main.rs",
         "menu.rs",
@@ -1772,4 +1774,207 @@ fn the_app_stays_open_for_a_job_or_a_dialog_and_not_for_its_own_restart() {
         *w.consent.told.lock().unwrap(),
         ["A job is still running. Wait for it or cancel it first."]
     );
+}
+
+// ---- icons ----
+
+/// The sample application that has no icon, on every system.
+const NO_ICON: &str = "Maplewick Print Driver";
+const OWN_ICON: &[u8] = include_bytes!("../../icons/128x128.png");
+
+#[test]
+fn an_icon_is_kept_between_two_reads_of_the_list_and_stays_after_the_uninstall() {
+    use spidercleaner_platform::IconFormat;
+    let w = world();
+    let key = w.app(CALENDAR);
+    assert_eq!(w.core.icon_reads(), 0);
+    let first = w.core.icon(&key).unwrap();
+    assert_eq!(first.format(), IconFormat::Svg);
+    assert!(first.bytes().starts_with(b"<svg "));
+    assert_eq!(w.core.icon_reads(), 1);
+    // The second answer is the first one, and the adapter is not asked again.
+    let again = w.core.icon(&key).unwrap();
+    assert!(Arc::ptr_eq(&first, &again));
+    assert_eq!(w.core.icon_reads(), 1);
+
+    // The helper reads the list, which forgets the picture, and the uninstall reads it anew
+    // while the application is still there.
+    w.removed(CALENDAR);
+    assert_eq!(w.core.icon_reads(), 2);
+    // The list is read again, without the application: its picture stays.
+    assert!(!w.installed(CALENDAR));
+    // The system has no picture of it any more. The app still has.
+    assert_eq!(w.engine().adapter.icon(&key).unwrap(), None);
+    let kept = w.core.icon(&key).unwrap();
+    assert_eq!(kept.bytes(), first.bytes());
+    assert!(Arc::ptr_eq(&kept, &w.core.icon(&key).unwrap()));
+    assert_eq!(w.core.icon_reads(), 2);
+}
+
+#[test]
+fn a_list_read_anew_forgets_the_icons_of_what_it_lists_and_keeps_the_others() {
+    let w = world();
+    let calendar = w.app(CALENDAR);
+    let notes = w.app("Lumavane Notes");
+    w.core.icon(&notes).unwrap();
+    assert_eq!(w.core.icon_reads(), 1);
+    w.removed(CALENDAR);
+    assert_eq!(w.core.icon_reads(), 2);
+    // Both are in memory now. The list is read anew: the notes are still in it.
+    let listed = w.core.list_apps().unwrap().apps;
+    assert!(listed.iter().any(|app| app.key == notes));
+    assert!(listed.iter().all(|app| app.key != calendar));
+    // The removed application keeps its picture, without a read.
+    assert!(w.core.icon(&calendar).is_some());
+    assert_eq!(w.core.icon_reads(), 2);
+    // The listed one is read anew, once, so a replaced application gets its new picture.
+    w.core.icon(&notes).unwrap();
+    assert_eq!(w.core.icon_reads(), 3);
+    w.core.icon(&notes).unwrap();
+    assert_eq!(w.core.icon_reads(), 3);
+}
+
+#[test]
+fn an_icon_read_that_hangs_does_not_hold_up_the_uninstall_and_is_not_started_twice() {
+    use std::sync::mpsc;
+    let w = world();
+    let key = w.app(CALENDAR);
+    // The read of this one icon hangs until the test lets go, as a picture on a dead network
+    // path does.
+    let (release, released) = mpsc::channel::<()>();
+    let released = Mutex::new(released);
+    let (ended, has_ended) = mpsc::channel();
+    let ended = Mutex::new(ended);
+    let hangs = key.clone();
+    w.core.test_before_icon_read(move |app| {
+        if *app == hangs {
+            released.lock().unwrap().recv().unwrap();
+            ended.lock().unwrap().send(()).unwrap();
+        }
+    });
+    // The uninstall runs and is verified, with the read still hanging.
+    w.removed(CALENDAR);
+    assert!(!w.installed(CALENDAR));
+    assert_eq!(w.core.icon_reads(), 1);
+    // Asked again and again meanwhile: "no icon" at once, and no second read.
+    for _ in 0..5 {
+        assert_eq!(w.core.icon(&key), None);
+    }
+    assert_eq!(w.core.icon_reads(), 1);
+    // Another application is not held up.
+    assert!(w.core.icon(&w.app("Lumavane Notes")).is_some());
+    assert_eq!(w.core.icon_reads(), 2);
+
+    // The helper ends later. The application is gone by then, so it has no icon to keep.
+    release.send(()).unwrap();
+    has_ended.recv().unwrap();
+}
+
+#[test]
+fn the_wait_for_an_icon_before_an_uninstall_is_two_seconds() {
+    assert_eq!(
+        ICON_WAIT_BEFORE_UNINSTALL,
+        std::time::Duration::from_secs(2)
+    );
+}
+
+#[test]
+fn the_icon_is_read_before_an_uninstall_starts_and_only_after_a_yes() {
+    let w = world();
+    let key = w.app(CALENDAR);
+    // A plan reads no icon, and neither does a "no" in the dialog.
+    w.consent.set(|_| false);
+    assert!(matches!(
+        w.uninstall(CALENDAR),
+        RunOutcomeView::Declined { .. }
+    ));
+    assert_eq!(w.core.icon_reads(), 0);
+    // The window never asked for this icon. The uninstall read it while the application
+    // was still there, so the pages that follow can show it.
+    w.consent.set(|_| true);
+    w.removed(CALENDAR);
+    assert_eq!(w.core.icon_reads(), 1);
+    assert!(w.core.icon(&key).unwrap().bytes().starts_with(b"<svg "));
+    assert_eq!(w.core.icon_reads(), 1);
+    // An application without an icon is uninstalled as any other.
+    let w = world();
+    let key = w.app("Lumavane Notes");
+    let mut gone = key.clone();
+    gone.id = AppId::new("com.example.not-installed").unwrap();
+    assert_eq!(w.core.icon(&gone), None);
+    w.removed("Lumavane Notes");
+    assert!(w.core.icon(&key).is_some());
+}
+
+#[test]
+fn no_icon_is_an_answer_and_never_an_error() {
+    let w = world();
+    // The sample application without one. It is asked for again each time.
+    let none = w.app(NO_ICON);
+    assert_eq!(w.core.icon(&none), None);
+    assert_eq!(w.core.icon(&none), None);
+    assert_eq!(w.core.icon_reads(), 2);
+    // An application the system does not know.
+    let mut unknown = w.app(CALENDAR);
+    unknown.id = AppId::new("com.example.not-installed").unwrap();
+    assert_eq!(w.core.icon(&unknown), None);
+    // Every other sample application has one, and they are not all the same.
+    let apps = w.core.list_apps().unwrap().apps;
+    let mut seen = std::collections::BTreeSet::new();
+    for app in &apps {
+        if app.name == NO_ICON {
+            continue;
+        }
+        let icon = w
+            .core
+            .icon(&app.key)
+            .unwrap_or_else(|| panic!("{}", app.name));
+        assert!(icon.bytes().len() <= spidercleaner_platform::ICON_MAX_BYTES);
+        seen.insert(icon.bytes().to_vec());
+    }
+    assert!(seen.len() >= 6);
+    // Nothing was planned, run or written along the way.
+    assert!(w.core.waiting_plans().is_empty());
+    assert!(w.core.list_history(10).unwrap().jobs.is_empty());
+    assert_eq!(w.consent.count(), 0);
+
+    // A build without an engine has no icons, and says so the same way.
+    let (tmp, base) = temp();
+    let w = start(tmp, base.join("io.example.other"), "io.example.other", true);
+    assert_eq!(code(w.core.list_apps()), ErrorCode::Unavailable);
+    assert_eq!(w.core.icon(&unknown), None);
+    assert_eq!(w.core.icon_reads(), 0);
+}
+
+#[test]
+fn spidercleaner_shows_its_own_icon_in_every_mode() {
+    use spidercleaner_platform::IconFormat;
+    let w = world();
+    let own = w.app("SpiderCleaner");
+    let icon = w.core.icon(&own).unwrap();
+    assert_eq!(icon.format(), IconFormat::Png);
+    assert_eq!(icon.bytes(), OWN_ICON);
+    // The adapter was not asked: the made-up system would have answered with a drawing.
+    assert_eq!(w.core.icon_reads(), 0);
+    assert!(w.engine().adapter.icon(&own).unwrap().is_some());
+
+    // Also where there is no engine at all.
+    let (tmp, base) = temp();
+    let w = start(tmp, base.join("io.example.other"), "io.example.other", true);
+    assert_eq!(w.core.icon(&own).unwrap().bytes(), OWN_ICON);
+    assert_eq!(w.core.icon_reads(), 0);
+}
+
+#[test]
+fn a_new_sample_system_forgets_the_icons_of_the_old_one() {
+    let w = world();
+    let key = w.app(CALENDAR);
+    w.core.icon(&key).unwrap();
+    assert_eq!(w.core.icon_reads(), 1);
+    assert!(matches!(
+        w.core.reset_sample_data().unwrap(),
+        ConfirmedStateView::Done { .. }
+    ));
+    w.core.icon(&key).unwrap();
+    assert_eq!(w.core.icon_reads(), 2);
 }

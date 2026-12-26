@@ -9,6 +9,7 @@
  * for that dialog, and its text is made from the backend's own copy of the plan, as Rust does.
  */
 import appsCase from '../../contract/apps.json'
+import iconsCase from '../../contract/icons.json'
 import recoveryCase from '../../contract/recovery.json'
 import sampleCase from '../../contract/sample.json'
 import scanCase from '../../contract/scan.json'
@@ -63,6 +64,9 @@ import type {
   UpdateState,
 } from '../ipc'
 import { sampleApps, systemApps, type Behaviour, type SampleApp } from './sample'
+// The picture the app serves for its own row (`src-tauri/src/icons.rs`), carried inside this stand-in as text.
+// A build of the app does not contain it: it does not contain the stand-in.
+import ownIconData from '../../src-tauri/icons/128x128.png?inline'
 
 /**
  * `system-*`: a stand-in for a released build on a real system. The applications are still made up, but the
@@ -162,6 +166,22 @@ const SAMPLE_LEFTOVERS = sampleCase.macos as unknown as Record<
   { candidates: Omit<CandidateView, 'id'>[]; outside: ScanView['outside'] } | undefined
 >
 
+/**
+ * The icons of the sample applications, as the Rust side serves them (`contract/icons.json`, which a test of
+ * the Rust side writes): an SVG text, null for the one application without an icon, and `self` for
+ * SpiderCleaner's own row, which gets the icon of the app.
+ */
+const SAMPLE_ICONS = iconsCase as Record<Platform, Record<string, string | null | undefined>>
+/** The identifiers that are SpiderCleaner itself, whatever the system. Capitals do not count, as in Rust. */
+const OWN_IDS = new Set(
+  Object.values(SAMPLE_ICONS).flatMap((byId) => Object.keys(byId).filter((id) => byId[id] === 'self').map((id) => id.toLowerCase())),
+)
+
+function ownIcon(): Blob {
+  const binary = atob(ownIconData.slice(ownIconData.indexOf(',') + 1))
+  return new Blob([Uint8Array.from(binary, (char) => char.charCodeAt(0))], { type: 'image/png' })
+}
+
 function refuse(code: ErrorCode, detail: string | null = null): never {
   const error: IpcError = { code, message: `sample backend: ${code}`, detail }
   throw error
@@ -229,6 +249,8 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
   /** Windows: where an application of the machine's list was installed, by the job that removed it. */
   const installedAt = new Map<JobId, string>()
   const openedSettings: AccessGap[] = []
+  /** The icons that were read in this run. As in Rust, "no icon" is not kept: the next call asks again. */
+  const icons = new Map<string, string>()
 
   let counter = 0x100
   const newId = () => (counter++).toString(16).padStart(32, '0')
@@ -252,6 +274,7 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     pendingRestart.clear()
     plans.clear()
     scans.clear()
+    icons.clear()
     report = copy(SAMPLE_ENGINE.report)
     if (options.seeded || scenario === 'journal-damaged') {
       removals = copy<RemovedApp[]>(appsCase.removals.removed)
@@ -313,6 +336,23 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
     for (const handler of listeners.updateState) handler(next)
   }
   const wait = (ms = stepMs) => (ms > 0 ? new Promise<void>((done) => setTimeout(done, ms)) : Promise.resolve())
+
+  // ---- Icons -------------------------------------------------------------------------------------------------
+  const iconKey = (key: AppKey) => `${key.source}|${key.scope}|${key.id}`
+  /**
+   * The SVG text of an application's icon, or null. Read from the made-up system only while the application
+   * is installed there, then kept: an application that was uninstalled in this run still has its picture.
+   */
+  function iconText(key: AppKey): string | null {
+    if (mode === 'unavailable') return null
+    const kept = icons.get(iconKey(key))
+    if (kept !== undefined) return kept
+    if (!apps.some((app) => sameKey(app.key, key))) return null
+    const text = SAMPLE_ICONS[system ?? 'macos'][key.id]
+    if (typeof text !== 'string' || text === 'self') return null
+    icons.set(iconKey(key), text)
+    return text
+  }
 
   // ---- Refusals ----------------------------------------------------------------------------------------------
   const needEngine = () => {
@@ -506,6 +546,8 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
       code: 'native-failed' | 'cancelled' | 'needs-restart' | 'still-installed',
     ) => end({ outcome, native, verifiedRemoved: false, verifiedAtMs: null, reason: { kind: 'not-removed', code } }, code)
 
+    // As Rust: the icon is read once before the uninstall, so the pages that follow can still show it.
+    iconText(subject.key)
     await stage(id, 'uninstall', 'preflight', 0, 1)
     if (cancel) return notRemoved('cancelled', null, 'cancelled')
     await stage(id, 'uninstall', 'native-uninstall', 0, 1)
@@ -753,6 +795,13 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
         method: subject.method ?? null,
         location: subject.location ?? null,
       }
+    }),
+    // Never a refusal: without an engine, for an application nobody knows and for one without an icon the
+    // answer is "no icon". SpiderCleaner's own row gets the icon of the app, in every mode.
+    appIcon: call((key: AppKey): Blob | null => {
+      if (OWN_IDS.has(key.id.toLowerCase())) return ownIcon()
+      const text = iconText(key)
+      return text === null ? null : new Blob([text], { type: 'image/svg+xml' })
     }),
     listRemovals: call(() => {
       needEngine()

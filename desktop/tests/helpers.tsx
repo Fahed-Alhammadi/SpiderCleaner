@@ -20,6 +20,8 @@ export function fakeIpc(answers: Partial<{ [K in keyof Ipc]: Awaited<ReturnType<
     appState: fixtures.state.sample,
     updateState: fixtures.updates[0]!,
     getSettings: fixtures.settings.defaults,
+    // No icon, as for an application that has none: every list asks for the icons of its rows.
+    appIcon: null,
     ...answers,
   }
   for (const [name, value] of Object.entries(defaults)) fake[name] = vi.fn().mockResolvedValue(value)

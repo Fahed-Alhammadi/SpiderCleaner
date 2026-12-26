@@ -26,8 +26,8 @@ use spidercleaner_core::{
 use spidercleaner_fsops::{FsRoot, RootMode};
 use spidercleaner_platform::deny::{SELF_RULES, denied};
 use spidercleaner_platform::{
-    AccessGap, AdapterKind, AppDetail, Elevation, PlatformAdapter, PlatformError, QueryError,
-    ReadOnlyReason, RecordedDir, RecordedTraces, UninstallMethod, UninstallOptions,
+    AccessGap, AdapterKind, AppDetail, AppIcon, Elevation, PlatformAdapter, PlatformError,
+    QueryError, ReadOnlyReason, RecordedDir, RecordedTraces, UninstallMethod, UninstallOptions,
     UninstallPreview,
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -42,6 +42,8 @@ pub const WOW64_PREFIX: &str = "WOW6432Node\\";
 const MAX_SHOWN_CHARS: usize = 256;
 /// The longest message of an outcome.
 const MAX_MESSAGE_CHARS: usize = 2000;
+/// The width and height an icon is asked for, in points of the picture.
+const ICON_PIXELS: u32 = 128;
 
 /// Exit codes of Windows Installer and of installers that follow it.
 const EXIT_USER_CANCELLED: i32 = 1602;
@@ -64,6 +66,10 @@ pub struct WindowsAdapter {
     /// What each entry said about itself right before its uninstaller was started. Kept in
     /// memory only, like the proof of a removal.
     recorded: Mutex<HashMap<AppKey, Record>>,
+    /// Where the icon of each listed application is: a file and the number of the icon in
+    /// it. Written new with every `inventory`, in memory only. `icon` reads it and never
+    /// reads the registry again.
+    icons: Mutex<HashMap<AppKey, (String, i32)>>,
 }
 
 /// What a confirmation showed about one uninstall: what is started, for whom the application
@@ -233,6 +239,9 @@ struct Listed {
     launch: Option<Launch>,
     /// `InstallLocation` as the entry wrote it, for showing.
     location: Option<String>,
+    /// The file that holds the application's icon and the number of the icon in it. Only
+    /// ever read for the picture. `None`: shown without a picture.
+    icon: Option<(String, i32)>,
     look: LookPath,
     /// For an MSI product of the machine's list: for whom Windows Installer has it. `Unknown`
     /// for everything else. Read for the wording only.
@@ -408,6 +417,20 @@ fn listed_entry(entry: &RawEntry, context: &Context) -> Option<Result<Listed, ()
     if scope == Scope::CurrentUser && context.elevated {
         read_only.push(ReadOnlyReason::ElevatedProcess);
     }
+    // The picture: the file `DisplayIcon` names, else the uninstaller's own program. An MSI
+    // product names no program of its own, so without `DisplayIcon` it has no picture. This
+    // is asked before the reasons above take the launch away: an application that is only
+    // listed is shown with its picture too, and a picture starts nothing.
+    let icon = entry
+        .display_icon
+        .as_deref()
+        .and_then(command::icon_source)
+        .or_else(|| match &launch {
+            Some(Launch::Program { program, .. }) => {
+                command::icon_source(&format!("\"{program}\""))
+            }
+            Some(Launch::Msi { .. }) | None => None,
+        });
     let launch = if read_only.is_empty() { launch } else { None };
     let mut blockers = Vec::new();
     for reason in &read_only {
@@ -426,6 +449,7 @@ fn listed_entry(entry: &RawEntry, context: &Context) -> Option<Result<Listed, ()
         read_only,
         launch,
         location: shown(entry.install_location.as_deref()),
+        icon,
         look: command::look_path(entry.install_location.as_deref()),
         msi_owner,
     }))
@@ -473,6 +497,7 @@ fn listed_package(package: &MsixPackage) -> Option<Result<Listed, ()>> {
         read_only,
         launch: None,
         location: None,
+        icon: None,
         look: LookPath::None,
         msi_owner: MsiOwner::Unknown,
     }))
@@ -495,6 +520,7 @@ impl WindowsAdapter {
             limits: WaitLimits::STANDARD,
             prepared: Mutex::new(HashMap::new()),
             recorded: Mutex::new(HashMap::new()),
+            icons: Mutex::new(HashMap::new()),
         }
     }
 
@@ -961,7 +987,24 @@ impl PlatformAdapter for WindowsAdapter {
     fn inventory(&self) -> Result<Inventory, PlatformError> {
         let generation = self.next_generation();
         let taken_at_ms = self.clock.now_unix_ms();
-        match self.read() {
+        let reading = self.read();
+        // Where the icons are, as this reading says. An application that is not in the list
+        // any more has no picture, and a list that could not be read has none at all.
+        let icons = reading.as_ref().map_or_else(
+            |_| HashMap::new(),
+            |reading| {
+                reading
+                    .apps
+                    .iter()
+                    .filter_map(|l| Some((l.record.key.clone(), l.icon.clone()?)))
+                    .collect()
+            },
+        );
+        *self
+            .icons
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = icons;
+        match reading {
             Ok(reading) => Ok(Inventory {
                 generation,
                 taken_at_ms,
@@ -978,6 +1021,25 @@ impl PlatformAdapter for WindowsAdapter {
                 apps: Vec::new(),
             }),
         }
+    }
+
+    /// The application's own picture, from the file the last `inventory` found for it. It
+    /// reads only that one file, never the registry, and it changes nothing. No picture is
+    /// an answer and never an error: the application is then shown without one.
+    fn icon(&self, app: &AppKey) -> Result<Option<AppIcon>, PlatformError> {
+        let place = self
+            .icons
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(app)
+            .cloned();
+        let Some((path, index)) = place else {
+            return Ok(None);
+        };
+        Ok(self
+            .system
+            .icon_rgba(&path, index, ICON_PIXELS)
+            .and_then(|(width, height, rgba)| AppIcon::from_rgba(width, height, &rgba)))
     }
 
     fn preflight(&self, app: &AppKey) -> Result<Preflight, PlatformError> {

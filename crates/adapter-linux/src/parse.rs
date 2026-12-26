@@ -176,14 +176,21 @@ pub(crate) struct DesktopEntry {
     pub shown_application: bool,
     /// The `Name=` without a language.
     pub name: Option<String>,
+    /// The `Icon=` as written: the name of an icon or the path of a picture file. Not
+    /// checked here: `icons::candidates` decides what it may stand for. `None` when it is
+    /// empty or longer than [`MAX_ICON_BYTES`].
+    pub icon: Option<String>,
 }
+
+/// The longest `Icon=` that is kept, in bytes: the longest file name Linux has.
+const MAX_ICON_BYTES: usize = 255;
 
 /// Reads the `[Desktop Entry]` group. `None` when the file has none.
 pub(crate) fn desktop_entry(bytes: &[u8]) -> Option<DesktopEntry> {
     let text = String::from_utf8_lossy(bytes);
     let mut in_group = false;
     let mut seen = false;
-    let (mut kind, mut no_display, mut hidden, mut name) = (None, None, None, None);
+    let (mut kind, mut no_display, mut hidden, mut name, mut icon) = (None, None, None, None, None);
     for line in text.lines() {
         let line = line.trim();
         if line.starts_with('[') {
@@ -202,6 +209,7 @@ pub(crate) fn desktop_entry(bytes: &[u8]) -> Option<DesktopEntry> {
             "NoDisplay" => &mut no_display,
             "Hidden" => &mut hidden,
             "Name" => &mut name,
+            "Icon" => &mut icon,
             _ => continue,
         };
         // The first one counts.
@@ -216,6 +224,7 @@ pub(crate) fn desktop_entry(bytes: &[u8]) -> Option<DesktopEntry> {
             && !yes(&no_display)
             && !yes(&hidden),
         name: name.as_deref().and_then(|n| shown_text(&unescape(n))),
+        icon: icon.filter(|i| !i.is_empty() && i.len() <= MAX_ICON_BYTES),
     })
 }
 
@@ -581,6 +590,31 @@ mod tests {
         assert!(!untyped.shown_application);
         assert_eq!(desktop_entry(b"[Other]\nType=Application\n"), None);
         assert_eq!(desktop_entry(b""), None);
+    }
+
+    #[test]
+    fn the_icon_of_a_desktop_file_is_its_first_icon_line() {
+        let entry = desktop_entry(
+            b"[Desktop Entry]\nType=Application\nIcon[de]=german\nIcon =  org.example.Notes \nIcon=second\n\n[Desktop Action new]\nIcon=action\n",
+        )
+        .unwrap();
+        assert_eq!(entry.icon.as_deref(), Some("org.example.Notes"));
+        let path = desktop_entry(b"[Desktop Entry]\nIcon=/opt/notes/notes.png\n").unwrap();
+        assert_eq!(path.icon.as_deref(), Some("/opt/notes/notes.png"));
+        let none = desktop_entry(b"[Desktop Entry]\nType=Application\nName=X\n").unwrap();
+        assert_eq!(none.icon, None);
+        let empty = desktop_entry(b"[Desktop Entry]\nIcon=  \n").unwrap();
+        assert_eq!(empty.icon, None);
+        let longest = format!("[Desktop Entry]\nIcon={}\n", "x".repeat(255));
+        assert_eq!(
+            desktop_entry(longest.as_bytes())
+                .unwrap()
+                .icon
+                .map(|i| i.len()),
+            Some(255)
+        );
+        let too_long = format!("[Desktop Entry]\nIcon={}\n", "x".repeat(256));
+        assert_eq!(desktop_entry(too_long.as_bytes()).unwrap().icon, None);
     }
 
     #[test]

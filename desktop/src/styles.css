@@ -979,8 +979,9 @@ input[type='checkbox']:not(.switch) {
 .col-status {
   width: 208px;
 }
+/* Recovery: the icon (32) and its gap (10) stand before the name, which keeps the 128 points it had. */
 .col-app {
-  width: 152px;
+  width: 196px;
 }
 .col-category {
   width: 84px;
@@ -1108,6 +1109,83 @@ input[type='checkbox']:not(.switch) {
 .subtable thead th {
   height: auto;
   background: transparent;
+}
+
+/* ---- The icon of an application (AppIcon.tsx) ---- */
+
+/* The picture and the letter tile have the same box, so nothing moves when the picture arrives. */
+.app-icon {
+  display: block;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+}
+
+.app-icon-panel {
+  width: 64px;
+  height: 64px;
+}
+
+.app-icon-result {
+  width: 48px;
+  height: 48px;
+}
+
+/* No icon, or not yet: the first letter of the name. */
+.app-icon-none {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 22%;
+  background: var(--neutral-soft);
+  color: var(--text-secondary);
+  font-size: 15px;
+  line-height: 1;
+  font-weight: 600;
+}
+
+.app-icon-none::before {
+  content: attr(data-letter);
+}
+
+.app-icon-panel.app-icon-none {
+  font-size: 28px;
+}
+
+.app-icon-result.app-icon-none {
+  font-size: 22px;
+}
+
+/* An icon and the text it belongs to, on one line. The text keeps its own way of breaking. */
+.with-icon {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.with-icon > :not(.app-icon) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.with-icon-text {
+  display: block;
+}
+
+.panel-title,
+.scan-title,
+.result .with-icon {
+  gap: 12px;
+}
+
+.result .with-icon {
+  align-self: stretch;
+}
+
+.panel-title h2 {
+  overflow-wrap: anywhere;
 }
 
 /* ---- Applications: the detail panel ---- */
@@ -1301,7 +1379,7 @@ input[type='checkbox']:not(.switch) {
   line-height: 18px;
 }
 
-.scan-heading {
+.scan-title {
   margin-bottom: 16px;
 }
 
@@ -1835,7 +1913,7 @@ input[type='checkbox']:not(.switch) {
   }
 
   .col-app {
-    width: 128px;
+    width: 172px;
   }
 
   /*
@@ -1851,7 +1929,7 @@ input[type='checkbox']:not(.switch) {
   }
 
   .table.wide {
-    min-width: 560px;
+    min-width: 600px;
   }
 
   .toolbar {

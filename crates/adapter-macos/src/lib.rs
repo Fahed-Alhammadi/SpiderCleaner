@@ -12,6 +12,7 @@
 //!   on every system and is tested in debug builds with a made-up `MacSystem` and sandbox
 //!   folders.
 //! - [`info`]: reads a bundle's `Info.plist`.
+//! - [`icon`]: picks one size out of the icon the system hands out and turns it into pixels.
 //! - [`queries`]: the plain parts of the questions to the system: how `pkgutil` is asked and
 //!   read, how Homebrew's casks are found, what an error of the Trash means.
 //! - [`deny`]: what is never offered, as data.
@@ -48,6 +49,7 @@ use {objc2 as _, objc2_app_kit as _, objc2_foundation as _, rustix as _};
 
 pub mod adapter;
 pub mod deny;
+pub mod icon;
 pub mod info;
 pub mod ports;
 pub mod queries;

@@ -3,8 +3,9 @@
 //! It opens `/Applications` and `~/Applications` with `FsRoot::open_real` and implements
 //! [`MacSystem`] over the system's own interfaces: the list of running applications
 //! (`NSWorkspace`), the receipts of installer packages (`pkgutil`), Homebrew's folder of casks,
-//! and the move to the Trash (`NSFileManager`). No decision is made here: every rule is in
-//! `adapter`, and every part that is plain code is in `queries`, where it is tested.
+//! the icon of a bundle (`NSWorkspace`) and the move to the Trash (`NSFileManager`). No decision
+//! is made here: every rule is in `adapter`, and every part that is plain code is in `queries`
+//! and `icon`, where it is tested.
 //!
 //! **This file has run on a hosted test Mac (first on 2026-12-25) and, inside the released
 //! app, on one Mac in daily use** (the author's test by hand of version 0.1.0:
@@ -31,16 +32,17 @@
 
 use crate::adapter::MacAdapter;
 use crate::ports::{AppFolder, BundlePlace, MacRoots, MacSystem, RunningApp, TrashError};
-use crate::queries;
+use crate::{icon, queries};
+use objc2::AnyThread as _;
 use objc2::rc::{Retained, autoreleasepool};
-use objc2_app_kit::NSWorkspace;
+use objc2_app_kit::{NSImage, NSTIFFCompression, NSWorkspace};
 use objc2_foundation::{NSFileManager, NSString, NSURL};
 use spidercleaner_core::{Clock, FileIdentity, MutationPermit, ObjectKind, PermitScope, RelPath};
 use spidercleaner_fsops::{FsError, FsRoot, RootMode};
 use spidercleaner_platform::system::RealCommandRunner;
 use spidercleaner_platform::{PlatformAdapter, PlatformError, QueryError};
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard};
 
 /// The folder of applications for all users.
 pub const APPLICATIONS: &str = "/Applications";
@@ -84,6 +86,7 @@ pub fn open(
         applications: applications.clone(),
         user_applications: user_applications.clone(),
         caskroom,
+        one_icon_at_a_time: Mutex::new(()),
     };
     let roots = MacRoots {
         home,
@@ -94,6 +97,9 @@ pub fn open(
     let adapter = MacAdapter::new(roots, RelPath::root(), Arc::new(system), clock)?;
     Ok(Arc::new(adapter))
 }
+
+/// So many sizes of one icon are drawn at most, when the ones before gave no picture.
+const ICON_TRIES: usize = 3;
 
 enum Caskroom {
     /// No Homebrew on this Mac.
@@ -108,9 +114,24 @@ struct RealMacSystem {
     applications: Option<Arc<FsRoot>>,
     user_applications: Option<Arc<FsRoot>>,
     caskroom: Caskroom,
+    /// Held while AppKit is asked for an icon, so that one icon is read at a time.
+    ///
+    /// Why: the window asks for several icons at once, each on its own thread. The system
+    /// hands out picture representations that it shares between the icons of many
+    /// applications, and those are not known to be safe on several threads. The lock is for
+    /// the AppKit calls of [`MacSystem::icon_rgba`] only. Nothing else of the adapter runs
+    /// while it is held, and no other lock is taken inside it.
+    one_icon_at_a_time: Mutex<()>,
 }
 
 impl RealMacSystem {
+    fn one_icon_at_a_time(&self) -> MutexGuard<'_, ()> {
+        // The lock guards no data, so a thread that panicked while holding it broke nothing.
+        self.one_icon_at_a_time
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+    }
+
     fn folder(&self, folder: AppFolder) -> Option<&Arc<FsRoot>> {
         match folder {
             AppFolder::System => self.applications.as_ref(),
@@ -170,6 +191,63 @@ impl MacSystem for RealMacSystem {
                     )
                 })
                 .collect())
+        })
+    }
+
+    fn icon_rgba(&self, place: &BundlePlace, pixels: u32) -> Option<(u32, u32, Vec<u8>)> {
+        let root = self.folder(place.folder)?;
+        if !queries::is_bundle_place(&place.path) {
+            return None;
+        }
+        // Only for a folder that is there now. For a path with nothing at it the system would
+        // answer with its picture for an unknown file.
+        match root.stat(&place.path) {
+            Ok(stat) if stat.kind == ObjectKind::Directory => {}
+            _ => return None,
+        }
+        let path = root.display_path(&place.path);
+        let path = path.to_str()?;
+        // The system reads the icon the bundle names, or takes its general one. It runs nothing
+        // from the bundle and writes nothing.
+        autoreleasepool(|_| {
+            // The lock is taken for each group of AppKit calls and let go before the bytes
+            // are decoded, which is plain code and may run on several threads.
+            let (sizes, pixel_sizes) = {
+                let _one = self.one_icon_at_a_time();
+                let image = NSWorkspace::sharedWorkspace().iconForFile(&NSString::from_str(path));
+                // The icon has many sizes, up to 2048 pixels. Only one is drawn: a picture
+                // that holds that size alone is written as a TIFF, not compressed, so that
+                // plain code can read it. The system's own picture is not changed by this.
+                let sizes = image.representations().to_vec();
+                let pixel_sizes: Vec<(u32, u32)> = sizes
+                    .iter()
+                    .map(|size| {
+                        let side = |pixels: isize| u32::try_from(pixels).unwrap_or(0);
+                        (side(size.pixelsWide()), side(size.pixelsHigh()))
+                    })
+                    .collect();
+                (sizes, pixel_sizes)
+            };
+            icon::order(&pixel_sizes, pixels)
+                .into_iter()
+                .take(ICON_TRIES)
+                .find_map(|index| {
+                    let size = sizes.get(index)?;
+                    let tiff: Vec<u8> = {
+                        let _one = self.one_icon_at_a_time();
+                        let one = NSImage::initWithSize(NSImage::alloc(), size.size());
+                        one.addRepresentation(size);
+                        let data = one.TIFFRepresentationUsingCompression_factor(
+                            NSTIFFCompression::None,
+                            0.0,
+                        )?;
+                        if data.len() > icon::TIFF_MAX_BYTES {
+                            return None;
+                        }
+                        data.to_vec()
+                    };
+                    icon::from_tiff(&tiff, pixels)
+                })
         })
     }
 

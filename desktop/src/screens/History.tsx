@@ -1,5 +1,6 @@
 import { Fragment, useState } from 'react'
 import { ChevronDown, ChevronRight, History as HistoryIcon } from 'lucide-react'
+import { AppIcon } from '../AppIcon'
 import { useLoad, type Core } from '../core'
 import { formatDateTime, isoTime } from '../format'
 import { SKIP_REASONS, type HistoryAction, type JobId, type SkipReason } from '../ipc'
@@ -92,7 +93,10 @@ export function History({ core, tick }: { core: Core; tick: number }) {
                         <td>{kind}</td>
                         <td>
                           {job.app ? (
-                            (job.app.name ?? <PathText>{job.app.key.id}</PathText>)
+                            <span className="with-icon">
+                              <AppIcon app={job.app.key} name={job.app.name ?? job.app.key.id} size="row" />
+                              <span className="with-icon-text">{job.app.name ?? <PathText>{job.app.key.id}</PathText>}</span>
+                            </span>
                           ) : (
                             <span className="muted">{t.history.noApp}</span>
                           )}

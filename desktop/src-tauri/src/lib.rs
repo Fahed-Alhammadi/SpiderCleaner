@@ -36,6 +36,7 @@ pub mod core_state;
 mod debug_deps;
 pub mod dto;
 pub mod events;
+pub mod icons;
 mod menu;
 pub mod observer;
 pub mod sample;
@@ -151,6 +152,7 @@ fn wire<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
             commands::list_recovery,
             commands::list_history,
             commands::app_detail,
+            commands::app_icon,
             commands::plan_uninstall,
             commands::scan_leftovers,
             commands::plan_cleanup,
@@ -485,6 +487,26 @@ mod tests {
         assert_eq!(directive("connect-src"), ["ipc:", "http://ipc.localhost"]);
         for loose in ["unsafe-inline", "unsafe-eval", "*", "https:", "data:"] {
             assert!(!csp.contains(loose), "{loose}");
+        }
+        // Pictures: the app's own files, and the icons of applications, which the page holds
+        // as `blob:` addresses it made from the bytes of `app_icon`. The same in a
+        // development run. No picture from the network, and none written into the page.
+        assert_eq!(directive("img-src"), ["'self'", "blob:"]);
+        let dev = config()["app"]["security"]["devCsp"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let pictures: Vec<&str> = dev
+            .split(';')
+            .map(str::trim)
+            .filter(|d| d.starts_with("img-src"))
+            .collect();
+        assert_eq!(pictures, ["img-src 'self' blob:"]);
+        for policy in [&csp, &dev] {
+            assert_eq!(policy.matches("blob:").count(), 1);
+            for loose in ["data:", "https:", "http://*", "filesystem:"] {
+                assert!(!policy.contains(loose), "{loose}");
+            }
         }
     }
 

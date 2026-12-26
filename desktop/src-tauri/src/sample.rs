@@ -466,6 +466,80 @@ mod tests {
         assert_eq!(actual, written);
     }
 
+    /// The icon of every sample application on every system, as the window gets it: the text
+    /// of the drawing, `null` for the one without an icon, and the word "self" for
+    /// SpiderCleaner, whose icon is the one the app carries.
+    fn sample_icons() -> serde_json::Value {
+        use spidercleaner_platform::IconFormat;
+
+        let mut all = serde_json::Map::new();
+        for platform in Platform::ALL {
+            let (_tmp, dir) = data_dir();
+            let system = open_on(&dev(), &dir, EnginePorts::system(), platform).unwrap();
+            let mut by_id = serde_json::Map::new();
+            for app in system.engine.inventory().unwrap().apps {
+                let icon = if crate::icons::is_own(&app.key) {
+                    serde_json::json!("self")
+                } else {
+                    match system.adapter.icon(&app.key).unwrap() {
+                        Some(icon) => {
+                            assert_eq!(icon.format(), IconFormat::Svg, "{}", app.name);
+                            serde_json::json!(std::str::from_utf8(icon.bytes()).unwrap())
+                        }
+                        None => serde_json::Value::Null,
+                    }
+                };
+                // One identifier, one row: the stand-in looks an icon up by it.
+                let before = by_id.insert(app.key.id.to_string(), icon);
+                assert!(before.is_none(), "{platform:?}: {} twice", app.key.id);
+            }
+            let name = serde_json::to_value(platform).unwrap();
+            all.insert(name.as_str().unwrap().to_owned(), by_id.into());
+        }
+        all.into()
+    }
+
+    /// The stand-in of the web interface shows the icons written in
+    /// `desktop/contract/icons.json`. This test holds that file to what the sample system
+    /// really answers. After a change of the sample system or of its drawings, write the file
+    /// again: run this test with `SPIDERCLEANER_WRITE_ICON_CONTRACT` set to a file name and
+    /// copy that file to `desktop/contract/icons.json`.
+    #[test]
+    fn the_stand_in_of_the_web_interface_shows_the_icons_of_the_sample_system() {
+        let actual = sample_icons();
+        if let Some(file) = std::env::var_os("SPIDERCLEANER_WRITE_ICON_CONTRACT") {
+            let mut text = serde_json::to_string_pretty(&actual).unwrap();
+            text.push('\n');
+            fs::write(file, text).unwrap();
+            return;
+        }
+        for (platform, without) in [
+            ("macos", "com.example.maplewick.printdriver"),
+            ("linux", "maplewick-printdriver"),
+            ("windows", "{91D3E6B7-0A5C-4C28-8F4E-D7B2A6193E05}"),
+        ] {
+            let icons = actual[platform].as_object().unwrap();
+            assert!(icons.len() >= 12, "{platform}");
+            // One without an icon, one that is SpiderCleaner, a drawing for every other.
+            let none: Vec<&String> = icons
+                .iter()
+                .filter(|(_, i)| i.is_null())
+                .map(|(id, _)| id)
+                .collect();
+            assert_eq!(none, [without], "{platform}");
+            let own = icons.values().filter(|icon| *icon == "self").count();
+            assert_eq!(own, 1, "{platform}");
+            let drawn = icons
+                .values()
+                .filter(|icon| icon.as_str().is_some_and(|text| text.starts_with("<svg ")))
+                .count();
+            assert_eq!(drawn, icons.len() - 2, "{platform}");
+        }
+        let written: serde_json::Value =
+            serde_json::from_str(include_str!("../../contract/icons.json")).unwrap();
+        assert_eq!(actual, written);
+    }
+
     fn sandbox_like(dir: &Path) {
         fs::create_dir_all(dir.join("home")).unwrap();
         fs::write(dir.join(MARKER), format!("{MARKER_LINE}\n")).unwrap();

@@ -3,7 +3,7 @@
 //! system that has folders the way unix has them.
 #![cfg(unix)]
 
-use spidercleaner_adapter_linux::{LinuxAdapter, LinuxPorts, ToolPaths};
+use spidercleaner_adapter_linux::{IconFiles, LinuxAdapter, LinuxPorts, ToolPaths, icons};
 use spidercleaner_core::{
     AppId, AppKey, AppRecord, BlockReason, BuildSafety, CancelToken, DEV_IDENTIFIER, InstallSource,
     MutationPermit, NativeOutcome, PLAN_TTL_MS, Platform, RelPath, Scope,
@@ -12,8 +12,10 @@ use spidercleaner_fsops::FsRoot;
 use spidercleaner_platform::scripted::{Call, ScriptedRunner, TestClock};
 use spidercleaner_platform::{
     AdapterKind, CommandEnd, CommandError, CommandOutput, CommandRunner, CommandSpec, Elevation,
-    PlatformAdapter, PlatformError, QueryError, ReadOnlyReason, UninstallMethod, UninstallOptions,
+    ICON_MAX_BYTES, IconFormat, PlatformAdapter, PlatformError, QueryError, ReadOnlyReason,
+    UninstallMethod, UninstallOptions,
 };
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -111,10 +113,29 @@ impl CommandRunner for Runner {
     }
 }
 
+/// Made-up icon files: a path and what is in it. Nothing is read from a disk. It hands out
+/// the whole content whatever `max` says, so the tests see that the logic itself checks the
+/// size, and it writes down every path it was asked for.
+#[derive(Default)]
+struct FakeIcons {
+    files: Mutex<HashMap<String, Vec<u8>>>,
+    asked: Mutex<Vec<(String, usize)>>,
+}
+
+impl IconFiles for FakeIcons {
+    fn read(&self, path: &str, max: usize) -> Option<Vec<u8>> {
+        self.asked.lock().unwrap().push((path.to_owned(), max));
+        self.files.lock().unwrap().get(path).cloned()
+    }
+}
+
 /// A made-up Linux: a home folder, a folder of desktop files, and scripted tools.
 struct World {
     _home_dir: tempfile::TempDir,
     desktop_dir: tempfile::TempDir,
+    /// The home folder as the adapter writes it.
+    home_text: String,
+    icons: Arc<FakeIcons>,
     runner: Arc<Runner>,
     clock: Arc<TestClock>,
     adapter: LinuxAdapter,
@@ -127,10 +148,20 @@ impl World {
     }
 
     fn build(with_desktop_root: bool) -> Self {
+        Self::build_with(with_desktop_root, true)
+    }
+
+    fn build_with(with_desktop_root: bool, with_icons: bool) -> Self {
+        let icons = Arc::new(FakeIcons::default());
         let permit = BuildSafety::current(DEV_IDENTIFIER).sandbox_permit();
         let home_dir = tempfile::tempdir().unwrap();
         let desktop_dir = tempfile::tempdir().unwrap();
         let home = Arc::new(FsRoot::create_sandbox(home_dir.path(), &permit).unwrap());
+        let home_text = home
+            .display_path(&RelPath::root())
+            .to_str()
+            .unwrap()
+            .to_owned();
         let desktop = Arc::new(FsRoot::create_sandbox(desktop_dir.path(), &permit).unwrap());
         let runner = Arc::new(Runner::default());
         let clock = Arc::new(TestClock::at(1_000_000));
@@ -140,6 +171,7 @@ impl World {
             runner: Arc::clone(&runner) as Arc<dyn CommandRunner>,
             tools: ToolPaths::standard(),
             user_env: vec![("HOME".to_owned(), "/home/sam".to_owned())],
+            icons: with_icons.then(|| Arc::clone(&icons) as Arc<dyn IconFiles>),
         };
         let adapter = LinuxAdapter::new(
             ports,
@@ -150,6 +182,8 @@ impl World {
         Self {
             _home_dir: home_dir,
             desktop_dir,
+            home_text,
+            icons,
             runner,
             clock,
             adapter,
@@ -214,6 +248,30 @@ impl World {
         self.desktop("link.desktop", "[Desktop Entry]\nType=Link\nName=A Link\n");
         self.desktop("noname.desktop", "[Desktop Entry]\nType=Application\n");
         self
+    }
+
+    /// A desktop file of a shown application with this `Icon=` line.
+    fn desktop_with_icon(&self, file: &str, icon: &str) {
+        self.desktop(
+            file,
+            &format!("[Desktop Entry]\nType=Application\nName=Named\nIcon={icon}\n"),
+        );
+    }
+
+    fn icon_file(&self, path: &str, content: &[u8]) {
+        self.icons
+            .files
+            .lock()
+            .unwrap()
+            .insert(path.to_owned(), content.to_vec());
+    }
+
+    /// Every path the adapter asked the icon files for, in order.
+    fn asked_icons(&self) -> Vec<String> {
+        let asked = self.icons.asked.lock().unwrap();
+        // Never more than the limit of one icon is asked for.
+        assert!(asked.iter().all(|(_, max)| *max == ICON_MAX_BYTES));
+        asked.iter().map(|(path, _)| path.clone()).collect()
     }
 
     fn calls(&self) -> Vec<Call> {
@@ -2120,6 +2178,7 @@ fn a_tool_must_be_named_by_an_absolute_path() {
         runner: Arc::new(ScriptedRunner::new()),
         tools,
         user_env: Vec::new(),
+        icons: None,
     };
     let made = LinuxAdapter::new(ports, RelPath::root(), Arc::new(TestClock::at(0)));
     assert!(matches!(
@@ -2182,6 +2241,7 @@ fn a_real_root_and_a_sandbox_root_cannot_be_mixed() {
         runner: Arc::new(ScriptedRunner::new()),
         tools: ToolPaths::standard(),
         user_env: Vec::new(),
+        icons: None,
     };
     let made = LinuxAdapter::new(ports, RelPath::root(), Arc::new(TestClock::at(0)));
     assert!(matches!(made, Err(PlatformError::PermitMismatch)));
@@ -2638,4 +2698,282 @@ fn a_snap_tool_that_fails_keeps_a_removed_package_from_being_called_verified() {
         spidercleaner_core::verify_removal(&app, &outcome, &after, 0),
         Err(spidercleaner_core::NotRemoved::InventoryIncomplete)
     );
+}
+
+// ---- the pictures of applications ----
+
+/// Enough of a PNG for the check: its eight signature bytes, a header chunk of 16 x 16
+/// pixels and something after them.
+fn png(mark: &str) -> Vec<u8> {
+    let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
+    bytes.extend_from_slice(
+        b"\x00\x00\x00\x0dIHDR\x00\x00\x00\x10\x00\x00\x00\x10\x08\x06\x00\x00\x00",
+    );
+    bytes.extend_from_slice(mark.as_bytes());
+    bytes
+}
+
+const SVG: &[u8] = b"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1 1\"/>";
+const CALCULATOR_ICONS: &str = "/usr/share/icons/hicolor";
+
+#[test]
+fn the_icon_of_a_package_is_found_by_the_name_in_its_desktop_file() {
+    let world = World::new().usual();
+    world.desktop_with_icon("org.gnome.Calculator.desktop", "org.gnome.Calculator");
+    let wanted = format!("{CALCULATOR_ICONS}/48x48/apps/org.gnome.Calculator.png");
+    world.icon_file(&wanted, &png("48"));
+    world.icon_file(
+        "/usr/share/pixmaps/org.gnome.Calculator.png",
+        &png("pixmap"),
+    );
+    world.adapter.inventory().unwrap();
+    let commands = world.calls().len();
+
+    let icon = world
+        .adapter
+        .icon(&deb("gnome-calculator"))
+        .unwrap()
+        .unwrap();
+    assert_eq!(icon.format(), IconFormat::Png);
+    assert_eq!(icon.bytes(), png("48"));
+    // It asked for the candidates in their order and stopped at the first picture.
+    let all = icons::candidates("org.gnome.Calculator", &world.home_text);
+    assert_eq!(all.len(), 26);
+    let stop = all.iter().position(|path| path == &wanted).unwrap();
+    assert_eq!(world.asked_icons(), all[..=stop]);
+    assert!(all[0].starts_with(&format!("{}/.local/share/icons/", world.home_text)));
+    // No tool was started for it: the name came from the list.
+    assert_eq!(world.calls().len(), commands);
+}
+
+#[test]
+fn the_first_candidate_that_can_be_read_wins() {
+    let world = World::new().usual();
+    world.desktop_with_icon("viewer.desktop", "viewer");
+    world.icon_file(
+        &format!("{CALCULATOR_ICONS}/64x64/apps/viewer.png"),
+        &png("64"),
+    );
+    world.icon_file(
+        &format!("{CALCULATOR_ICONS}/256x256/apps/viewer.png"),
+        &png("256"),
+    );
+    world.icon_file(&format!("{CALCULATOR_ICONS}/scalable/apps/viewer.svg"), SVG);
+    // The user's own icon folder comes before the system's.
+    let own = format!(
+        "{}/.local/share/icons/hicolor/scalable/apps/viewer.svg",
+        world.home_text
+    );
+    world.adapter.inventory().unwrap();
+    let app = deb("viewer:amd64");
+    assert_eq!(
+        world.adapter.icon(&app).unwrap().unwrap().bytes(),
+        png("256")
+    );
+    world.icon_file(&own, SVG);
+    let icon = world.adapter.icon(&app).unwrap().unwrap();
+    assert_eq!(icon.format(), IconFormat::Svg);
+    assert_eq!(icon.bytes(), SVG);
+}
+
+#[test]
+fn a_file_that_is_too_large_or_no_picture_is_passed_over() {
+    let world = World::new().usual();
+    world.desktop_with_icon("viewer.desktop", "viewer");
+    let mut huge = png("huge");
+    huge.resize(ICON_MAX_BYTES + 1, 0);
+    world.icon_file(
+        &format!("{CALCULATOR_ICONS}/128x128/apps/viewer.png"),
+        &huge,
+    );
+    // Named .png, but an old X pixmap, a GIF, nothing, and bytes that are no text.
+    world.icon_file(
+        &format!("{CALCULATOR_ICONS}/256x256/apps/viewer.png"),
+        b"/* XPM */\nstatic char *viewer[] = {};",
+    );
+    world.icon_file(
+        &format!("{CALCULATOR_ICONS}/96x96/apps/viewer.png"),
+        b"GIF89a",
+    );
+    world.icon_file(&format!("{CALCULATOR_ICONS}/64x64/apps/viewer.png"), b"");
+    world.icon_file(
+        &format!("{CALCULATOR_ICONS}/48x48/apps/viewer.png"),
+        &[0xff, 0xfe, 0x00],
+    );
+    world.adapter.inventory().unwrap();
+    let app = deb("viewer:amd64");
+    // Nothing usable anywhere: no picture, and no error.
+    assert_eq!(world.adapter.icon(&app), Ok(None));
+    assert_eq!(world.asked_icons().len(), 26);
+
+    world.icon_file("/usr/share/pixmaps/viewer.png", &png("pixmap"));
+    assert_eq!(
+        world.adapter.icon(&app).unwrap().unwrap().bytes(),
+        png("pixmap")
+    );
+    // A picture of exactly the limit is taken.
+    let mut largest = png("largest");
+    largest.resize(ICON_MAX_BYTES, 0);
+    world.icon_file(
+        &format!("{CALCULATOR_ICONS}/128x128/apps/viewer.png"),
+        &largest,
+    );
+    assert_eq!(
+        world.adapter.icon(&app).unwrap().unwrap().bytes().len(),
+        ICON_MAX_BYTES
+    );
+}
+
+#[test]
+fn a_package_without_an_icon_line_has_no_picture() {
+    let world = World::new().usual();
+    // A file with the name of the package is there, but the desktop file names no icon.
+    world.icon_file("/usr/share/pixmaps/gnome-calculator.png", &png("x"));
+    world.icon_file("/usr/share/pixmaps/org.gnome.Calculator.png", &png("x"));
+    world.adapter.inventory().unwrap();
+    assert_eq!(world.adapter.icon(&deb("gnome-calculator")), Ok(None));
+    assert!(world.asked_icons().is_empty());
+}
+
+#[test]
+fn an_icon_line_that_could_leave_the_icon_folders_reads_nothing() {
+    for refused in [
+        "../x",
+        "a/b",
+        "",
+        "/opt/viewer/viewer.xpm",
+        "..",
+        "/opt/../etc/x.png",
+    ] {
+        let world = World::new().usual();
+        world.desktop_with_icon("viewer.desktop", refused);
+        world.adapter.inventory().unwrap();
+        assert_eq!(
+            world.adapter.icon(&deb("viewer:amd64")),
+            Ok(None),
+            "{refused:?}"
+        );
+        assert!(world.asked_icons().is_empty(), "{refused:?}");
+    }
+}
+
+#[test]
+fn an_icon_line_with_a_path_reads_that_one_file() {
+    let world = World::new().usual();
+    world.desktop_with_icon("viewer.desktop", "/opt/viewer/share/viewer.svg");
+    world.icon_file("/opt/viewer/share/viewer.svg", SVG);
+    world.icon_file("/usr/share/pixmaps/viewer.png", &png("pixmap"));
+    world.adapter.inventory().unwrap();
+    let app = deb("viewer:amd64");
+    assert_eq!(world.adapter.icon(&app).unwrap().unwrap().bytes(), SVG);
+    assert_eq!(world.asked_icons(), ["/opt/viewer/share/viewer.svg"]);
+
+    // The file is gone: no picture, and nothing else is tried.
+    world.icons.files.lock().unwrap().clear();
+    world.icon_file("/usr/share/pixmaps/viewer.png", &png("pixmap"));
+    assert_eq!(world.adapter.icon(&app), Ok(None));
+    assert_eq!(world.asked_icons().len(), 2);
+}
+
+#[test]
+fn a_flatpak_application_is_looked_up_by_its_id() {
+    let world = World::new().usual();
+    let shared = "/var/lib/flatpak/exports/share/icons/hicolor/128x128/apps/org.example.Draw.png";
+    world.icon_file(shared, &png("draw"));
+    world.icon_file(
+        "/var/lib/flatpak/exports/share/icons/hicolor/128x128/apps/org.example.Notes.png",
+        &png("notes for all"),
+    );
+    let own = format!(
+        "{}/.local/share/flatpak/exports/share/icons/hicolor/128x128/apps/org.example.Notes.png",
+        world.home_text
+    );
+    world.icon_file(&own, &png("notes of the user"));
+    world.adapter.inventory().unwrap();
+    let commands = world.calls().len();
+
+    let draw = key(InstallSource::Flatpak, Scope::Machine, "org.example.Draw");
+    assert_eq!(
+        world.adapter.icon(&draw).unwrap().unwrap().bytes(),
+        png("draw")
+    );
+    assert_eq!(world.asked_icons().last().map(String::as_str), Some(shared));
+    // The user's own installation is asked before the one for all users.
+    let notes = flatpak_user("org.example.Notes");
+    assert_eq!(
+        world.adapter.icon(&notes).unwrap().unwrap().bytes(),
+        png("notes of the user")
+    );
+    assert_eq!(world.calls().len(), commands);
+}
+
+#[test]
+fn a_snap_has_no_picture() {
+    let world = World::new().usual();
+    world.icon_file("/usr/share/pixmaps/firefox.png", &png("x"));
+    world.icon_file(
+        "/usr/share/icons/hicolor/128x128/apps/firefox.png",
+        &png("x"),
+    );
+    let list = world.adapter.inventory().unwrap();
+    let firefox = key(InstallSource::Snap, Scope::Machine, "firefox");
+    assert!(list.find(&firefox).is_some());
+    assert_eq!(world.adapter.icon(&firefox), Ok(None));
+    assert!(world.asked_icons().is_empty());
+}
+
+#[test]
+fn without_a_reader_of_icon_files_nothing_has_a_picture() {
+    let world = World::build_with(true, false).usual();
+    world.desktop_with_icon("viewer.desktop", "viewer");
+    world.icon_file("/usr/share/pixmaps/viewer.png", &png("x"));
+    world.adapter.inventory().unwrap();
+    assert_eq!(world.adapter.icon(&deb("viewer:amd64")), Ok(None));
+    assert_eq!(
+        world.adapter.icon(&flatpak_user("org.example.Notes")),
+        Ok(None)
+    );
+    assert!(world.asked_icons().is_empty());
+}
+
+#[test]
+fn only_an_application_of_the_last_list_has_a_picture() {
+    let world = World::new();
+    world
+        .script()
+        .once(DPKG, LIST, ScriptedRunner::ok(USUAL_DPKG))
+        .once(DPKG, OWNERS, ScriptedRunner::ok(USUAL_OWNERS))
+        .once(FLATPAK, FLATPAK_LIST, ScriptedRunner::ok(USUAL_FLATPAK))
+        .once(SNAP, SNAP_LIST, ScriptedRunner::ok(""));
+    let world = world.empty();
+    world.desktop_with_icon("viewer.desktop", "viewer");
+    world.icon_file("/usr/share/pixmaps/viewer.png", &png("x"));
+    world.icon_file("/usr/share/pixmaps/org.example.Notes.png", &png("x"));
+    let viewer = deb("viewer:amd64");
+    let notes = flatpak_user("org.example.Notes");
+
+    // Before any list: nothing is known, and nothing is read or started.
+    assert_eq!(world.adapter.icon(&viewer), Ok(None));
+    assert!(world.asked_icons().is_empty());
+    assert!(world.calls().is_empty());
+
+    world.adapter.inventory().unwrap();
+    assert!(world.adapter.icon(&viewer).unwrap().is_some());
+    assert!(world.adapter.icon(&notes).unwrap().is_some());
+    // An application nobody listed, and a key of another kind with a listed name.
+    assert_eq!(world.adapter.icon(&deb("no-such-package")), Ok(None));
+    assert_eq!(world.adapter.icon(&flatpak_user("viewer")), Ok(None));
+    assert_eq!(
+        world
+            .adapter
+            .icon(&key(InstallSource::Snap, Scope::Machine, "viewer:amd64")),
+        Ok(None)
+    );
+
+    // The next list has neither: both were removed in between. Their files are still there.
+    assert!(world.adapter.inventory().unwrap().apps.is_empty());
+    let asked = world.asked_icons().len();
+    assert_eq!(world.adapter.icon(&viewer), Ok(None));
+    assert_eq!(world.adapter.icon(&notes), Ok(None));
+    assert_eq!(world.asked_icons().len(), asked);
 }

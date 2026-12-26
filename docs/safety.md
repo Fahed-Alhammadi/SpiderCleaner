@@ -292,6 +292,29 @@ Lomiri and COSMIC. The applications of those desktops (a file manager, an editor
 - Passwords and keys in the system's keychain or keyring
 - SpiderCleaner itself and its recovery folder
 
+## Icons are only read
+
+Every application shows its own icon in the window. The confirmation dialogs are the system's own and stay
+text only.
+
+- **Reading an icon changes nothing on disk and runs nothing from the application.** macOS is asked for the
+  picture it shows for the application. On Linux the icon file the desktop file names is read. On Windows
+  the picture is taken out of the file the uninstall entry names (`DisplayIcon`), otherwise out of the
+  uninstaller's own file. That file is opened as data and never started.
+- **A missing icon never hides or blocks anything.** No icon means a tile with the first letter of the name.
+  Snaps show no icon. Neither do MSI products that name no icon, nor Windows entries that are removed through
+  a store command. An icon that cannot be read is never an error, and an uninstall never waits for one.
+- **Only two formats reach the window: PNG and SVG.** A PNG has at most 1024 x 1024 pixels and 256 KiB. An
+  SVG has at most 128 KiB and is screened: no embedded documents, no scripts, no pictures from outside, and
+  only a few repeated parts. The screen is a heuristic, not a proof. An SVG is shown only as a picture,
+  where the web view runs no script and loads nothing from outside. Everything else is "no icon".
+- **A read that does not answer is given up:** after 2 seconds before an uninstall, after 10 seconds in the
+  window.
+- **Icons are kept in memory only:** at most 512, at most 32 MiB. They are never stored and never sent
+  anywhere. After a restart, items of applications that are gone show the letter tile.
+- **Not tested yet:** macOS on a real system. The part that asks macOS has only been compiled. Its real test
+  runs on the GitHub runner with the next push of code. [Features](features.md#icons) says what was tested.
+
 ## You are asked before anything changes
 
 Every step that changes something is confirmed in a dialog of the system, not of the app's own window: an
