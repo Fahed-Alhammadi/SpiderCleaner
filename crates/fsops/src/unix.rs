@@ -6,7 +6,7 @@
 use crate::tree::{self, TreeRecord};
 use crate::{
     FsError, HARD_MAX_DEPTH, MAX_LIST_ENTRIES, ObjectStat, RootMode, SANDBOX_MARKER,
-    SANDBOX_MARKER_LINE, TreeLimits, TreeSnapshot, check_scope,
+    SANDBOX_MARKER_LINE, TreeLimits, TreeMeasure, TreeSnapshot, check_scope,
 };
 use cap_fs_ext::{DirExt, FollowSymlinks, OpenOptionsFollowExt};
 use cap_std::ambient_authority;
@@ -323,6 +323,126 @@ fn snapshot(dir: &Dir, limits: TreeLimits) -> Result<(ObjectStat, TreeSnapshot),
     ))
 }
 
+/// The state of one measuring walk. There is one budget for the whole walk, so what the walk
+/// reads and holds is bounded whatever the shape of the tree.
+struct MeasureWalk {
+    out: TreeMeasure,
+    /// How many names may still be read from listings, over all folders together. A name
+    /// counts when it is read, not when it is measured.
+    left: u64,
+    /// Set when a name was found with the budget used up. Nothing is read after that, in no
+    /// folder.
+    stopped: bool,
+    /// The names that were read from listings so far. At most `max_entries` plus two: the look
+    /// whether the top folder can be listed, and the one name that shows the budget is too
+    /// small.
+    names_read: u64,
+}
+
+/// Adds up what lies in `dir` and below, for display. The steps are those of `snapshot_below`:
+/// names from an opened folder, the status of the object itself, a folder opened without
+/// following and checked by identity. It keeps no record and never fails: whatever it cannot
+/// count ends that branch and makes the answer incomplete.
+///
+/// Memory: the names of a level are not collected. Each name is looked at as it is read, and
+/// only the names of the folders in it are kept until the listing is closed. Every kept name
+/// was paid from the one budget, so all levels together hold at most `max_entries` names.
+fn measure_below(dir: &Dir, dev: u64, depth: u32, limits: TreeLimits, walk: &mut MeasureWalk) {
+    if walk.stopped {
+        return;
+    }
+    let Ok(mut listing) = dir.entries() else {
+        walk.out.complete = false;
+        return;
+    };
+    // Too deep: the level is not read. One name is asked for and dropped, only to tell an
+    // empty folder (which fits every limit, as for a snapshot) from one that holds something.
+    if depth > limits.max_depth.min(HARD_MAX_DEPTH) {
+        if listing.next().is_some() {
+            walk.names_read += 1;
+            walk.out.complete = false;
+            if walk.left == 0 {
+                walk.stopped = true;
+            } else {
+                walk.left -= 1;
+            }
+        }
+        return;
+    }
+    // The folders of this level, entered after its listing is closed.
+    let mut folders: Vec<(OsString, ObjectStat)> = Vec::new();
+    for entry in listing {
+        walk.names_read += 1;
+        // One more name than the budget holds: the tree is larger than the limit. This name
+        // is not counted, and reading ends here and everywhere.
+        if walk.left == 0 {
+            walk.out.complete = false;
+            walk.stopped = true;
+            return;
+        }
+        walk.left -= 1;
+        // The listing broke: what it did not give is not known.
+        let Ok(entry) = entry else {
+            walk.out.complete = false;
+            break;
+        };
+        let name = entry.file_name();
+        drop(entry);
+        // Gone since the listing, or not readable: left out.
+        let Ok(stat) = lstat(dir, &name) else {
+            walk.out.complete = false;
+            continue;
+        };
+        // Something of another volume: not part of this tree's size.
+        if stat.identity.dev != dev {
+            walk.out.complete = false;
+            continue;
+        }
+        walk.out.entries += 1;
+        match stat.kind {
+            ObjectKind::File => walk.out.bytes = walk.out.bytes.saturating_add(stat.size),
+            // A link is one entry and is never followed.
+            ObjectKind::Symlink | ObjectKind::Other => {}
+            ObjectKind::Directory => folders.push((name, stat)),
+        }
+    }
+    for (name, stat) in folders {
+        if walk.stopped {
+            return;
+        }
+        match open_child_dir(dir, &name) {
+            Ok((child, opened)) if opened.identity == stat.identity => {
+                measure_below(&child, dev, depth + 1, limits, walk);
+            }
+            // Closed, gone, or swapped for something else since the look.
+            Ok(_) | Err(_) => walk.out.complete = false,
+        }
+    }
+}
+
+/// Measures the opened folder `dir`. Also says how many names the walk read from listings.
+fn measure(dir: &Dir, limits: TreeLimits) -> Result<(TreeMeasure, u64), FsError> {
+    let top = dir_stat(dir)?;
+    let mut walk = MeasureWalk {
+        out: TreeMeasure {
+            bytes: 0,
+            entries: 0,
+            complete: true,
+        },
+        left: limits.max_entries,
+        stopped: false,
+        names_read: 0,
+    };
+    // A top folder that cannot be listed is an error, as it is for a snapshot. (Some systems
+    // open a folder that may not be read and refuse only the listing.) One name is asked for.
+    if let Some(first) = dir.entries().map_err(|e| map_io("read_dir", &e))?.next() {
+        walk.names_read += 1;
+        first.map_err(|e| map_io("read_dir", &e))?;
+    }
+    measure_below(dir, top.identity.dev, 1, limits, &mut walk);
+    Ok((walk.out, walk.names_read))
+}
+
 /// Removes `name` in `parent` with everything below it. Follows nothing and stays on `dev`.
 fn remove_entry(parent: &Dir, name: &OsStr, dev: u64, depth: u32) -> Result<(), FsError> {
     let stat = lstat(parent, name)?;
@@ -597,6 +717,58 @@ impl FsRoot {
     ) -> Result<TreeSnapshot, FsError> {
         let dir = walk(&self.dir, rel.components())?;
         snapshot(&dir, limits).map(|(_, snap)| snap)
+    }
+
+    /// How large a file or a folder is, for display. A read only: it changes nothing, so it
+    /// takes no permit, and what it returns cannot be used for a plan or a move.
+    ///
+    /// The path to `rel` is walked as for every operation: a link on the way or as the last
+    /// name is `SymlinkInPath`, a missing name `NotFound`, anything that is neither file nor
+    /// folder `NotADirectory`, a folder that cannot be opened or listed its own error. Those
+    /// are the answers of [`snapshot_tree`](Self::snapshot_tree) for a folder. A single file
+    /// gives its length and one entry.
+    ///
+    /// Below the folder nothing is an error. No link is followed: a link counts as one entry
+    /// with no bytes. A folder that is closed or went away, something on another volume, a
+    /// name that cannot be read, and the limits (`limits`, and [`HARD_MAX_DEPTH`]) each end
+    /// their branch, and the answer says `complete: false` with what was counted until then.
+    ///
+    /// `limits.max_entries` is one budget for the whole walk: every name read from a listing
+    /// counts against it when it is read. When it is used up, reading stops in every folder.
+    /// So the walk reads and holds about that many names at most, however wide and deep the
+    /// tree is. A folder below the depth limit is not read.
+    pub fn measure_tree(&self, rel: &RelPath, limits: TreeLimits) -> Result<TreeMeasure, FsError> {
+        self.measure_tree_reading(rel, limits)
+            .map(|(measure, _)| measure)
+    }
+
+    /// [`measure_tree`](Self::measure_tree), and how many names the walk read from listings.
+    /// The tests hold the walk to its budget with that number.
+    fn measure_tree_reading(
+        &self,
+        rel: &RelPath,
+        limits: TreeLimits,
+    ) -> Result<(TreeMeasure, u64), FsError> {
+        let Some((parent, name)) = walk_to_parent(&self.dir, rel)? else {
+            return measure(&self.dir, limits);
+        };
+        let stat = lstat(&parent, name)?;
+        match stat.kind {
+            ObjectKind::File => Ok((
+                TreeMeasure {
+                    bytes: stat.size,
+                    entries: 1,
+                    complete: true,
+                },
+                0,
+            )),
+            ObjectKind::Symlink => Err(FsError::SymlinkInPath),
+            ObjectKind::Other => Err(FsError::NotADirectory),
+            ObjectKind::Directory => {
+                let (dir, _) = open_child_dir(&parent, name)?;
+                measure(&dir, limits)
+            }
+        }
     }
 
     /// What the object is now, in the form a plan records. A folder gets its tree summary.
@@ -1033,6 +1205,9 @@ pub mod hooks {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod measure_tests;
 
 #[cfg(test)]
 mod owner_tests;

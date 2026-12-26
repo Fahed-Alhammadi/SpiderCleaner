@@ -23,11 +23,12 @@ use spidercleaner_core::{
     PlanId, PlanKind, Platform, RelPath, ScanId, SkipReason,
 };
 use spidercleaner_engine::{
-    ActionKind, ActionOutcome, EngineError, EntryState, JobKind, Progress, Reason, RecoveryError,
-    Stage, StartupReport,
+    ActionKind, ActionOutcome, DataMeasure, EngineError, EntryState, JobKind, Progress, Reason,
+    RecoveryError, Stage, StartupReport,
 };
 use spidercleaner_platform::{
-    AccessGap, PlatformError, ReadOnlyReason, UninstallMethod, UninstallOptions, UninstallPreview,
+    AccessGap, AppSize, PlatformError, ReadOnlyReason, UninstallMethod, UninstallOptions,
+    UninstallPreview,
 };
 
 // ---- Names ----------------------------------------------------------------------------------
@@ -44,6 +45,8 @@ pub const COMMANDS: &[&str] = &[
     "list_history",
     "app_detail",
     "app_icon",
+    "app_size",
+    "app_data",
     "plan_uninstall",
     "scan_leftovers",
     "plan_cleanup",
@@ -618,6 +621,115 @@ pub struct AppDetailView {
     pub method: Option<UninstallMethod>,
     /// Where it is installed, as a text for people. Never a path to act on.
     pub location: Option<String>,
+}
+
+/// How large one application is, as its system says or as its files add up. The answer of
+/// `app_size`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppSizeView {
+    /// `null`: not known. The window writes a dash then, never zero.
+    pub bytes: Option<u64>,
+    /// False: `bytes` is a lower bound ("more than"). True when the size is not known.
+    pub complete: bool,
+}
+
+impl AppSizeView {
+    pub const NOT_KNOWN: AppSizeView = AppSizeView {
+        bytes: None,
+        complete: true,
+    };
+}
+
+impl From<Option<AppSize>> for AppSizeView {
+    fn from(size: Option<AppSize>) -> Self {
+        match size {
+            Some(size) => AppSizeView {
+                bytes: Some(size.bytes),
+                complete: size.complete,
+            },
+            None => AppSizeView::NOT_KNOWN,
+        }
+    }
+}
+
+/// What `app_data` can say about one application.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DataState {
+    /// The places were looked at. `places` may be empty: it keeps nothing there.
+    Measured,
+    /// Nothing can be said for this kind of application: no folder would prove by its name
+    /// that it is this application's.
+    Unsupported,
+    /// Not now: a job runs or a confirmation is open, or the same application is being
+    /// measured already.
+    Busy,
+    /// The application is not in the list any more, or could not be looked at.
+    Gone,
+}
+
+/// One folder or file an installed application keeps under its exact identifier. Text and
+/// numbers for showing: no path to act on, no identity, nothing a plan could name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DataPlaceView {
+    pub display_path: String,
+    /// `null`: it is there and was not measured.
+    pub bytes: Option<u64>,
+    pub entries: Option<u64>,
+}
+
+/// "Data it keeps": the answer of `app_data`. For showing only. Nothing in it can be chosen,
+/// planned or moved.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppDataView {
+    pub state: DataState,
+    /// In the engine's order. Empty unless `state` is `measured`.
+    pub places: Vec<DataPlaceView>,
+    /// The known `bytes` of the places added up.
+    pub total_bytes: u64,
+    /// False: `total_bytes` is a lower bound ("more than").
+    pub complete: bool,
+}
+
+impl AppDataView {
+    /// An answer without numbers.
+    pub fn without_places(state: DataState) -> Self {
+        AppDataView {
+            state,
+            places: Vec::new(),
+            total_bytes: 0,
+            complete: true,
+        }
+    }
+}
+
+impl From<DataMeasure> for AppDataView {
+    fn from(measure: DataMeasure) -> Self {
+        if !measure.supported {
+            return AppDataView::without_places(DataState::Unsupported);
+        }
+        let places: Vec<DataPlaceView> = measure
+            .places
+            .into_iter()
+            .map(|place| DataPlaceView {
+                display_path: place.display_path,
+                bytes: place.bytes,
+                entries: place.entries,
+            })
+            .collect();
+        AppDataView {
+            state: DataState::Measured,
+            total_bytes: places
+                .iter()
+                .filter_map(|place| place.bytes)
+                .fold(0, u64::saturating_add),
+            places,
+            complete: measure.complete,
+        }
+    }
 }
 
 /// What the person chose for one uninstall, besides the application. The argument of

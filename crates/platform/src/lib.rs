@@ -86,6 +86,16 @@ pub fn adapter_kinds() -> &'static [AdapterKind] {
     }
 }
 
+/// How much room an installed application takes, as far as the system says or the adapter
+/// could count. For display only: nothing is decided from it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AppSize {
+    /// Bytes. A lower bound when `complete` is false.
+    pub bytes: u64,
+    /// False when a part could not be counted: the window then says "more than".
+    pub complete: bool,
+}
+
 /// What the engine asks of a system.
 pub trait PlatformAdapter: Send + Sync {
     fn kind(&self) -> AdapterKind;
@@ -176,6 +186,15 @@ pub trait PlatformAdapter: Send + Sync {
     /// changes nothing and runs nothing of the application, so it takes no permit. The default
     /// is for an adapter without pictures.
     fn icon(&self, _app: &AppKey) -> Result<Option<AppIcon>, PlatformError> {
+        Ok(None)
+    }
+
+    /// How large `app` is. `Ok(None)` when that is not known, when the system gives a number
+    /// that cannot be right, and when the application is no longer installed: a row without a
+    /// size is never an error, and "not known" is never shown as zero. A read only: it changes
+    /// nothing and runs nothing of the application, so it takes no permit. The default is for
+    /// an adapter without sizes.
+    fn size(&self, _app: &AppKey) -> Result<Option<AppSize>, PlatformError> {
         Ok(None)
     }
 }

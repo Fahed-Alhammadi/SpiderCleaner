@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from '../src/App'
 import { createMockBackend, dpkgRefusal, type MockOptions, type MockPrompt } from '../src/mock/backend'
 import { manySampleApps } from '../src/mock/sample'
+import { formatBytes } from '../src/format'
+import sizesCase from '../contract/sizes.json'
 import { t } from '../src/text'
 
 // jsdom makes no `blob:` address. Each picture gets one that names its kind.
@@ -99,6 +101,75 @@ describe('the flow on the sample backend', () => {
     expect(addresses).toBe(13 + 12)
     expect(new Set(givenBack).size).toBe(12)
     expect(givenBack).not.toContain(calendar)
+  })
+
+  it('shows the size of each sample application in the list, and what the open one keeps in its details', async () => {
+    // What the Rust side answers for the sample system. The numbers are its own: nothing here repeats one.
+    const told = sizesCase.macos as Record<
+      string,
+      { size: { bytes: number | null; complete: boolean }; data: { state: string; places: { displayPath: string; bytes: number | null }[]; totalBytes: number; complete: boolean } }
+    >
+    const wordsOf = ({ bytes, complete }: { bytes: number | null; complete: boolean }) =>
+      bytes === null ? 'Not known' : complete ? formatBytes(bytes) : `more than ${formatBytes(bytes)}`
+    const { backend, container } = start()
+    await screen.findByRole('table', { name: 'Installed applications' })
+    const rowOf = (name: string) => [...container.querySelectorAll('tbody tr')].find((row) => row.querySelector('.cell-title')?.textContent === name)!
+    const sizeOf = (name: string) => rowOf(name).querySelector('td.col-size')!.textContent
+    await waitFor(() => expect([...container.querySelectorAll('tbody td.col-size')].filter((cell) => cell.textContent === '')).toEqual([]))
+    // Every row shows the size of contract/sizes.json, in the words of the Leftovers page.
+    const { apps } = await backend.ipc.listApps()
+    expect(apps).toHaveLength(14)
+    for (const app of apps) {
+      expect(sizeOf(app.name), app.name).toBe(wordsOf(told[app.key.id]!.size))
+    }
+    const notesSize = wordsOf(told['com.example.lumavane.notes']!.size)
+    expect(notesSize).toMatch(/^\d+(\.\d)? [kMG]B$/)
+    expect(sizeOf('Lumavane Notes')).toBe(notesSize)
+    // The one application without a size has the dash, the one that could not be read to the end says so.
+    expect(told['com.example.maplewick.printdriver']!.size.bytes).toBeNull()
+    expect(sizeOf('Maplewick Print Driver')).toBe('Not known')
+    expect(rowOf('Maplewick Print Driver').querySelector('td.col-size .size-none[aria-hidden="true"]')).not.toBeNull()
+    expect(container.querySelectorAll('tbody .size-none')).toHaveLength(1)
+    expect(told['fennick-terminal']!.size.complete).toBe(false)
+    expect(sizeOf('Fennick Terminal')).toMatch(/^more than \d+(\.\d)? [kMG]B$/)
+    expect(container.querySelectorAll('tbody .size-bound')).toHaveLength(1)
+
+    const fact = (label: string) =>
+      [...container.querySelectorAll('.panel .facts dt')].find((term) => term.textContent === label)?.nextElementSibling?.textContent ?? null
+    const places = () => [...container.querySelectorAll('.panel .keeps-places li')].map((row) => [row.querySelector('.path')!.textContent, row.querySelector('.keeps-size')!.textContent])
+    // Lumavane Notes: its size, the sum of what it keeps, and each place.
+    fireEvent.click(screen.getByText('Lumavane Notes'))
+    expect(fact('Size')).toBe(notesSize)
+    const notes = told['com.example.lumavane.notes']!.data
+    expect(notes.state).toBe('measured')
+    expect(notes.places.length).toBeGreaterThan(1)
+    // The sum is a lower bound when a place was not measured, and such a place says so.
+    const sum = wordsOf({ bytes: notes.totalBytes, complete: notes.complete })
+    await waitFor(() => expect(fact('Data it keeps')).toBe(`${sum} in ${notes.places.length} places`))
+    expect(places()).toEqual(notes.places.map((place) => [place.displayPath, place.bytes === null ? 'Not measured' : formatBytes(place.bytes)]))
+    expect(notes.complete).toBe(notes.places.every((place) => place.bytes !== null))
+    expect(container.querySelector('.panel .keeps')!.querySelectorAll('button, input, a')).toHaveLength(0)
+    // A package and a Homebrew cask: the size, or that it is not known, and not a word about data.
+    fireEvent.click(screen.getByText('Maplewick Print Driver'))
+    expect(fact('Size')).toBe('Not known')
+    expect(places()).toEqual([])
+    expect(told['com.example.maplewick.printdriver']!.data.state).toBe('unsupported')
+    fireEvent.click(screen.getByText('Fennick Terminal'))
+    expect(fact('Size')).toBe(wordsOf(told['fennick-terminal']!.size))
+    expect(told['fennick-terminal']!.data.state).toBe('unsupported')
+    await waitFor(() => expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Fennick Terminal'))
+    expect(fact('Data it keeps')).toBeNull()
+    expect(container.querySelector('.panel .keeps')).toBeNull()
+
+    // After its uninstall an application is gone from the list, with its size.
+    await uninstall('Brightmere Calendar')
+    expect(await screen.findByRole('heading', { name: 'Verified removed' })).toBeTruthy()
+    expect(container.querySelector('.panel .keeps')).toBeNull()
+    await waitFor(() => expect(names(container)).not.toContain('Brightmere Calendar'))
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(13)
+    // The others keep their numbers through the new reading of the list.
+    expect(sizeOf('Lumavane Notes')).toBe(notesSize)
+    expect(await backend.ipc.appSize(apps.find((app) => app.name === 'Brightmere Calendar')!.key)).toEqual({ bytes: null, complete: true })
   })
 
   it('keeps the picture on the result page of an uninstall that failed', async () => {

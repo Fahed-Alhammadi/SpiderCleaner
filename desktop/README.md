@@ -145,7 +145,12 @@ The screens are in `src/screens/`, the shell in `src/App.tsx`. Three rules hold 
 `src/mock/` answers: made-up applications in memory, the whole flow from uninstall to restore, and the browser's
 confirm box in place of the native dialog. It changes nothing on the computer. The sample applications have
 made-up icons (`contract/icons.json`, which a test of the Rust side writes); one has none and shows the tile
-with its first letter. Options go into the address:
+with its first letter. Their sizes and their "Data it keeps" come from `contract/sizes.json`: what the commands
+`app_size` and `app_data` answer for the sample system. One sample has no size and one says "more than". A
+test of the Rust side writes that file too. After a change of the sample system write it again: run the test
+`the_stand_in_of_the_web_interface_shows_the_sizes_of_the_sample_system` (`src-tauri/src/sample.rs`) with
+`SPIDERCLEANER_WRITE_SIZE_CONTRACT` set to a file name, and copy that file to `contract/sizes.json`. The
+stand-ins for a real system have their own sizes in `src/mock/sample.ts`. Options go into the address:
 
 | Address | Shows |
 |---|---|

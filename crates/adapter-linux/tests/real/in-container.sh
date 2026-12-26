@@ -85,7 +85,9 @@ PRERM
     dpkg-deb --build --root-owner-group "$dir" "$WORK/$name.deb" >/dev/null
 }
 
-build spidercleaner-dummy-notes 1.2.3 "Dummy Notes" "" conf "" icon
+# The notes name their size, as real packages do (dpkg-deb adds none by itself): the test
+# compares what the adapter says with this line. The other dummies name none.
+build spidercleaner-dummy-notes 1.2.3 "Dummy Notes" "Installed-Size: 42" conf "" icon
 build spidercleaner-dummy-addon 0.5 "Dummy Addon" "Depends: spidercleaner-dummy-notes"
 build spidercleaner-dummy-solo 2.0-1 "Dummy Solo" "" conf
 build spidercleaner-dummy-paint 3.1 "Dummy Paint" ""

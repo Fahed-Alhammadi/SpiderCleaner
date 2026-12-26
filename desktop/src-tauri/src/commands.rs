@@ -12,8 +12,8 @@
 use crate::about;
 use crate::core_state::AppCore;
 use crate::dto::{
-    AboutDocument, AboutInfo, AccessGapId, AppDetailView, AppStateView, AppsView,
-    ConfirmedStateView, DocumentId, ErrorCode, HistoryView, IpcError, LinkId, PlanView,
+    AboutDocument, AboutInfo, AccessGapId, AppDataView, AppDetailView, AppSizeView, AppStateView,
+    AppsView, ConfirmedStateView, DocumentId, ErrorCode, HistoryView, IpcError, LinkId, PlanView,
     RecoveryView, RemovalsView, RunOutcomeView, ScanView, Settings, SettingsChange,
     UninstallChoice, UpdateStateView,
 };
@@ -103,6 +103,23 @@ pub async fn app_icon(
     Ok(tauri::ipc::Response::new(
         icon.map(|icon| icon.bytes().to_vec()).unwrap_or_default(),
     ))
+}
+
+/// How large one application is: `bytes` and whether that is all of it. `bytes: null` means
+/// "not known", and so does every failure to read a size. Reads only.
+#[tauri::command]
+pub async fn app_size(core: State<'_, Arc<AppCore>>, app: AppKey) -> Result<AppSizeView, IpcError> {
+    let core = Arc::clone(core.inner());
+    blocking(move || Ok(core.size(&app))).await
+}
+
+/// "Data it keeps": the folders an installed application keeps under its exact identifier,
+/// with their sizes. For showing only. Never an error: "busy" while a job runs, "gone" for
+/// an application that is not listed. Reads only.
+#[tauri::command]
+pub async fn app_data(core: State<'_, Arc<AppCore>>, app: AppKey) -> Result<AppDataView, IpcError> {
+    let core = Arc::clone(core.inner());
+    blocking(move || Ok(core.data(&app))).await
 }
 
 // ---- plans ----
@@ -906,6 +923,165 @@ mod tests {
     }
 
     #[test]
+    fn a_size_and_the_data_come_through_the_ipc_in_the_shape_of_the_contract() {
+        let ipc = ipc(true);
+        let calendar = ipc.calendar();
+        let size = ipc.call("app_size", json!({"app": calendar})).unwrap();
+        assert_eq!(size, json!({"bytes": 58_139_604, "complete": true}));
+        assert_eq!(ipc.core.size_reads(), 1);
+        // The same again, from memory.
+        assert_eq!(
+            ipc.call("app_size", json!({"app": calendar})).unwrap(),
+            size
+        );
+        assert_eq!(ipc.core.size_reads(), 1);
+
+        let apps = ipc.call("list_apps", json!({})).unwrap();
+        let key_of = |name: &str| {
+            apps["apps"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|app| app["name"] == name)
+                .unwrap()["key"]
+                .clone()
+        };
+        // "More than", and "not known": answers, not errors.
+        assert_eq!(
+            ipc.call("app_size", json!({"app": key_of("Fennick Terminal")}))
+                .unwrap(),
+            json!({"bytes": 71_556_283, "complete": false})
+        );
+        let not_known = json!({"bytes": null, "complete": true});
+        assert_eq!(
+            ipc.call("app_size", json!({"app": key_of("Maplewick Print Driver")}))
+                .unwrap(),
+            not_known
+        );
+        let mut unknown = calendar.clone();
+        unknown["id"] = json!("com.example.not-installed");
+        assert_eq!(
+            ipc.call("app_size", json!({"app": unknown})).unwrap(),
+            not_known
+        );
+
+        // The data it keeps: the four fields, whatever the state.
+        let data = ipc.call("app_data", json!({"app": calendar})).unwrap();
+        let fields: Vec<&String> = data.as_object().unwrap().keys().collect();
+        assert_eq!(fields, ["complete", "places", "state", "totalBytes"]);
+        if cfg!(windows) {
+            assert_eq!(
+                data,
+                json!({"state": "unsupported", "places": [], "totalBytes": 0, "complete": true})
+            );
+        } else {
+            assert_eq!(data["state"], "measured");
+            let places = data["places"].as_array().unwrap();
+            assert!(!places.is_empty());
+            let mut total = 0;
+            let mut not_measured = 0;
+            for place in places {
+                let fields: Vec<&String> = place.as_object().unwrap().keys().collect();
+                assert_eq!(fields, ["bytes", "displayPath", "entries"]);
+                let path = place["displayPath"].as_str().unwrap();
+                assert!(path.starts_with('~'));
+                // A container of macOS is named and never opened: both numbers are null.
+                // Every other place has both.
+                if path.starts_with("~/Library/Containers/") {
+                    assert!(place["bytes"].is_null() && place["entries"].is_null());
+                    not_measured += 1;
+                } else {
+                    assert!(place["entries"].is_u64());
+                    total += place["bytes"].as_u64().unwrap();
+                }
+            }
+            assert_eq!(data["totalBytes"], json!(total));
+            assert_eq!(not_measured, usize::from(cfg!(target_os = "macos")));
+            assert_eq!(data["complete"], json!(not_measured == 0));
+        }
+        // No path below the root, no identity and no identifier of a candidate leaves Rust.
+        let text = data.to_string();
+        for field in [
+            "\"path\"",
+            "\"id\"",
+            "\"ino\"",
+            "\"dev\"",
+            "fingerprint",
+            "place\":",
+        ] {
+            assert!(!text.contains(field), "{field}");
+        }
+        let gone = json!({"state": "gone", "places": [], "totalBytes": 0, "complete": true});
+        assert_eq!(ipc.call("app_data", json!({"app": unknown})).unwrap(), gone);
+
+        // After the uninstall: no size, and nothing said about its data.
+        let plan = ipc
+            .call("plan_uninstall", json!({"app": calendar}))
+            .unwrap();
+        ipc.call("run_plan", json!({"plan": plan["id"]})).unwrap();
+        assert_eq!(
+            ipc.call("app_size", json!({"app": calendar})).unwrap(),
+            not_known
+        );
+        assert_eq!(
+            ipc.call("app_data", json!({"app": calendar})).unwrap(),
+            gone
+        );
+        // An argument that is not a key is refused before the state is asked.
+        let (sizes, datas) = (ipc.core.size_reads(), ipc.core.data_reads());
+        for command in ["app_size", "app_data"] {
+            for bad in [json!({"app": "/Applications/X.app"}), json!({"path": "/x"})] {
+                assert!(ipc.invoke(command, bad).unwrap_err().is_string());
+            }
+        }
+        assert_eq!(
+            (ipc.core.size_reads(), ipc.core.data_reads()),
+            (sizes, datas)
+        );
+        // Measuring asked nobody anything but the one uninstall.
+        assert_eq!(ipc.consent.count(), 1);
+    }
+
+    /// What this proves: a key of the right shape whose identifier is a path is taken as an
+    /// identifier. The adapter and the engine look it up among the applications they know and
+    /// find none: "not known" and "gone". What it does not prove: that the adapter of a real
+    /// system opens no file for such a key. Each real adapter has its own tests for that.
+    #[test]
+    fn a_key_whose_identifier_is_a_path_has_no_size_and_no_data() {
+        let ipc = ipc(true);
+        let calendar = ipc.calendar();
+        let not_known = json!({"bytes": null, "complete": true});
+        let gone = json!({"state": "gone", "places": [], "totalBytes": 0, "complete": true});
+        let mut asked = 0;
+        for source in spidercleaner_core::InstallSource::ALL {
+            for scope in ["current-user", "machine"] {
+                for id in ["/etc/passwd", "C:\\Windows\\win.ini", "../../x"] {
+                    let key = json!({"source": source, "scope": scope, "id": id});
+                    let parsed: AppKey = serde_json::from_value(key.clone()).unwrap();
+                    assert_eq!(parsed.id.as_str(), id);
+                    let size = ipc.call("app_size", json!({"app": key})).unwrap();
+                    assert_eq!(size, not_known, "{source:?} {scope} {id}");
+                    let data = ipc.call("app_data", json!({"app": key})).unwrap();
+                    assert_eq!(data, gone, "{source:?} {scope} {id}");
+                    // Each reached the adapter and the engine once, and was not kept.
+                    asked += 1;
+                    assert_eq!(ipc.core.size_reads(), asked, "{source:?} {scope} {id}");
+                    assert_eq!(ipc.core.data_reads(), asked, "{source:?} {scope} {id}");
+                }
+            }
+        }
+        assert_eq!(asked, 9 * 2 * 3);
+        // What is known still answers, and nobody was asked anything.
+        assert!(ipc.call("app_size", json!({"app": calendar})).unwrap()["bytes"].is_u64());
+        assert_ne!(
+            ipc.call("app_data", json!({"app": calendar})).unwrap()["state"],
+            "gone"
+        );
+        assert_eq!(ipc.consent.count(), 0);
+        assert!(ipc.core.waiting_plans().is_empty());
+    }
+
+    #[test]
     fn a_refusal_is_the_error_of_the_contract() {
         let ipc = ipc(true);
         assert_eq!(
@@ -1115,6 +1291,8 @@ mod tests {
                 ("list_history", "limit", "u32"),
                 ("app_detail", "app", "AppKey"),
                 ("app_icon", "app", "AppKey"),
+                ("app_size", "app", "AppKey"),
+                ("app_data", "app", "AppKey"),
                 ("plan_uninstall", "app", "AppKey"),
                 ("plan_uninstall", "options", "Option<UninstallChoice>"),
                 ("scan_leftovers", "removal", "JobId"),

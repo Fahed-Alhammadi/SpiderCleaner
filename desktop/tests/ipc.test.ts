@@ -64,6 +64,29 @@ describe('ipc', () => {
     await expect(ipc.appIcon({ source: 'deb', scope: 'machine', id: 'x' })).rejects.toBe('app_icon not allowed')
   })
 
+  it('asks for a size and for the data an application keeps by its key, and hands the answer on as it is', async () => {
+    const key = { source: 'app-bundle', scope: 'current-user', id: 'com.example.lumavane.notes' } as const
+    const size = { bytes: 148312774, complete: true }
+    invoke.mockResolvedValue(size)
+    await expect(ipc.appSize(key)).resolves.toEqual(size)
+    const data = { state: 'busy', places: [], totalBytes: 0, complete: true }
+    invoke.mockResolvedValue(data)
+    await expect(ipc.appData(key)).resolves.toEqual(data)
+    expect(invoke.mock.calls).toEqual([
+      ['app_size', { app: key }],
+      ['app_data', { app: key }],
+    ])
+    // A refusal is passed on. The window takes it as "not known" and as nothing to say.
+    invoke.mockRejectedValue('app_size not allowed')
+    await expect(ipc.appSize(key)).rejects.toBe('app_size not allowed')
+    await expect(ipc.appData(key)).rejects.toBe('app_size not allowed')
+  })
+
+  it('has its calls in the order of the commands: the size and the data directly after the icon', () => {
+    const names = Object.keys(ipc)
+    expect(names.slice(names.indexOf('appDetail'), names.indexOf('appDetail') + 5)).toEqual(['appDetail', 'appIcon', 'appSize', 'appData', 'planUninstall'])
+  })
+
   it('calls exactly the commands of the contract, which build.rs declares and the capability grants', async () => {
     const { readFileSync } = await import('node:fs')
     const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')

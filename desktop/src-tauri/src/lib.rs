@@ -41,6 +41,7 @@ mod menu;
 pub mod observer;
 pub mod sample;
 pub mod settings;
+pub mod sizes;
 /// The engine on this computer. Release builds only: a debug build has no such module.
 #[cfg(not(debug_assertions))]
 pub mod system_mode;
@@ -153,6 +154,8 @@ fn wire<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
             commands::list_history,
             commands::app_detail,
             commands::app_icon,
+            commands::app_size,
+            commands::app_data,
             commands::plan_uninstall,
             commands::scan_leftovers,
             commands::plan_cleanup,

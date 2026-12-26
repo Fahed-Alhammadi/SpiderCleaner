@@ -1088,6 +1088,37 @@ fn another_volume_is_never_crossed() {
     assert!(root.snapshot_tree(&rel("here-dir"), limits()).is_ok());
     fs::remove_dir(&link).unwrap();
 
+    // A measure for display leaves the other volume out and says that it did. It is no
+    // error. The mounted folder is not counted, and nothing on its volume is.
+    fs::write(split.join("other/big.bin"), vec![0u8; 100_000]).unwrap();
+    let whole = root.measure_tree(&RelPath::root(), limits()).unwrap();
+    assert!(!whole.complete);
+    // here.txt, here-dir, here-dir/sub and more of this volume.
+    assert!(whole.entries >= 3 && whole.bytes >= 4, "{whole:?}");
+    assert!(whole.bytes < 100_000, "{whole:?}");
+    assert_eq!(
+        root.measure_tree(&rel("priv/items"), limits()),
+        Ok(TreeMeasure {
+            bytes: 0,
+            entries: 0,
+            complete: false
+        })
+    );
+    assert_eq!(
+        root.measure_tree(&rel("here-dir"), limits()),
+        Ok(TreeMeasure {
+            bytes: 0,
+            entries: 1,
+            complete: true
+        })
+    );
+    // Asked for itself, the mounted folder is refused like every link.
+    assert_eq!(
+        root.measure_tree(&rel("other"), limits()).unwrap_err(),
+        FsError::SymlinkInPath
+    );
+    fs::remove_file(split.join("other/big.bin")).unwrap();
+
     // Deleting stops at a mounted folder. It stays mounted, and what is on the other volume
     // stays too (the same volume is mounted in `other`, so the file is read there as well).
     fs::write(split.join("priv/.marker"), b"mine\n").unwrap();

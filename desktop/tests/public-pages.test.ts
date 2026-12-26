@@ -236,8 +236,12 @@ describe('what the pages say about the icons of applications', () => {
       expect(text, name).toMatch(/never stored and never sent anywhere/)
       // The dialogs are the system's own. No page promises an icon there.
       expect(text, name).toMatch(/confirmation dialogs are the system's own and stay text only/)
-      // What was not seen is said.
-      expect(text, name).toMatch(/[Nn]ot tested yet[.:]\*{0,2} macOS on a real system/)
+      // What was not seen is said. The reader of macOS ran on a hosted Mac on 2026-12-26: no page says
+      // any more that it was only compiled.
+      expect(text, name).toMatch(/[Nn]ot tested yet[.:]\*{0,2} [Aa]n application with its own icon file on macOS/)
+      expect(text, name).toMatch(/on a Mac hosted by GitHub \(2026-12-26\)/)
+      expect(text, name).toMatch(/[Tt]he system's general icon/)
+      expect(text, name).not.toMatch(/has only been compiled/)
     }
     const architecture = flat(read('docs', 'architecture.md'))
     expect(architecture).toMatch(/### 13\.27 Icons of applications, as built/)
@@ -249,6 +253,89 @@ describe('what the pages say about the icons of applications', () => {
     const conf = JSON.parse(read('desktop', 'src-tauri', 'tauri.conf.json')) as { app: { security: { csp: string; devCsp: string } } }
     for (const policy of [conf.app.security.csp, conf.app.security.devCsp]) expect(policy).toContain("img-src 'self' blob:;")
     for (const page of [['desktop', 'README.md'], ['docs', 'architecture.md']]) expect(read(...page), page.join('/')).toContain("`img-src 'self' blob:`")
+  })
+})
+
+describe('what the pages say about the sizes of applications', () => {
+  const changelog = read('CHANGELOG.md')
+  const unreleased = changelog.slice(changelog.indexOf('\n## Unreleased\n'), changelog.indexOf('\n## 0.1.0 (2026-12-25)\n'))
+  const pages = [['CHANGELOG.md (Unreleased)', unreleased], ['docs/features.md', read('docs', 'features.md')], ['docs/safety.md', read('docs', 'safety.md')]] as const
+
+  it('the limits are the ones of the code', () => {
+    // One walk: the default limits of fsops, which the macOS adapter and the engine both use.
+    const limits = /impl Default for TreeLimits \{[\s\S]*?\n\}/.exec(read('crates', 'fsops', 'src', 'lib.rs'))?.[0] ?? ''
+    expect(limits).toMatch(/max_entries: 200_000,/)
+    expect(limits).toMatch(/max_depth: 64,/)
+    expect(read('crates', 'adapter-macos', 'src', 'adapter.rs')).toContain('Ok(self.measure(app, TreeLimits::default()))')
+    expect(read('crates', 'engine', 'src', 'engine.rs')).toMatch(/tree_limits: TreeLimits::default\(\),/)
+    // How many run at once, in Rust and in the window, and how many sizes are kept.
+    const gate = read('desktop', 'src-tauri', 'src', 'sizes.rs')
+    expect(gate).toMatch(/pub const MAX_SIZE_MEASUREMENTS: usize = 4;/)
+    expect(gate).toMatch(/pub const MAX_DATA_MEASUREMENTS: usize = 2;/)
+    expect(gate).toMatch(/pub const MAX_KEPT_SIZES: usize = 4096;/)
+    expect(read('desktop', 'src', 'AppSize.tsx')).toMatch(/export const MAX_AT_ONCE = 4\n/)
+    for (const [name, page] of pages) {
+      const text = flat(page)
+      expect(text, name).toMatch(/One walk reads at most 200000 names and goes at most 64 levels deep\./)
+      expect(text, name).toMatch(/Links are never followed, and a walk never leaves its volume\./)
+      expect(text, name).toMatch(/At most four sizes and two measurements of "Data it keeps" run at once\./)
+      expect(text, name).toMatch(/[Ss]izes arrive after the list,\*{0,2} four at a time|Sizes are kept in memory only/)
+    }
+    const architecture = flat(read('docs', 'architecture.md'))
+    expect(architecture).toMatch(/### 13\.28 Sizes of applications, as built/)
+    expect(architecture).toMatch(/`max_entries` 200000 and `max_depth` 64/)
+    expect(architecture).toMatch(/at most four sizes \(`MAX_SIZE_MEASUREMENTS`\) and two measurements of data \(`MAX_DATA_MEASUREMENTS`\) run at once/)
+    expect(architecture).toMatch(/keeps at most 4096 sizes \(`MAX_KEPT_SIZES`\)/)
+    expect(architecture).toMatch(/four at a\*{0,2} time\*{0,2} \(`MAX_AT_ONCE` in `AppIcon\.tsx` and in `AppSize\.tsx`\)/)
+  })
+
+  it('the pages say what measuring must never do, and what was not seen', () => {
+    for (const [name, page] of pages) {
+      const text = flat(page)
+      // Not known is never zero, and a measurement is never a way to a move.
+      expect(text, name).toMatch(/never (shown as )?zero/)
+      expect(text, name).toMatch(/Measuring only reads\. It changes nothing on disk/)
+      expect(text, name).toMatch(/"Data it keeps" is information only: nothing can be chosen or moved there\./)
+      expect(text, name).toMatch(/only after the uninstall, under Leftovers, with every check as before/)
+      // Only where a folder proves by its name whose it is.
+      expect(text, name).toMatch(/For application bundles on macOS and for Flatpak applications only\./)
+      expect(text, name).toMatch(/Windows programs, Linux packages, snaps and Homebrew casks get no such line/)
+      // The container of an installed application is named and stays closed.
+      expect(text, name).toMatch(/`~\/Library\/Containers` is named(,)? (from the list of that folder, )?but not opened or measured/)
+      // What no run has shown yet is said.
+      expect(text, name).toMatch(/[Nn]ot tested yet[.:]\*{0,2} .{0,300}walk through an application bundle on a real macOS/)
+      // No page promises a complete or exact size.
+      expect(text, name).not.toMatch(/exact size|100 ?% complete|100 percent complete/i)
+    }
+    // The rule itself, in the engine: only the containers of macOS stay closed, and the table has a row per source.
+    const measure = read('crates', 'engine', 'src', 'measure.rs')
+    expect(measure).toMatch(/fn opens_only_after_uninstall\(place: PlaceId\) -> bool \{\s*matches!\(place, PlaceId::MacContainers\)\s*\}/)
+    const table = read('crates', 'core', 'src', 'exact_id.rs')
+    expect(table).toMatch(/const MAC: &\[InstallSource\] = &\[InstallSource::AppBundle\];/)
+    expect(table).toMatch(/const FLATPAK: &\[InstallSource\] = &\[InstallSource::Flatpak\];/)
+    // The words of the window that the pages quote.
+    const words = read('desktop', 'src', 'text.ts')
+    expect(words).toContain("heading: 'Data it keeps'")
+    expect(words).toContain("moreThanLead: 'more than'")
+    expect(words).toContain("notKnown: 'Not known'")
+  })
+
+  it('the architecture quotes the two list commands of Linux as the adapter runs them', () => {
+    const parse = read('crates', 'adapter-linux', 'src', 'parse.rs')
+    // In the Rust source the backslash of `\t` is written twice.
+    const format = /pub\(crate\) const DPKG_LIST_FORMAT: &str = "([^"]+)";/.exec(parse)?.[1]?.replaceAll('\\\\', '\\')
+    expect(format).toBeTruthy()
+    expect(format).toMatch(/\\t\$\{Installed-Size\}\\n$/)
+    const columns = /"(--columns=[a-z,]+)"/.exec(parse)?.[1]
+    expect(columns).toBe('--columns=application,name,version,branch,arch,installation,size')
+    const architecture = read('docs', 'architecture.md')
+    expect(architecture).toContain(`\`dpkg-query -W -f '${format}'\``)
+    expect(architecture).toContain(`\`flatpak list --app ${columns}\``)
+    // The older form of each, without the size, is nowhere any more.
+    expect(architecture).not.toContain("${Maintainer}\\n'")
+    expect(architecture).not.toContain('arch,installation`')
+    // And the list no longer says that there is no size.
+    expect(flat(architecture)).not.toMatch(/There is no size and no icon|No size and no icon column/)
   })
 })
 

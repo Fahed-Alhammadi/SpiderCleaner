@@ -75,19 +75,25 @@ pub(crate) struct DpkgRow {
     pub protected: bool,
     pub priority: String,
     pub maintainer: Option<String>,
+    /// What the package says it takes on the disk, in bytes: its `Installed-Size` (dpkg
+    /// writes it in units of 1024 bytes) times 1024. It is the estimate of whoever built the
+    /// package, not a count of the files. `None` when the field is empty, is not a plain
+    /// number, is 0 or does not fit.
+    pub installed_bytes: Option<u64>,
 }
 
 /// The format the list is asked in. dpkg-query itself turns `\t` and `\n` into a tab and a line
 /// end: the text is passed as one argument, not through a shell.
-pub(crate) const DPKG_LIST_FORMAT: &str = "${binary:Package}\\t${Version}\\t${db:Status-Abbrev}\\t${Essential}\\t${Protected}\\t${Priority}\\t${Maintainer}\\n";
+pub(crate) const DPKG_LIST_FORMAT: &str = "${binary:Package}\\t${Version}\\t${db:Status-Abbrev}\\t${Essential}\\t${Protected}\\t${Priority}\\t${Maintainer}\\t${Installed-Size}\\n";
 
 /// The packages that are on the system. The status has three letters: what is wanted (`i`
 /// install, `h` hold, `r` remove, `p` purge), what is there, and an error mark. Only the
 /// second letter says whether the package is there: `n` (not installed) and `c` (removed,
 /// settings kept) are left out, everything else is on the system. So a package on hold (`hi`)
 /// and one whose removal was asked for and refused (`ri`) are listed. A row whose name does
-/// not fit [`valid_package`] is left out too. A row that does not have the seven fields, or
-/// has no status, is an answer that cannot be understood.
+/// not fit [`valid_package`] is left out too. A row that does not have the eight fields, or
+/// has no status, is an answer that cannot be understood. The last field, the size, is the one
+/// that may say nothing: see [`installed_bytes`].
 pub(crate) fn dpkg_list(text: &str) -> Result<Vec<DpkgRow>, QueryError> {
     let mut rows = Vec::new();
     for line in text.lines().filter(|l| !l.is_empty()) {
@@ -100,10 +106,11 @@ pub(crate) fn dpkg_list(text: &str) -> Result<Vec<DpkgRow>, QueryError> {
             protected,
             priority,
             maintainer,
+            installed_size,
         ] = fields[..]
         else {
             return Err(QueryError::BadAnswer(
-                "a row of dpkg-query does not have seven fields".to_owned(),
+                "a row of dpkg-query does not have eight fields".to_owned(),
             ));
         };
         let [wanted, present, ..] = status.as_bytes() else {
@@ -129,9 +136,28 @@ pub(crate) fn dpkg_list(text: &str) -> Result<Vec<DpkgRow>, QueryError> {
             priority: priority.trim().to_ascii_lowercase(),
             // "Name <address>": the address is not shown.
             maintainer: shown_text(maintainer.split('<').next().unwrap_or("")),
+            installed_bytes: installed_bytes(installed_size),
         });
     }
     Ok(rows)
+}
+
+/// A number written with the digits 0 to 9 only, at most `max_digits` of them, without a
+/// zero in front (but `0` itself). No sign, no space, no other kind of digit.
+fn plain_number(text: &str, max_digits: usize) -> Option<u64> {
+    let plain = (1..=max_digits).contains(&text.len())
+        && text.bytes().all(|b| b.is_ascii_digit())
+        && (text.len() == 1 || !text.starts_with('0'));
+    plain.then(|| text.parse().ok()).flatten()
+}
+
+/// The `Installed-Size` of a package as bytes. dpkg writes a whole number of units of 1024
+/// bytes, and nothing at all for a package that does not name its size. Empty, anything that
+/// is not a plain number, 0 and a number too large to be bytes are all "not known": `None`.
+pub(crate) fn installed_bytes(field: &str) -> Option<u64> {
+    plain_number(field.trim(), 20)?
+        .checked_mul(1024)
+        .filter(|bytes| *bytes > 0)
 }
 
 /// The folder whose desktop files make a package an application.
@@ -320,6 +346,9 @@ pub(crate) struct FlatpakRow {
     pub arch: String,
     /// The installation `user`. Everything else is for all users.
     pub user: bool,
+    /// The installed size in bytes, as far as flatpak's rounded text says it: see
+    /// [`flatpak_size`]. `None` when the text could not be read.
+    pub size: Option<u64>,
 }
 
 impl FlatpakRow {
@@ -330,7 +359,7 @@ impl FlatpakRow {
 }
 
 pub(crate) const FLATPAK_COLUMNS: &str =
-    "--columns=application,name,version,branch,arch,installation";
+    "--columns=application,name,version,branch,arch,installation,size";
 
 fn word(text: &str, max: usize, extra: &[u8]) -> bool {
     (1..=max).contains(&text.len())
@@ -346,16 +375,63 @@ pub(crate) fn valid_flatpak_id(id: &str) -> bool {
     id.len() <= 255 && id.split('.').count() >= 2 && id.split('.').all(|p| word(p, 255, b"_-"))
 }
 
-/// The rows of `flatpak list --app --columns=...`: six fields with a tab between. A row with
+/// The size flatpak prints for an installed application, as bytes.
+///
+/// flatpak writes the size for people, with GLib's `g_format_size`: below 1000 bytes as
+/// `512 bytes` (`1 byte`), from there on as a number with exactly one decimal and a decimal
+/// unit: `4.1 kB`, `1.5 MB`, `250.0 MB`, then `GB`, `TB`, `PB`, `EB`. Between the number and
+/// the unit stands a no-break space (U+00A0) in the GLib of every system we support, and a
+/// plain space in older ones and before `bytes`: both are taken, exactly one of them. In the
+/// locale the adapter runs flatpak in (`C.UTF-8`) the decimal sign is a point and the words
+/// are English. Seen on 2026-12-26 with flatpak 1.16.6 on Ubuntu 26.04 and Debian 13 and with
+/// 1.14.6 on Ubuntu 24.04, each with the no-break space: `1.0 kB`, `5.1 kB`, `1.5 MB`,
+/// `250.0 MB`. The forms for bytes and for `GB` and above are from GLib's source, not seen.
+///
+/// **The answer is an approximation**: flatpak rounded it to one decimal of its unit, so
+/// `1.5 MB` stands for anything from 1450000 to 1549999 bytes and is read as 1500000.
+///
+/// Every other form is "not known" and `None`: a decimal comma, more or fewer decimals, a
+/// binary unit (`KiB`), another word, a sign, a question mark where the space should be (what
+/// the plain C locale makes of it), nothing at all, 0, and a number too large to be bytes.
+/// Nothing is guessed.
+pub(crate) fn flatpak_size(text: &str) -> Option<u64> {
+    let (number, unit) = text.trim().split_once([' ', '\u{a0}'])?;
+    let bytes = match unit {
+        "byte" => plain_number(number, 3).filter(|n| *n == 1)?,
+        "bytes" => plain_number(number, 3).filter(|n| *n != 1)?,
+        _ => {
+            // A tenth of the unit, so that the one decimal needs no fraction.
+            let tenth_of_unit: u64 = match unit {
+                "kB" => 100,
+                "MB" => 100_000,
+                "GB" => 100_000_000,
+                "TB" => 100_000_000_000,
+                "PB" => 100_000_000_000_000,
+                "EB" => 100_000_000_000_000_000,
+                _ => return None,
+            };
+            let (whole, decimal) = number.split_once('.')?;
+            // 999.96 of a unit is printed as "1000.0": four digits at most.
+            let tenths = plain_number(whole, 4)?
+                .checked_mul(10)?
+                .checked_add(plain_number(decimal, 1)?)?;
+            tenths.checked_mul(tenth_of_unit)?
+        }
+    };
+    (bytes > 0).then_some(bytes)
+}
+
+/// The rows of `flatpak list --app --columns=...`: seven fields with a tab between. A row with
 /// another number of fields cannot be understood. A row whose ID, branch or architecture does
-/// not have the strict form is left out.
+/// not have the strict form is left out. A size that cannot be read does not leave the row
+/// out: the application is listed, and its size is not known.
 pub(crate) fn flatpak_list(text: &str) -> Result<Vec<FlatpakRow>, QueryError> {
     let mut rows = Vec::new();
     for line in text.lines().filter(|l| !l.trim().is_empty()) {
         let fields: Vec<&str> = line.split('\t').collect();
-        let [id, name, version, branch, arch, installation] = fields[..] else {
+        let [id, name, version, branch, arch, installation, size] = fields[..] else {
             return Err(QueryError::BadAnswer(
-                "a row of flatpak list does not have six fields".to_owned(),
+                "a row of flatpak list does not have seven fields".to_owned(),
             ));
         };
         let (id, branch, arch) = (id.trim(), branch.trim(), arch.trim());
@@ -369,6 +445,7 @@ pub(crate) fn flatpak_list(text: &str) -> Result<Vec<FlatpakRow>, QueryError> {
             branch: branch.to_owned(),
             arch: arch.to_owned(),
             user: installation.trim() == "user",
+            size: flatpak_size(size),
         });
     }
     Ok(rows)
@@ -481,19 +558,19 @@ mod tests {
 
     #[test]
     fn rows_of_packages_on_the_system_with_a_valid_name_are_kept() {
-        let text = "apt\t3.0.4\tii \tno\tno\trequired\tAPT Development Team <deity@lists.debian.org>\n\
-                    bash\t5.2.37-2+b10\tii \tyes\tno\trequired\tMatthias Klose <doko@debian.org>\n\
-                    libc6:amd64\t2.41-12\tii \tno\tno\toptional\tGNU Libc Maintainers <x@example.org>\n\
-                    old-notes\t1.0\trc \tno\tno\toptional\tSomeone <s@example.org>\n\
-                    never\t\tun \t\t\t\t\n\
-                    -rf\t1.0\tii \tno\tno\toptional\tEvil <e@example.org>\n\
-                    guard\t2\tii \tno\tyes\tImportant\t\n\
-                    half\t1.0\tiU \tno\tno\toptional\tSomeone <s@example.org>\n\
-                    pinned\t1.0\thi \tno\tno\toptional\tSomeone <s@example.org>\n\
-                    refused\t1.0\tri \tno\tno\toptional\tSomeone <s@example.org>\n\
-                    going\t1.0\tpi \tno\tno\toptional\tSomeone <s@example.org>\n\
-                    held-and-gone\t1.0\thn \tno\tno\toptional\tSomeone <s@example.org>\n\
-                    purged-settings\t1.0\tpc \tno\tno\toptional\tSomeone <s@example.org>\n";
+        let text = "apt\t3.0.4\tii \tno\tno\trequired\tAPT Development Team <deity@lists.debian.org>\t4188\n\
+                    bash\t5.2.37-2+b10\tii \tyes\tno\trequired\tMatthias Klose <doko@debian.org>\t7273\n\
+                    libc6:amd64\t2.41-12\tii \tno\tno\toptional\tGNU Libc Maintainers <x@example.org>\t13364\n\
+                    old-notes\t1.0\trc \tno\tno\toptional\tSomeone <s@example.org>\t\n\
+                    never\t\tun \t\t\t\t\t\n\
+                    -rf\t1.0\tii \tno\tno\toptional\tEvil <e@example.org>\t1\n\
+                    guard\t2\tii \tno\tyes\tImportant\t\t\n\
+                    half\t1.0\tiU \tno\tno\toptional\tSomeone <s@example.org>\t0\n\
+                    pinned\t1.0\thi \tno\tno\toptional\tSomeone <s@example.org>\t12 kB\n\
+                    refused\t1.0\tri \tno\tno\toptional\tSomeone <s@example.org>\t18014398509481984\n\
+                    going\t1.0\tpi \tno\tno\toptional\tSomeone <s@example.org>\t18014398509481983\n\
+                    held-and-gone\t1.0\thn \tno\tno\toptional\tSomeone <s@example.org>\t5\n\
+                    purged-settings\t1.0\tpc \tno\tno\toptional\tSomeone <s@example.org>\t5\n";
         let rows = dpkg_list(text).unwrap();
         let names: Vec<&str> = rows.iter().map(|r| r.package.as_str()).collect();
         // The second letter decides. A package on hold, one whose removal was asked for and
@@ -523,7 +600,51 @@ mod tests {
         assert_eq!(rows[3].priority, "important");
         assert_eq!(rows[3].maintainer, None);
         assert_eq!(rows[2].version, "2.41-12");
+        // The size is in units of 1024 bytes. Nothing, 0, anything but a plain number and a
+        // number that would not fit are "not known". The package is listed all the same.
+        let sizes: Vec<Option<u64>> = rows.iter().map(|r| r.installed_bytes).collect();
+        assert_eq!(
+            sizes,
+            [
+                Some(4188 * 1024),
+                Some(7273 * 1024),
+                Some(13364 * 1024),
+                None,
+                None,
+                None,
+                None,
+                Some(18_014_398_509_481_983 * 1024),
+            ]
+        );
         assert!(dpkg_list("").unwrap().is_empty());
+    }
+
+    #[test]
+    fn the_installed_size_is_a_plain_number_of_units_of_1024_bytes() {
+        assert_eq!(installed_bytes("1"), Some(1024));
+        assert_eq!(installed_bytes(" 42 "), Some(42 * 1024));
+        assert_eq!(installed_bytes("18014398509481983"), Some(u64::MAX - 1023));
+        for unknown in [
+            "",
+            " ",
+            "0",
+            "00",
+            "042",
+            "-1",
+            "+1",
+            "1.5",
+            "1,5",
+            "12 kB",
+            "1e3",
+            "0x10",
+            "\u{663}",
+            "18014398509481984",
+            "18446744073709551615",
+            "18446744073709551616",
+            "99999999999999999999999",
+        ] {
+            assert_eq!(installed_bytes(unknown), None, "{unknown:?}");
+        }
     }
 
     #[test]
@@ -533,13 +654,24 @@ mod tests {
             Err(QueryError::BadAnswer(_))
         ));
         assert!(matches!(
-            dpkg_list("a\tb\tc\td\te\tf\tg\th\n"),
+            dpkg_list("a\tb\tc\td\te\tf\tg\th\ti\n"),
             Err(QueryError::BadAnswer(_))
         ));
+        // The list as it was asked before the size: seven fields are one too few.
+        assert!(matches!(
+            dpkg_list("apt\t3.0.4\tii \tno\tno\trequired\tX\n"),
+            Err(QueryError::BadAnswer(_))
+        ));
+        assert_eq!(
+            dpkg_list("apt\t3.0.4\tii \tno\tno\trequired\tX\t\n")
+                .unwrap()
+                .len(),
+            1
+        );
         // A status of less than two letters says nothing about the package.
         for status in ["", "i"] {
             assert!(matches!(
-                dpkg_list(&format!("apt\t3.0.4\t{status}\tno\tno\trequired\tX\n")),
+                dpkg_list(&format!("apt\t3.0.4\t{status}\tno\tno\trequired\tX\t1\n")),
                 Err(QueryError::BadAnswer(_))
             ));
         }
@@ -730,28 +862,115 @@ mod tests {
 
     #[test]
     fn flatpak_rows_are_read_strictly() {
-        let text = "org.example.Notes\tExample Notes\t2.1\tstable\tx86_64\tuser\n\
-                    org.example.Draw\tDraw\t\tbeta\taarch64\tsystem\n\
-                    org.example.Extra\tExtra\t1\tstable\tx86_64\textra-disk\n\
-                    -evil.App\tEvil\t1\tstable\tx86_64\tuser\n\
-                    org.example.Bad\tBad\t1\t-branch\tx86_64\tuser\n\
-                    org.example.Bad2\tBad\t1\tstable\tx86/64\tuser\n\
-                    nodots\tBad\t1\tstable\tx86_64\tuser\n";
+        let text = "org.example.Notes\tExample Notes\t2.1\tstable\tx86_64\tuser\t1.5\u{a0}MB\n\
+                    org.example.Draw\tDraw\t\tbeta\taarch64\tsystem\t\n\
+                    org.example.Extra\tExtra\t1\tstable\tx86_64\textra-disk\tabout 3 MB\n\
+                    -evil.App\tEvil\t1\tstable\tx86_64\tuser\t1.0\u{a0}kB\n\
+                    org.example.Bad\tBad\t1\t-branch\tx86_64\tuser\t1.0\u{a0}kB\n\
+                    org.example.Bad2\tBad\t1\tstable\tx86/64\tuser\t1.0\u{a0}kB\n\
+                    nodots\tBad\t1\tstable\tx86_64\tuser\t1.0\u{a0}kB\n";
         let rows = flatpak_list(text).unwrap();
         assert_eq!(rows.len(), 3);
         assert_eq!(rows[0].reference(), "org.example.Notes/x86_64/stable");
         assert!(rows[0].user);
         assert_eq!(rows[1].version, None);
         assert!(!rows[1].user && !rows[2].user);
+        // A size that says nothing, or something else, leaves the application in the list.
+        assert_eq!(
+            rows.iter().map(|r| r.size).collect::<Vec<_>>(),
+            [Some(1_500_000), None, None]
+        );
         assert!(flatpak_list("").unwrap().is_empty());
         assert!(matches!(
             flatpak_list("org.example.Notes\tExample Notes\n"),
             Err(QueryError::BadAnswer(_))
         ));
+        // The list as it was asked before the size, and one field too many.
+        for other in [
+            "org.example.Notes\tExample Notes\t2.1\tstable\tx86_64\tuser\n",
+            "org.example.Notes\tExample Notes\t2.1\tstable\tx86_64\tuser\t1.5\u{a0}MB\tmore\n",
+        ] {
+            assert!(matches!(flatpak_list(other), Err(QueryError::BadAnswer(_))));
+        }
         for bad in ["a..b", ".a.b", "a.b.", "a.b c", "a.b/c", "a.-b"] {
             assert!(!valid_flatpak_id(bad), "{bad}");
         }
         assert!(valid_flatpak_id("io.github.some_one.App-2"));
+    }
+
+    #[test]
+    fn the_size_flatpak_prints_is_read_in_the_forms_of_its_formatter_only() {
+        // Seen with flatpak 1.14.6 and 1.16.6 in the locale C.UTF-8: a no-break space.
+        for (text, bytes) in [
+            ("1.0\u{a0}kB", 1_000),
+            ("2.0\u{a0}kB", 2_000),
+            ("5.1\u{a0}kB", 5_100),
+            ("1.0\u{a0}MB", 1_000_000),
+            ("1.5\u{a0}MB", 1_500_000),
+            ("250.0\u{a0}MB", 250_000_000),
+        ] {
+            assert_eq!(flatpak_size(text), Some(bytes), "{text:?}");
+        }
+        // What the same formatter writes for other sizes and in an older GLib.
+        for (text, bytes) in [
+            ("1 byte", 1),
+            ("2 bytes", 2),
+            ("512 bytes", 512),
+            ("999 bytes", 999),
+            ("999\u{a0}bytes", 999),
+            ("1.5 MB", 1_500_000),
+            ("0.1\u{a0}kB", 100),
+            ("1000.0\u{a0}kB", 1_000_000),
+            ("3.2\u{a0}GB", 3_200_000_000),
+            ("1.0\u{a0}TB", 1_000_000_000_000),
+            ("1.0\u{a0}PB", 1_000_000_000_000_000),
+            ("18.4\u{a0}EB", 18_400_000_000_000_000_000),
+            (" 1.5\u{a0}MB ", 1_500_000),
+        ] {
+            assert_eq!(flatpak_size(text), Some(bytes), "{text:?}");
+        }
+        for unknown in [
+            "",
+            " ",
+            "0 bytes",
+            "0.0\u{a0}kB",
+            // What the plain C locale makes of the no-break space (seen on Ubuntu 24.04).
+            "1.5?MB",
+            "1.5MB",
+            "1.5  MB",
+            "1.5\u{a0}\u{a0}MB",
+            "1.5\u{202f}MB",
+            "1,5\u{a0}MB",
+            "1.50\u{a0}MB",
+            "1.\u{a0}MB",
+            ".5\u{a0}MB",
+            "2\u{a0}MB",
+            "01.5\u{a0}MB",
+            "-1.5\u{a0}MB",
+            "+1.5\u{a0}MB",
+            "1.5e3\u{a0}MB",
+            "10000.0\u{a0}kB",
+            "1.5\u{a0}KB",
+            "1.5\u{a0}mb",
+            "1.5\u{a0}MiB",
+            "1.5\u{a0}KiB",
+            "1.5\u{a0}Mb",
+            "1.5\u{a0}MB (1500000 bytes)",
+            "1.5\u{a0}B",
+            "1 bytes",
+            "2 byte",
+            "1000 bytes",
+            "1.0 bytes",
+            "007 bytes",
+            "bytes",
+            "MB",
+            "1500000",
+            "18.5\u{a0}EB",
+            "9999.9\u{a0}EB",
+            "\u{661}.\u{665}\u{a0}MB",
+        ] {
+            assert_eq!(flatpak_size(unknown), None, "{unknown:?}");
+        }
     }
 
     #[test]

@@ -127,6 +127,30 @@ fn a_dummy_application_of_the_user_goes_to_the_trash() {
     );
     assert_eq!(adapter.icon(&unknown), Ok(None));
 
+    // The size: the dummy's own files, added up through the opened folder.
+    let started = std::time::Instant::now();
+    let size = adapter
+        .size(&key)
+        .unwrap()
+        .expect("the dummy's bundle can be measured");
+    println!(
+        "size: {} bytes, {}, read in {} ms",
+        size.bytes,
+        if size.complete {
+            "complete"
+        } else {
+            "not complete"
+        },
+        started.elapsed().as_millis()
+    );
+    assert!(size.bytes > 0);
+    assert!(size.complete);
+    // Asked again, the answer is the same, and reading it changed nothing.
+    assert_eq!(adapter.size(&key), Ok(Some(size)));
+    assert_eq!(adapter.inventory().unwrap().apps, before.apps);
+    assert!(std::fs::symlink_metadata(&bundle).unwrap().is_dir());
+    assert_eq!(adapter.size(&unknown), Ok(None));
+
     let preview = adapter
         .prepare_uninstall(&key, &UninstallOptions::default())
         .unwrap();
@@ -144,6 +168,7 @@ fn a_dummy_application_of_the_user_goes_to_the_trash() {
     assert_eq!(adapter.preflight(&key), Err(PlatformError::NotFound));
     // The list after the removal forgot the place: no icon for what is gone.
     assert_eq!(adapter.icon(&key), Ok(None));
+    assert_eq!(adapter.size(&key), Ok(None));
 
     find_in_trash_and_remove(name);
 }

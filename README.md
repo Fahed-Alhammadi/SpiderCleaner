@@ -98,9 +98,9 @@ build does on a real system differs per system: the table below says what.
 
 ### Uninstall the proper way
 
-<img src="docs/assets/feature-uninstall.png" alt="The list of sample applications. Beside it the result of an uninstall: Verified removed, Brightmere Calendar, with the buttons Look for leftovers and Done." width="100%">
+<img src="docs/assets/feature-uninstall.png" alt="The list of sample applications with their sizes. Beside it the result of an uninstall: Verified removed, Brightmere Calendar, with the buttons Look for leftovers and Done." width="100%">
 
-- One list of applications, each with its own icon, version, source and the reason when one cannot be uninstalled.
+- One list of applications, each with its own icon, size, version, source and the reason when one cannot be uninstalled.
 - The system's own uninstaller removes the application. You confirm it in a dialog of the system first.
 - Afterwards SpiderCleaner reads the list again. Only then it says "Verified removed".
 - A failed or unclear uninstall is shown as it is, and no leftovers are offered.
@@ -183,7 +183,8 @@ its update check is switched off. [How it works](docs/how-it-works.md) follows o
 
 ## Screenshots
 
-All pictures show version 0.1.0 with sample data. The applications in them are made up. The picture at the
+All pictures show the current state of development with sample data: version 0.1.0 plus the icons and
+sizes that the next version brings. The applications in them are made up. The picture at the
 top is a drawing of the idea, not a picture of the app. The three pictures under Features are the app's own
 interface, drawn by a browser at double size so that they are sharp: they are not window screenshots
 ([how they are made](docs/development.md#the-pictures)). The window screenshots below come from a development
@@ -198,7 +199,7 @@ stand-in, then a Flatpak with its leftover, the move and the restore).
 
 | | |
 | --- | --- |
-| <img src="screenshots/desktop/01-applications.png" alt="The list of sample applications with version, source and status." width="100%"> | <img src="screenshots/desktop/03-uninstall-confirmation.png" alt="The system dialog that asks before an uninstall, with name, version, identifier and the number of the plan." width="100%"> |
+| <img src="screenshots/desktop/01-applications.png" alt="The list of sample applications with version, source, size and status." width="100%"> | <img src="screenshots/desktop/03-uninstall-confirmation.png" alt="The system dialog that asks before an uninstall, with name, version, identifier and the number of the plan." width="100%"> |
 | <img src="screenshots/desktop/12-not-removed.png" alt="An uninstall that failed: Not removed, the exit code of the uninstaller, and no leftovers offered." width="100%"> | <img src="screenshots/desktop/13-history.png" alt="The history of jobs with their outcomes: three completed and one failed." width="100%"> |
 | <img src="screenshots/desktop/14-settings.png" alt="Settings: appearance, automatic updates, the row All releases, the sample data group and About." width="100%"> | <img src="screenshots/desktop/15-about.png" alt="About SpiderCleaner with the icon, the version, and the first rows: help, feedback, the website, the source code and What's new." width="100%"> |
 

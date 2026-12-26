@@ -48,6 +48,13 @@ export const t = {
     settings: 'Settings',
   },
 
+  // The size of an application or of what it keeps. A size that is not known is never written as zero.
+  size: {
+    moreThanLead: 'more than',
+    moreThan: (size: string) => `more than ${size}`,
+    notKnown: 'Not known',
+  },
+
   common: {
     refresh: 'Refresh',
     tryAgain: 'Try again',
@@ -311,7 +318,7 @@ export const t = {
     searchLabel: 'Search by name, publisher or identifier',
     sourceFilter: 'Source',
     allSources: 'All sources',
-    col: { name: 'Name', version: 'Version', source: 'Source', status: 'Status' },
+    col: { name: 'Name', version: 'Version', source: 'Source', size: 'Size', status: 'Status' },
     tableLabel: 'Installed applications',
     canUninstall: 'Can be uninstalled',
     empty: 'No applications were found.',
@@ -325,6 +332,15 @@ export const t = {
       source: 'Source',
       scope: 'Installed for',
       location: 'Location',
+      size: 'Size',
+      // What the application keeps on this computer under its exact identifier. Shown, never chosen here.
+      data: {
+        heading: 'Data it keeps',
+        summary: (size: string, places: number) => n(places, `${size} in 1 place`, `${size} in {n} places`),
+        listLabel: 'What this application keeps, by place',
+        none: 'No data folder with this application\u2019s identifier was found.',
+        note: 'Information only. What is left after the uninstall is shown under Leftovers.',
+      },
       asking: 'Asking the system about this application',
       listedOnly: 'Listed only',
       purge: 'Also remove system settings',

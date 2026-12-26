@@ -1821,3 +1821,215 @@ fn a_picture_that_is_too_large_is_asked_for_in_a_smaller_size() {
     }
     assert_eq!(w.adapter.icon(&key), Ok(None));
 }
+
+// ---- The size ----
+
+fn sized(bytes: u64) -> Result<Option<AppSize>, PlatformError> {
+    Ok(Some(AppSize {
+        bytes,
+        complete: true,
+    }))
+}
+
+#[test]
+fn the_size_of_a_listed_application_is_the_sum_of_its_files() {
+    let w = World::new();
+    let bundle = w.bundle(AppFolder::User, "Notes.app", "com.example.notes");
+    let plist = std::fs::metadata(bundle.join("Contents/Info.plist"))
+        .unwrap()
+        .len();
+    std::fs::create_dir_all(bundle.join("Contents/MacOS")).unwrap();
+    std::fs::create_dir_all(bundle.join("Contents/Resources/en.lproj")).unwrap();
+    std::fs::write(bundle.join("Contents/MacOS/Notes"), vec![7; 5000]).unwrap();
+    std::fs::write(
+        bundle.join("Contents/Resources/en.lproj/a.strings"),
+        [1; 123],
+    )
+    .unwrap();
+    std::fs::write(bundle.join("Contents/Resources/empty"), []).unwrap();
+    let key = user_key("com.example.notes");
+    w.adapter.inventory().unwrap();
+    assert_eq!(w.adapter.size(&key), sized(plist + 5000 + 123));
+    // One level down, and in the other folder, the same way.
+    let paint = w.bundle(AppFolder::System, "Tools/Paint.app", "com.example.paint");
+    let paint_plist = std::fs::metadata(paint.join("Contents/Info.plist"))
+        .unwrap()
+        .len();
+    std::fs::write(paint.join("Contents/data"), [0; 77]).unwrap();
+    w.adapter.inventory().unwrap();
+    assert_eq!(
+        w.adapter.size(&machine_key("com.example.paint")),
+        sized(paint_plist + 77)
+    );
+    assert_eq!(w.adapter.size(&key), sized(plist + 5000 + 123));
+    // A read only: nothing was asked of the system, nothing was moved, the list is the same.
+    assert!(w.icon_questions().is_empty());
+    assert!(w.trash_calls().is_empty());
+    assert!(bundle.join("Contents/MacOS/Notes").exists());
+}
+
+#[test]
+fn a_link_in_a_bundle_adds_nothing_to_its_size() {
+    let w = World::new();
+    let bundle = w.bundle(AppFolder::User, "Notes.app", "com.example.notes");
+    let plist = std::fs::metadata(bundle.join("Contents/Info.plist"))
+        .unwrap()
+        .len();
+    // A large file and a folder outside the bundle, and links to both inside it.
+    let outside = w.tmp.path().join("outside");
+    std::fs::create_dir(&outside).unwrap();
+    std::fs::write(outside.join("large"), vec![0; 1_000_000]).unwrap();
+    std::os::unix::fs::symlink(outside.join("large"), bundle.join("Contents/large")).unwrap();
+    std::os::unix::fs::symlink(&outside, bundle.join("Contents/Frameworks")).unwrap();
+    // A link that points back into the bundle makes no loop either.
+    std::os::unix::fs::symlink(&bundle, bundle.join("Contents/again")).unwrap();
+    let key = user_key("com.example.notes");
+    w.adapter.inventory().unwrap();
+    assert_eq!(w.adapter.size(&key), sized(plist));
+}
+
+#[test]
+fn an_application_that_is_not_in_the_memory_has_no_size() {
+    let w = World::new();
+    w.bundle(AppFolder::User, "Notes.app", "com.example.notes");
+    let key = user_key("com.example.notes");
+    // No list was read yet: the bundle is there, the adapter does not go and look for it.
+    assert_eq!(w.adapter.size(&key), Ok(None));
+    // A check of the one application is no whole list.
+    w.adapter.preflight(&key).unwrap();
+    assert_eq!(w.adapter.size(&key), Ok(None));
+    w.adapter.inventory().unwrap();
+    assert_eq!(w.adapter.size(&machine_key("com.example.notes")), Ok(None));
+    assert_eq!(w.adapter.size(&user_key("com.example.other")), Ok(None));
+    assert!(w.adapter.size(&key).unwrap().is_some());
+}
+
+#[test]
+fn a_bundle_that_went_away_after_the_list_has_no_size() {
+    let w = World::new();
+    let notes = w.bundle(AppFolder::User, "Notes.app", "com.example.notes");
+    let paint = w.bundle(AppFolder::User, "Paint.app", "com.example.paint");
+    let draw = w.bundle(AppFolder::User, "Draw.app", "com.example.draw");
+    let (notes_key, paint_key, draw_key) = (
+        user_key("com.example.notes"),
+        user_key("com.example.paint"),
+        user_key("com.example.draw"),
+    );
+    w.adapter.inventory().unwrap();
+    // Removed.
+    std::fs::remove_dir_all(&notes).unwrap();
+    assert_eq!(w.adapter.size(&notes_key), Ok(None));
+    // Replaced by a link to a folder with a file: the link is not followed.
+    let elsewhere = w.tmp.path().join("elsewhere");
+    std::fs::create_dir(&elsewhere).unwrap();
+    std::fs::write(elsewhere.join("large"), vec![0; 4096]).unwrap();
+    std::fs::remove_dir_all(&paint).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, &paint).unwrap();
+    assert_eq!(w.adapter.size(&paint_key), Ok(None));
+    // The others are not touched by that.
+    assert!(w.adapter.size(&draw_key).unwrap().is_some());
+    assert!(draw.join("Contents/Info.plist").exists());
+    assert_eq!(std::fs::read_dir(&elsewhere).unwrap().count(), 1);
+}
+
+#[test]
+fn the_size_follows_a_new_list() {
+    let w = World::new();
+    let old = w.bundle(AppFolder::User, "Notes.app", "com.example.notes");
+    let paint = w.bundle(AppFolder::System, "Paint.app", "com.example.paint");
+    let (notes_key, paint_key) = (
+        user_key("com.example.notes"),
+        machine_key("com.example.paint"),
+    );
+    w.adapter.inventory().unwrap();
+    let notes_size = w.adapter.size(&notes_key).unwrap().expect("a size");
+    // Moved one level down: the old place is empty until a new list is read.
+    std::fs::create_dir(w.path(AppFolder::User, "Tools")).unwrap();
+    let new = w.path(AppFolder::User, "Tools/Notes.app");
+    std::fs::rename(&old, &new).unwrap();
+    assert_eq!(w.adapter.size(&notes_key), Ok(None));
+    std::fs::write(new.join("Contents/more"), [0; 10]).unwrap();
+    w.adapter.inventory().unwrap();
+    assert_eq!(
+        w.adapter.size(&notes_key),
+        sized(notes_size.bytes + 10),
+        "from the new place"
+    );
+    // Gone at the next list: forgotten. One that came is known.
+    std::fs::remove_dir_all(&paint).unwrap();
+    w.bundle(AppFolder::User, "Draw.app", "com.example.draw");
+    w.adapter.inventory().unwrap();
+    assert_eq!(w.adapter.size(&paint_key), Ok(None));
+    assert!(
+        w.adapter
+            .size(&user_key("com.example.draw"))
+            .unwrap()
+            .is_some()
+    );
+}
+
+#[test]
+fn a_bundle_over_the_limits_of_a_walk_has_a_size_that_is_not_complete() {
+    let w = World::new();
+    let bundle = w.bundle(AppFolder::User, "Notes.app", "com.example.notes");
+    let plist = std::fs::metadata(bundle.join("Contents/Info.plist"))
+        .unwrap()
+        .len();
+    for n in 0..20 {
+        std::fs::write(bundle.join(format!("Contents/file-{n}")), [0; 100]).unwrap();
+    }
+    let key = user_key("com.example.notes");
+    w.adapter.inventory().unwrap();
+    // The limits every size is read with: all of it.
+    assert_eq!(w.adapter.size(&key), sized(plist + 2000));
+    assert_eq!(
+        w.adapter.measure(&key, TreeLimits::default()),
+        w.adapter.size(&key).unwrap()
+    );
+    // Fewer entries than the bundle has: what was counted, and "not complete".
+    let small = TreeLimits {
+        max_entries: 5,
+        max_depth: 64,
+    };
+    let part = w.adapter.measure(&key, small).expect("a size");
+    assert!(!part.complete);
+    assert!(part.bytes < plist + 2000, "{}", part.bytes);
+    // Fewer levels: `Contents` is counted, what lies in it is not.
+    let flat = TreeLimits {
+        max_entries: 1000,
+        max_depth: 1,
+    };
+    assert_eq!(
+        w.adapter.measure(&key, flat),
+        Some(AppSize {
+            bytes: 0,
+            complete: false
+        })
+    );
+}
+
+#[test]
+fn a_size_is_read_while_the_adapter_answers_other_questions() {
+    // Sizes asked from several threads, with lists read in between: every answer is the same
+    // and nothing waits for ever. (That no lock is held during the walk is seen in the code,
+    // not here.)
+    let w = World::new();
+    let bundle = w.bundle(AppFolder::User, "Notes.app", "com.example.notes");
+    for n in 0..50 {
+        std::fs::write(bundle.join(format!("Contents/file-{n}")), [0; 10]).unwrap();
+    }
+    let key = user_key("com.example.notes");
+    w.adapter.inventory().unwrap();
+    let expected = w.adapter.size(&key);
+    assert!(expected.as_ref().unwrap().is_some());
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| {
+                for _ in 0..20 {
+                    assert_eq!(w.adapter.size(&key), expected);
+                    w.adapter.inventory().unwrap();
+                }
+            });
+        }
+    });
+}

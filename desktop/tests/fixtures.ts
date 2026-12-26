@@ -11,7 +11,9 @@
 import type {
   AboutDocument,
   AboutInfo,
+  AppDataView,
   AppDetail,
+  AppSizeView,
   AppState,
   AppsView,
   ConfirmedState,
@@ -68,6 +70,18 @@ export const fixtures = {
     readOnly: typed<AppDetail>(apps.detailReadOnly),
     notThisUser: typed<AppDetail>(apps.detailNotThisUser),
     sample: typed<AppDetail>(apps.detailSample),
+  },
+  size: {
+    measured: typed<AppSizeView>(apps.sizeMeasured),
+    incomplete: typed<AppSizeView>(apps.sizeIncomplete),
+    notKnown: typed<AppSizeView>(apps.sizeNotKnown),
+  },
+  data: {
+    measured: typed<AppDataView>(apps.dataMeasured),
+    nothingKept: typed<AppDataView>(apps.dataNothingKept),
+    unsupported: typed<AppDataView>(apps.dataUnsupported),
+    busy: typed<AppDataView>(apps.dataBusy),
+    gone: typed<AppDataView>(apps.dataGone),
   },
   scan: typed<ScanView>(scan.scan),
   scanUnreadable: typed<ScanView>(scan.scanUnreadable),

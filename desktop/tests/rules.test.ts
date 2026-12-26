@@ -106,6 +106,35 @@ describe('rules of the web UI', () => {
     expect(read(new URL('screens/Applications.tsx', SRC))).toContain('className="table"')
   })
 
+  it('keeps room for the name beside the size column, and the button of the details in sight', () => {
+    // What these rules do was measured in a browser (tests/window-measure.mjs). Without them the name of an
+    // application gets a few points beside the open detail and below 1120 points, and its row grows to many lines.
+    const css = read(new URL('styles.css', SRC)).replace(/\/\*[\s\S]*?\*\//g, '')
+    const block = (query: string) => {
+      const start = css.indexOf(`@media ${query} {`)
+      expect(start, query).toBeGreaterThan(-1)
+      return css.slice(start, css.indexOf('\n}\n', start)).replace(/\s+/g, ' ')
+    }
+    expect(css).toMatch(/\.table \.col-size-app \{\s*width: 96px;\s*padding-inline-start: 4px;\s*\}/)
+    expect(block('(max-width: 1215px)')).toContain('.has-panel .col-version { display: none; }')
+    expect(block('(max-width: 1119px)')).toContain('.col-source { display: none; }')
+    // Only below 560 points is the size left out of the list. From 560 to 719 it stays, as the plan says.
+    expect(block('(max-width: 559px)')).toContain('.col-size-app { display: none; }')
+    expect(block('(max-width: 719px)')).not.toContain('col-size')
+    // "more than" is a small line of its own, so the row is as high as every other one.
+    const screen = read(new URL('AppSize.tsx', SRC))
+    expect(screen).toContain('<span className="cell-sub">{t.size.moreThanLead}</span>')
+    // The dash of a size that is not known is drawn here, with a colour of the palette.
+    expect(css).toMatch(/\.size-none::before \{\s*content: '\\2013';\s*color: var\(--text-secondary\);\s*\}/)
+    // The button stays in sight above a long list of places, and stands still in a small window.
+    expect(css).toMatch(/\.panel-actions\.stay \{[^}]*position: sticky;[^}]*bottom: 0;[^}]*background: linear-gradient\(to bottom, transparent, var\(--behind\) 12px\);/)
+    // The space below the last line of a panel is content, so "the bottom" is the same place in every web view.
+    expect(css).toMatch(/\.panel \{[^}]*padding: 16px 20px 0;/)
+    expect(css).toMatch(/\.panel::after \{[^}]*height: 8px;/)
+    expect(block('(max-width: 719px), (max-height: 479px)')).toContain('.panel-actions.stay { position: static; }')
+    expect(read(new URL('screens/Applications.tsx', SRC))).toContain('className="panel-actions stay"')
+  })
+
   it('talks to Rust only through ipc.ts, with no plugin package and no network call', () => {
     for (const file of sources) {
       const code = read(file)

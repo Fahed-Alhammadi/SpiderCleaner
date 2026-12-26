@@ -11,6 +11,8 @@ import { createMockBackend, DPKG_REMOVAL_NOTED, dpkgRefusal } from '../src/mock/
 import { manySampleApps, sampleApps } from '../src/mock/sample'
 import sample from '../contract/sample.json'
 import iconsCase from '../contract/icons.json'
+import sizesCase from '../contract/sizes.json'
+import type { AppDataView, AppSizeView } from '../src/ipc'
 import { fixtures } from './fixtures'
 
 /** The names of the fields, through the whole value. Arrays are described by their first entry. */
@@ -180,6 +182,115 @@ describe('the sample backend', () => {
       }
       // The stand-in for a real system has applications of its own: some carry the identifier of a sample.
       expect(drawn, platform).toBeGreaterThan(0)
+    }
+  })
+
+  it('answers for the size of each sample application and for what it keeps exactly as Rust does', async () => {
+    // contract/sizes.json is written by the Rust side from the sample system: what `app_size` and `app_data` answer.
+    const told = sizesCase.macos as unknown as Record<string, { size: AppSizeView; data: AppDataView }>
+    const { ipc } = createMockBackend()
+    const { apps } = await ipc.listApps()
+    expect(apps.map((app) => app.key.id).sort()).toEqual(Object.keys(told).sort())
+    for (const app of apps) {
+      expect(await ipc.appSize(app.key), app.name).toEqual(told[app.key.id]!.size)
+      expect(await ipc.appData(app.key), app.name).toEqual(told[app.key.id]!.data)
+    }
+    expect(shape(await ipc.appSize(apps[0]!.key))).toEqual(shape(fixtures.size.measured))
+    const byName = (name: string) => apps.find((app) => app.name === name)!
+    // The three kinds of size, and the three things said about data.
+    expect(await ipc.appSize(byName('Maplewick Print Driver').key)).toEqual(fixtures.size.notKnown)
+    expect((await ipc.appSize(byName('Fennick Terminal').key)).complete).toBe(false)
+    expect(await ipc.appData(byName('Fennick Terminal').key)).toEqual(fixtures.data.unsupported)
+    expect(await ipc.appData(byName('SpiderCleaner').key)).toEqual(fixtures.data.unsupported)
+    const kept = await ipc.appData(byName('Lumavane Notes').key)
+    expect(shape(kept)).toEqual(shape({ ...fixtures.data.measured, places: [fixtures.data.measured.places[0]] }))
+    expect(kept.places.length).toBeGreaterThan(1)
+
+    // Nobody knows it: not known and gone, never a refusal. The same key in another scope is another application.
+    const calendar = byName('Brightmere Calendar')
+    for (const key of [{ ...calendar.key, id: 'com.example.nobody.knows' }, { ...calendar.key, scope: 'machine' as const }]) {
+      expect(await ipc.appSize(key)).toEqual(fixtures.size.notKnown)
+      expect(await ipc.appData(key)).toEqual(fixtures.data.gone)
+    }
+  })
+
+  it('says "busy" for the data while a dialog is open or a job runs, and "gone" after the uninstall', async () => {
+    const during: { data: AppDataView[]; size: AppSizeView[] } = { data: [], size: [] }
+    const backend = createMockBackend({
+      consent: async () => {
+        during.data.push(await backend.ipc.appData(calendar.key))
+        during.size.push(await backend.ipc.appSize(calendar.key))
+        return true
+      },
+    })
+    const { ipc } = backend
+    const calendar = (await ipc.listApps()).apps.find((app) => app.name === 'Brightmere Calendar')!
+    const measured = await ipc.appData(calendar.key)
+    expect(measured.state).toBe('measured')
+    const sized = await ipc.appSize(calendar.key)
+    const plan = await ipc.planUninstall(calendar.key)
+    // A plan that waits takes no slot.
+    expect(await ipc.appData(calendar.key)).toEqual(measured)
+    backend.events.onJobProgress(() => void ipc.appData(calendar.key).then((view) => during.data.push(view)))
+    await ipc.runPlan(plan.id)
+    // In the dialog and at every step of the job: nothing was measured. The size is still answered.
+    expect(during.data.length).toBeGreaterThanOrEqual(3)
+    for (const view of during.data) expect(view).toEqual(fixtures.data.busy)
+    expect(during.size).toEqual([sized])
+    // Uninstalled: no size, and nothing said about its data. Its leftovers are the business of the scan.
+    expect(await ipc.appSize(calendar.key)).toEqual(fixtures.size.notKnown)
+    expect(await ipc.appData(calendar.key)).toEqual(fixtures.data.gone)
+  })
+
+  it('knows no size and no data without an engine, and never refuses the question', async () => {
+    const notes = fixtures.apps.apps[0]!.key
+    for (const scenario of ['release', 'sample-damaged', 'disk-full'] as const) {
+      const { ipc } = createMockBackend({ scenario })
+      expect(await ipc.appSize(notes), scenario).toEqual(fixtures.size.notKnown)
+      expect(await ipc.appData(notes), scenario).toEqual(fixtures.data.gone)
+    }
+  })
+
+  it('has sizes and data in the stand-ins for a real system that fit the rules of that system', async () => {
+    const read = async (scenario: 'system-macos' | 'system-linux' | 'system-windows') => {
+      const { ipc } = createMockBackend({ scenario })
+      const { apps } = await ipc.listApps()
+      return Promise.all(apps.map(async (app) => ({ app, size: await ipc.appSize(app.key), data: await ipc.appData(app.key) })))
+    }
+    const sum = (data: AppDataView) => data.places.reduce((total, place) => total + (place.bytes ?? 0), 0)
+
+    // macOS: every bundle has a size. Data only for a bundle, never for a package, a cask or SpiderCleaner itself.
+    const mac = await read('system-macos')
+    for (const { app, size, data } of mac) {
+      expect(size.bytes, app.name).toBeGreaterThan(0)
+      const speaks = app.key.source === 'app-bundle' && app.name !== 'SpiderCleaner'
+      expect(data.state, app.name).toBe(speaks ? 'measured' : 'unsupported')
+      expect(data.totalBytes, app.name).toBe(sum(data))
+      expect(data.complete, app.name).toBe(data.places.every((place) => place.bytes !== null))
+      for (const place of data.places) expect(place.displayPath, app.name).toContain(`/${app.key.id}`)
+    }
+    // One place that was not measured (the closed Containers folder), and one application that keeps nothing.
+    expect(mac.filter(({ data }) => !data.complete).map(({ app }) => app.name)).toEqual(['Lumavane Notes'])
+    expect(mac.filter(({ data }) => data.state === 'measured' && data.places.length === 0)).toHaveLength(1)
+    expect(mac.filter(({ size }) => !size.complete)).toHaveLength(1)
+
+    // Linux: a package and a Flatpak have a size, a snap has none. Data only for a Flatpak.
+    const linux = await read('system-linux')
+    for (const { app, size, data } of linux) {
+      if (app.key.source === 'snap') expect(size, app.name).toEqual(fixtures.size.notKnown)
+      else expect(size.bytes, app.name).toBeGreaterThan(0)
+      expect(data.state, app.name).toBe(app.key.source === 'flatpak' ? 'measured' : 'unsupported')
+      for (const place of data.places) expect(place.displayPath).toBe(`~/.var/app/${app.key.id}`)
+    }
+    expect(linux.filter(({ data }) => data.places.length > 0).map(({ app }) => app.name)).toEqual(['Brightmere Calendar'])
+
+    // Windows: the size the installer recorded, and some recorded none. Nothing is said about data.
+    const windows = await read('system-windows')
+    expect(windows.filter(({ size }) => size.bytes === null).length).toBeGreaterThanOrEqual(2)
+    expect(windows.filter(({ size }) => size.bytes !== null).length).toBeGreaterThanOrEqual(5)
+    for (const { app, size, data } of windows) {
+      expect(size.complete, app.name).toBe(true)
+      expect(data, app.name).toEqual(fixtures.data.unsupported)
     }
   })
 

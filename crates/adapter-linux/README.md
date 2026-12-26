@@ -22,12 +22,12 @@ what is not.
 The commands, exactly:
 
 ```
-/usr/bin/dpkg-query -W -f '${binary:Package}\t${Version}\t${db:Status-Abbrev}\t${Essential}\t${Protected}\t${Priority}\t${Maintainer}\n'
+/usr/bin/dpkg-query -W -f '${binary:Package}\t${Version}\t${db:Status-Abbrev}\t${Essential}\t${Protected}\t${Priority}\t${Maintainer}\t${Installed-Size}\n'
 /usr/bin/dpkg-query -S '/usr/share/applications/*.desktop'
 /usr/bin/dpkg-query -W -f '${db:Status-Abbrev}\t${Version}\n' <package>  (the look after an uninstall)
 /usr/bin/apt-get -s -o APT::Get::AutomaticRemove=false -o APT::Get::Purge=false remove <package>   (simulation, no rights)
 /usr/bin/apt-get -s -o APT::Get::AutomaticRemove=false purge <package>                             (the same for a purge)
-/usr/bin/flatpak list --app --columns=application,name,version,branch,arch,installation
+/usr/bin/flatpak list --app --columns=application,name,version,branch,arch,installation,size
 /usr/bin/snap list --color=never --unicode=never
 
 /usr/bin/pkexec /usr/bin/dpkg --remove|--purge <package>
@@ -111,6 +111,26 @@ no tool and changes nothing.
 - The reader (`real::RealIconFiles`) follows links, because icon themes are full of them. It reads plain
   files only, never more than the limit and one byte, and never waits for a pipe or a device.
 
+## Sizes
+
+`size()` answers with how much room an application of the last list takes, or with none. It starts no tool
+and reads no file: the two list commands above already carry the number, and the adapter remembers it at
+every `inventory()`.
+
+- A package: its `Installed-Size`, the eighth field of the dpkg list, in units of 1024 bytes. That is the
+  estimate of whoever built the package, not a count of the files on the disk. An empty field, 0, anything
+  but a plain number and a number too large to be bytes are "not known".
+- A Flatpak: the `size` column, the seventh. flatpak prints it for people with GLib's `g_format_size`:
+  `512 bytes`, then one decimal and a decimal unit, `4.1 kB`, `1.5 MB`, `3.2 GB`, up to `EB`, with a no-break
+  space before the unit. Only these forms are read. A decimal comma, `MiB`, a `?` for the space (what the
+  plain C locale prints) or any other text is "not known". **The number is rounded by flatpak**: `1.5 MB`
+  is read as 1500000 bytes and can be 50000 bytes off.
+- Two branches or architectures of one Flatpak ID are added up. If one of them has no readable size, the
+  answer is the sum of the others and says that it is not complete.
+- A snap: no size.
+- The parsers stay strict about the number of fields: a dpkg row needs eight, a Flatpak row seven. A size
+  that cannot be read never takes an application out of the list.
+
 ## Files
 
 - `src/icons.rs`: the list of files an icon can be in. Pure functions.
@@ -136,7 +156,7 @@ sh crates/adapter-linux/tests/real/run.sh            # real tests, needs Docker
 named `spidercleaner-real-<image>`, removed afterwards. In the container `in-container.sh` builds dummy
 packages with `dpkg-deb`, makes a normal user, and builds and installs dummy Flatpaks from a local
 repository (one has a name with letters outside ASCII, one exports an icon). One dummy package ships a
-picture in `/usr/share/icons/hicolor/128x128/apps`. The test runs as the normal user, twice:
+picture in `/usr/share/icons/hicolor/128x128/apps` and names its size (`Installed-Size: 42`). The test runs as the normal user, twice:
 
 1. **With a stand-in for `pkexec`**, a script that runs its arguments as root. It can play another package
    tool that gets in while the prompt is open.
@@ -168,6 +188,9 @@ What the real test shows on each of the three systems:
 - After dpkg's refusal the package is in the state `ri`, the answer says so, and `apt-get -s upgrade`,
   `dist-upgrade` and `autoremove` would not remove it.
 - A Flatpak named "Spïder Dümmy 日本" with the version "1.0-é" is listed with exactly these letters.
+- Sizes: the dummy package that names `Installed-Size: 42` has 43008 bytes, a dummy without the field has
+  none. The size of each dummy Flatpak is compared with the plain number of `flatpak info --show-size`:
+  the two differ by the rounding only.
 - **The real `pkexec`** (second run): the adapter's remove and purge of a dummy package through the setuid
   `/usr/bin/pkexec` with the rule saying yes; refused with 127 when the rule says no; 127 with no agent;
   cancelled (126) with the agent that presses Cancel; and, on Debian 13 and Ubuntu 24.04, a wrong password
@@ -250,6 +273,10 @@ How a build gets the file:
   files the icon of the first by name is used. On processors other than x86-64 and 64-bit ARM the reader opens
   a file after looking at it, without the flag that keeps an open from waiting: a pipe swapped in between
   the two steps could hold that one read.
+- Sizes: a package's size is its own estimate and can be far from what is on the disk; data the
+  application wrote later is never in it. A Flatpak's size is rounded to one decimal of its unit, and it
+  is the application alone, without its runtime. The Flatpak forms for less than 1000 bytes and for `GB`
+  and more are read as GLib's source writes them; the real runs showed `kB` and `MB` only.
 - When `flatpak` or `snap` is installed and fails (snapd stopped, for example), the whole list is
   incomplete, and an uninstall then cannot be verified by the engine.
 - A package that apt would only remove together with others shows as blocked in the list only after its

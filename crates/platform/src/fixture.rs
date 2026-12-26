@@ -29,7 +29,9 @@ mod sample;
 
 pub use builder::{AppSpec, Fixture, FixtureBuilder, HomeEntry};
 
-use crate::{AdapterKind, AppIcon, PlatformAdapter, PlatformError, RecordedDir, RecordedTraces};
+use crate::{
+    AdapterKind, AppIcon, AppSize, PlatformAdapter, PlatformError, RecordedDir, RecordedTraces,
+};
 use serde::{Deserialize, Serialize};
 use spidercleaner_core::exact_id::{OutsideLeftover, OutsideReason};
 use spidercleaner_core::{
@@ -542,6 +544,26 @@ impl PlatformAdapter for FixtureAdapter {
             Err(PlatformError::NotFound) => Ok(None),
             Err(e) => Err(e),
         }
+    }
+
+    /// The made-up system says a made-up size for each sample application: a fixed number
+    /// from the table of the sample system, as a real system reads one from its records.
+    /// Nothing is measured: the files in the test folder are a few kilobytes each. `None`
+    /// for an application that is not installed (also right after its uninstall), for the
+    /// one sample application that has no size, and for an application that is not of the
+    /// sample system. One sample application always answers "more than", so that the
+    /// window's wording for it is seen too.
+    fn size(&self, app: &AppKey) -> Result<Option<AppSize>, PlatformError> {
+        match self.find(app) {
+            Ok(_) => {}
+            Err(PlatformError::NotFound) => return Ok(None),
+            Err(e) => return Err(e),
+        }
+        let id = app.id.as_str();
+        Ok(sample::size(self.platform, id).map(|bytes| AppSize {
+            bytes,
+            complete: id != sample::size_incomplete(self.platform),
+        }))
     }
 }
 

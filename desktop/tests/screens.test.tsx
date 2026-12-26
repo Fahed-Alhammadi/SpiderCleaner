@@ -17,15 +17,17 @@ describe('Applications', () => {
     const { container } = renderApp({ listApps: fixtures.apps })
     await screen.findByRole('table', { name: 'Installed applications' })
     expect(screen.getByText('3 applications')).toBeTruthy()
-    const rows = bodyRows(container).map((row) => [...row.children].map((cell) => cell.textContent))
+    const rows = () => bodyRows(container).map((row) => [...row.children].map((cell) => cell.textContent))
     // The answer names them in the order of the system's records. The list is by name.
     expect(fixtures.apps.apps.map((app) => app.name)).toEqual(['Lumavane Notes', 'Ironbriar Shield', 'Fennick Terminal'])
-    expect(rows).toEqual([
-      ['Fennick TerminalPublisher not known', '', 'Homebrew', ''],
-      ['Ironbriar ShieldIronbriar Security', '11.4', 'Installer package, All users', 'Security product'],
-      ['Lumavane NotesLumavane Labs', '4.2.1', 'Application bundle', ''],
+    // The size of a row arrives after the list. No size is known here (tests/app-size.test.tsx has the others).
+    await waitFor(() => expect(rows().map((row) => row[3])).toEqual(['Not known', 'Not known', 'Not known']))
+    expect(rows()).toEqual([
+      ['Fennick TerminalPublisher not known', '', 'Homebrew', 'Not known', ''],
+      ['Ironbriar ShieldIronbriar Security', '11.4', 'Installer package, All users', 'Not known', 'Security product'],
+      ['Lumavane NotesLumavane Labs', '4.2.1', 'Application bundle', 'Not known', ''],
     ])
-    expect(container.querySelector('thead')!.textContent).toBe('NameVersionSourceStatus')
+    expect(container.querySelector('thead')!.textContent).toBe('NameVersionSourceSizeStatus')
   })
 
   it('shows placeholders while loading, then an error with "Try again", and keeps no stale claim', async () => {

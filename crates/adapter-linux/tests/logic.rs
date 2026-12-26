@@ -11,9 +11,9 @@ use spidercleaner_core::{
 use spidercleaner_fsops::FsRoot;
 use spidercleaner_platform::scripted::{Call, ScriptedRunner, TestClock};
 use spidercleaner_platform::{
-    AdapterKind, CommandEnd, CommandError, CommandOutput, CommandRunner, CommandSpec, Elevation,
-    ICON_MAX_BYTES, IconFormat, PlatformAdapter, PlatformError, QueryError, ReadOnlyReason,
-    UninstallMethod, UninstallOptions,
+    AdapterKind, AppSize, CommandEnd, CommandError, CommandOutput, CommandRunner, CommandSpec,
+    Elevation, ICON_MAX_BYTES, IconFormat, PlatformAdapter, PlatformError, QueryError,
+    ReadOnlyReason, UninstallMethod, UninstallOptions,
 };
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -31,13 +31,13 @@ const PKEXEC: &str = "/usr/bin/pkexec";
 const LIST: &[&str] = &[
     "-W",
     "-f",
-    "${binary:Package}\\t${Version}\\t${db:Status-Abbrev}\\t${Essential}\\t${Protected}\\t${Priority}\\t${Maintainer}\\n",
+    "${binary:Package}\\t${Version}\\t${db:Status-Abbrev}\\t${Essential}\\t${Protected}\\t${Priority}\\t${Maintainer}\\t${Installed-Size}\\n",
 ];
 const OWNERS: &[&str] = &["-S", "/usr/share/applications/*.desktop"];
 const FLATPAK_LIST: &[&str] = &[
     "list",
     "--app",
-    "--columns=application,name,version,branch,arch,installation",
+    "--columns=application,name,version,branch,arch,installation,size",
 ];
 const SNAP_LIST: &[&str] = &["list", "--color=never", "--unicode=never"];
 
@@ -373,21 +373,21 @@ impl Drop for World {
 }
 
 const USUAL_DPKG: &str = "\
-gnome-calculator\t1:48.1-2+b1\tii \tno\tno\toptional\tDebian GNOME Maintainers <pkg-gnome@example.org>
-viewer:amd64\t3.2-1\tii \tno\tno\toptional\tViewer Team <viewer@example.org>
-example-notes\t2.1.0\tii \tno\tno\toptional\tExample Org <notes@example.org>
-coretool\t1.0\tii \tyes\tno\toptional\tCore People <core@example.org>
-stdtool\t1.0\tii \tno\tno\tstandard\tCore People <core@example.org>
-guard\t1.0\tii \tno\tyes\toptional\tCore People <core@example.org>
-gufw\t24.04\tii \tno\tno\toptional\tFirewall People <fw@example.org>
-spidercleaner\t0.1.0\tii \tno\tno\toptional\tFahed Alhammadi <f@example.org>
-libwebkit2gtk-4.1-0:amd64\t2.48\tii \tno\tno\toptional\tWebKit Team <w@example.org>
-helper-only\t1.0\tii \tno\tno\toptional\tSomeone <s@example.org>
-link-only\t1.0\tii \tno\tno\toptional\tSomeone <s@example.org>
-noname\t0.9\tii \tno\tno\toptional\tSomeone <s@example.org>
-old-notes\t1.0\trc \tno\tno\toptional\tSomeone <s@example.org>
-libc6:amd64\t2.41-12\tii \tno\tno\toptional\tGNU Libc Maintainers <libc@example.org>
-bash\t5.2.37\tii \tyes\tno\trequired\tMatthias Klose <doko@example.org>
+gnome-calculator\t1:48.1-2+b1\tii \tno\tno\toptional\tDebian GNOME Maintainers <pkg-gnome@example.org>\t2534
+viewer:amd64\t3.2-1\tii \tno\tno\toptional\tViewer Team <viewer@example.org>\t120
+example-notes\t2.1.0\tii \tno\tno\toptional\tExample Org <notes@example.org>\t
+coretool\t1.0\tii \tyes\tno\toptional\tCore People <core@example.org>\t88
+stdtool\t1.0\tii \tno\tno\tstandard\tCore People <core@example.org>\t88
+guard\t1.0\tii \tno\tyes\toptional\tCore People <core@example.org>\t88
+gufw\t24.04\tii \tno\tno\toptional\tFirewall People <fw@example.org>\t3310
+spidercleaner\t0.1.0\tii \tno\tno\toptional\tFahed Alhammadi <f@example.org>\t14200
+libwebkit2gtk-4.1-0:amd64\t2.48\tii \tno\tno\toptional\tWebKit Team <w@example.org>\t98765
+helper-only\t1.0\tii \tno\tno\toptional\tSomeone <s@example.org>\t10
+link-only\t1.0\tii \tno\tno\toptional\tSomeone <s@example.org>\t10
+noname\t0.9\tii \tno\tno\toptional\tSomeone <s@example.org>\t0
+old-notes\t1.0\trc \tno\tno\toptional\tSomeone <s@example.org>\t
+libc6:amd64\t2.41-12\tii \tno\tno\toptional\tGNU Libc Maintainers <libc@example.org>\t13364
+bash\t5.2.37\tii \tyes\tno\trequired\tMatthias Klose <doko@example.org>\t7273
 ";
 
 const USUAL_OWNERS: &str = "\
@@ -410,11 +410,11 @@ diversion by other from: /usr/share/applications/moved.desktop
 ";
 
 const USUAL_FLATPAK: &str = "\
-org.example.Notes\tExample Notes\t2.1\tstable\tx86_64\tuser
-org.example.Draw\tDraw\t\tstable\tx86_64\tsystem
-org.example.Twice\tTwice\t1\tstable\tx86_64\tuser
-org.example.Twice\tTwice\t2\tbeta\tx86_64\tuser
-io.spidercleaner.desktop\tSpiderCleaner\t0.1.0\tstable\tx86_64\tuser
+org.example.Notes\tExample Notes\t2.1\tstable\tx86_64\tuser\t1.5\u{a0}MB
+org.example.Draw\tDraw\t\tstable\tx86_64\tsystem\t250.0\u{a0}MB
+org.example.Twice\tTwice\t1\tstable\tx86_64\tuser\t4.1\u{a0}kB
+org.example.Twice\tTwice\t2\tbeta\tx86_64\tuser\t2.0\u{a0}kB
+io.spidercleaner.desktop\tSpiderCleaner\t0.1.0\tstable\tx86_64\tuser\t14.2\u{a0}MB
 ";
 
 const USUAL_SNAP: &str = "\
@@ -643,8 +643,8 @@ fn a_name_without_architecture_is_not_trusted_when_two_architectures_are_install
             DPKG,
             LIST,
             ScriptedRunner::ok(
-                "viewer:amd64\t3.2-1\tii \tno\tno\toptional\tV <v@example.org>\n\
-                 viewer:i386\t3.2-1\tii \tno\tno\toptional\tV <v@example.org>\n",
+                "viewer:amd64\t3.2-1\tii \tno\tno\toptional\tV <v@example.org>\t120\n\
+                 viewer:i386\t3.2-1\tii \tno\tno\toptional\tV <v@example.org>\t120\n",
             ),
         )
         .always(
@@ -903,10 +903,10 @@ fn names_that_could_be_read_as_options_are_never_listed_and_never_passed_on() {
             DPKG,
             LIST,
             ScriptedRunner::ok(
-                "-o\t1\tii \tno\tno\toptional\tEvil <e@example.org>\n\
-                 --auto-remove\t1\tii \tno\tno\toptional\tEvil <e@example.org>\n\
-                 Evil Name\t1\tii \tno\tno\toptional\tEvil <e@example.org>\n\
-                 good-one\t1\tii \tno\tno\toptional\tGood <g@example.org>\n",
+                "-o\t1\tii \tno\tno\toptional\tEvil <e@example.org>\t1\n\
+                 --auto-remove\t1\tii \tno\tno\toptional\tEvil <e@example.org>\t1\n\
+                 Evil Name\t1\tii \tno\tno\toptional\tEvil <e@example.org>\t1\n\
+                 good-one\t1\tii \tno\tno\toptional\tGood <g@example.org>\t1\n",
             ),
         )
         .always(
@@ -924,9 +924,9 @@ fn names_that_could_be_read_as_options_are_never_listed_and_never_passed_on() {
             FLATPAK,
             FLATPAK_LIST,
             ScriptedRunner::ok(
-                "--delete-data\tEvil\t1\tstable\tx86_64\tuser\n\
-                 -evil.App\tEvil\t1\tstable\tx86_64\tuser\n\
-                 org.example.Ok\tOk\t1\t--delete-data\tx86_64\tuser\n",
+                "--delete-data\tEvil\t1\tstable\tx86_64\tuser\t1.0\u{a0}kB\n\
+                 -evil.App\tEvil\t1\tstable\tx86_64\tuser\t1.0\u{a0}kB\n\
+                 org.example.Ok\tOk\t1\t--delete-data\tx86_64\tuser\t1.0\u{a0}kB\n",
             ),
         )
         .always(SNAP, SNAP_LIST, ScriptedRunner::ok(""));
@@ -2087,7 +2087,7 @@ fn a_flatpak_of_the_user_is_uninstalled_without_a_password_and_keeps_its_data() 
         .once(
             FLATPAK,
             FLATPAK_LIST,
-            ScriptedRunner::ok("org.example.Draw\tDraw\t\tstable\tx86_64\tsystem\n"),
+            ScriptedRunner::ok("org.example.Draw\tDraw\t\tstable\tx86_64\tsystem\t1.0\u{a0}kB\n"),
         );
     assert_eq!(world.uninstall(&app), Ok(NativeOutcome::Succeeded));
     let changing = world.changing();
@@ -2157,7 +2157,9 @@ fn a_flatpak_whose_branch_changed_since_the_preview_is_not_uninstalled() {
     world.script().once(
         FLATPAK,
         FLATPAK_LIST,
-        ScriptedRunner::ok("org.example.Notes\tExample Notes\t2.1\tbeta\tx86_64\tuser\n"),
+        ScriptedRunner::ok(
+            "org.example.Notes\tExample Notes\t2.1\tbeta\tx86_64\tuser\t1.0\u{a0}kB\n",
+        ),
     );
     assert_eq!(world.uninstall(&app), Err(PlatformError::PreviewChanged));
     assert!(world.changing().is_empty());
@@ -2258,8 +2260,8 @@ fn one_package(status: &str) -> World {
             DPKG,
             LIST,
             ScriptedRunner::ok(&format!(
-                "paint\t1.0\t{status}\tno\tno\toptional\tSomeone <s@example.org>\n\
-                 bash\t5.2.37\tii \tyes\tno\trequired\tSomeone <s@example.org>\n"
+                "paint\t1.0\t{status}\tno\tno\toptional\tSomeone <s@example.org>\t10\n\
+                 bash\t5.2.37\tii \tyes\tno\trequired\tSomeone <s@example.org>\t10\n"
             )),
         )
         .always(
@@ -2547,7 +2549,7 @@ fn a_flatpak_name_with_letters_outside_ascii_is_kept_and_flatpak_runs_in_a_utf8_
             FLATPAK,
             FLATPAK_LIST,
             ScriptedRunner::ok(
-                "org.example.SpiderUmlaut\tSp\u{ef}der D\u{fc}mmy \u{65e5}\u{672c}\t1.0-\u{e9}\tstable\tx86_64\tuser\n",
+                "org.example.SpiderUmlaut\tSp\u{ef}der D\u{fc}mmy \u{65e5}\u{672c}\t1.0-\u{e9}\tstable\tx86_64\tuser\t1.0\u{a0}kB\n",
             ),
         );
     let list = world.adapter.inventory().unwrap();
@@ -2600,7 +2602,9 @@ fn another_package_that_went_away_during_the_run_is_named_and_nothing_is_called_
     let list = |rows: &[&str]| {
         let text: String = rows
             .iter()
-            .map(|name| format!("{name}\t1.0\tii \tno\tno\toptional\tSomeone <s@example.org>\n"))
+            .map(|name| {
+                format!("{name}\t1.0\tii \tno\tno\toptional\tSomeone <s@example.org>\t10\n")
+            })
             .collect();
         ScriptedRunner::ok(&text)
     };
@@ -2647,7 +2651,8 @@ fn another_package_that_went_away_during_the_run_is_named_and_nothing_is_called_
 fn a_snap_tool_that_fails_keeps_a_removed_package_from_being_called_verified() {
     // snapd is stopped: `snap list` fails. dpkg removes the package and says so, but the list
     // as a whole is incomplete, and an incomplete list proves nothing: no leftovers follow.
-    let row = |name: &str| format!("{name}\t1.0\tii \tno\tno\toptional\tSomeone <s@example.org>\n");
+    let row =
+        |name: &str| format!("{name}\t1.0\tii \tno\tno\toptional\tSomeone <s@example.org>\t10\n");
     let world = World::new();
     world
         .script()
@@ -2976,4 +2981,373 @@ fn only_an_application_of_the_last_list_has_a_picture() {
     assert_eq!(world.adapter.icon(&viewer), Ok(None));
     assert_eq!(world.adapter.icon(&notes), Ok(None));
     assert_eq!(world.asked_icons().len(), asked);
+}
+
+// ---- sizes ----
+
+fn whole(bytes: u64) -> Result<Option<AppSize>, PlatformError> {
+    Ok(Some(AppSize {
+        bytes,
+        complete: true,
+    }))
+}
+
+/// A system with one package `paint`, whose row ends with `size`, and one Flatpak application
+/// `org.example.Paint`, whose row ends with `flatpak_size`. Each list is answered once.
+fn sized(size: &str, flatpak_size: &str) -> World {
+    let world = World::new();
+    world
+        .script()
+        .once(
+            DPKG,
+            LIST,
+            ScriptedRunner::ok(&format!(
+                "paint\t1.0\tii \tno\tno\toptional\tSomeone <s@example.org>\t{size}\n"
+            )),
+        )
+        .once(
+            DPKG,
+            OWNERS,
+            ScriptedRunner::ok("paint: /usr/share/applications/paint.desktop\n"),
+        )
+        .once(
+            FLATPAK,
+            FLATPAK_LIST,
+            ScriptedRunner::ok(&format!(
+                "org.example.Paint\tPaint\t1\tstable\tx86_64\tuser\t{flatpak_size}\n"
+            )),
+        )
+        .once(SNAP, SNAP_LIST, ScriptedRunner::ok(""));
+    world.desktop(
+        "paint.desktop",
+        "[Desktop Entry]\nType=Application\nName=Paint\n",
+    );
+    world
+}
+
+#[test]
+fn the_size_of_a_package_is_its_installed_size_in_units_of_1024_bytes() {
+    let world = World::new().usual();
+    let list = world.adapter.inventory().unwrap();
+    let commands = world.calls().len();
+    assert_eq!(
+        world.adapter.size(&deb("gnome-calculator")),
+        whole(2534 * 1024)
+    );
+    assert_eq!(world.adapter.size(&deb("viewer:amd64")), whole(120 * 1024));
+    // A read-only package has a size like any other.
+    assert_eq!(world.adapter.size(&deb("coretool")), whole(88 * 1024));
+    // A package that names no size, and one that says 0: listed, and the size is not known.
+    for unknown in ["example-notes", "noname"] {
+        assert!(list.find(&deb(unknown)).is_some(), "{unknown}");
+        assert_eq!(world.adapter.size(&deb(unknown)), Ok(None), "{unknown}");
+    }
+    // Asking for a size starts no program and reads no file.
+    assert_eq!(world.calls().len(), commands);
+    assert!(world.asked_icons().is_empty());
+    assert!(world.changing().is_empty());
+}
+
+#[test]
+fn a_size_dpkg_did_not_write_as_a_plain_number_is_not_known() {
+    for (field, expected) in [
+        ("42", whole(42 * 1024)),
+        ("1", whole(1024)),
+        // The largest number of units that still is a number of bytes.
+        ("18014398509481983", whole(u64::MAX - 1023)),
+        ("", Ok(None)),
+        (" ", Ok(None)),
+        ("0", Ok(None)),
+        ("-5", Ok(None)),
+        ("4.5", Ok(None)),
+        ("12 kB", Ok(None)),
+        ("many", Ok(None)),
+        ("0x20", Ok(None)),
+        // One unit more would not fit, and neither does a number that is no u64 at all.
+        ("18014398509481984", Ok(None)),
+        ("18446744073709551615", Ok(None)),
+        ("99999999999999999999999999", Ok(None)),
+    ] {
+        let world = sized(field, "1.0\u{a0}kB");
+        let list = world.adapter.inventory().unwrap();
+        assert!(list.complete, "{field:?}");
+        // Whatever the size says, the package is listed and can be offered.
+        let paint = list.find(&deb("paint")).unwrap();
+        assert!(paint.blockers.is_empty(), "{field:?}");
+        assert_eq!(world.adapter.size(&deb("paint")), expected, "{field:?}");
+    }
+}
+
+#[test]
+fn a_dpkg_list_with_seven_or_nine_fields_is_still_refused() {
+    for row in [
+        "paint\t1.0\tii \tno\tno\toptional\tSomeone <s@example.org>\n",
+        "paint\t1.0\tii \tno\tno\toptional\tSomeone <s@example.org>\t10\t10\n",
+    ] {
+        let world = World::new();
+        world
+            .script()
+            .always(DPKG, LIST, ScriptedRunner::ok(row))
+            .always(
+                DPKG,
+                OWNERS,
+                ScriptedRunner::ok("paint: /usr/share/applications/paint.desktop\n"),
+            )
+            .always(
+                FLATPAK,
+                FLATPAK_LIST,
+                ScriptedRunner::ok(
+                    "org.example.Paint\tPaint\t1\tstable\tx86_64\tuser\t1.0\u{a0}kB\n",
+                ),
+            )
+            .always(SNAP, SNAP_LIST, ScriptedRunner::ok(""));
+        world.desktop(
+            "paint.desktop",
+            "[Desktop Entry]\nType=Application\nName=Paint\n",
+        );
+        let list = world.adapter.inventory().unwrap();
+        assert!(!list.complete, "{row:?}");
+        assert!(list.find(&deb("paint")).is_none(), "{row:?}");
+        assert_eq!(world.adapter.size(&deb("paint")), Ok(None), "{row:?}");
+        assert_eq!(
+            world.adapter.detail(&deb("paint")).unwrap_err(),
+            PlatformError::Query(QueryError::BadAnswer(
+                "a row of dpkg-query does not have eight fields".to_owned()
+            )),
+            "{row:?}"
+        );
+        // The other source is still read.
+        assert_eq!(
+            world.adapter.size(&flatpak_user("org.example.Paint")),
+            whole(1_000)
+        );
+    }
+}
+
+#[test]
+fn the_size_of_a_flatpak_application_is_what_flatpak_printed() {
+    for (text, expected) in [
+        // As flatpak 1.14.6 and 1.16.6 printed it in the three test systems.
+        ("1.0\u{a0}kB", whole(1_000)),
+        ("2.0\u{a0}kB", whole(2_000)),
+        ("5.1\u{a0}kB", whole(5_100)),
+        ("1.0\u{a0}MB", whole(1_000_000)),
+        ("1.5\u{a0}MB", whole(1_500_000)),
+        ("250.0\u{a0}MB", whole(250_000_000)),
+        // The other forms of the same formatter.
+        ("512 bytes", whole(512)),
+        ("1 byte", whole(1)),
+        ("3.2\u{a0}GB", whole(3_200_000_000)),
+        ("1.2\u{a0}TB", whole(1_200_000_000_000)),
+        ("1.5 MB", whole(1_500_000)),
+        // Anything else is not known.
+        ("", Ok(None)),
+        ("0 bytes", Ok(None)),
+        ("1.5?MB", Ok(None)),
+        ("1,5\u{a0}MB", Ok(None)),
+        ("1.5\u{a0}MiB", Ok(None)),
+        ("1.50\u{a0}MB", Ok(None)),
+        ("2\u{a0}MB", Ok(None)),
+        ("1500000", Ok(None)),
+        ("big", Ok(None)),
+        ("99.9\u{a0}EB", Ok(None)),
+    ] {
+        let world = sized("10", text);
+        let list = world.adapter.inventory().unwrap();
+        assert!(list.complete, "{text:?}");
+        // The application is listed and can be offered, whatever its size says.
+        let paint = list.find(&flatpak_user("org.example.Paint")).unwrap();
+        assert!(paint.blockers.is_empty(), "{text:?}");
+        assert_eq!(
+            world.adapter.size(&flatpak_user("org.example.Paint")),
+            expected,
+            "{text:?}"
+        );
+    }
+}
+
+#[test]
+fn a_flatpak_list_with_six_or_eight_fields_is_still_refused() {
+    for row in [
+        "org.example.Paint\tPaint\t1\tstable\tx86_64\tuser\n",
+        "org.example.Paint\tPaint\t1\tstable\tx86_64\tuser\t1.0\u{a0}kB\tmore\n",
+    ] {
+        let world = World::new();
+        world
+            .script()
+            .always(DPKG, LIST, ScriptedRunner::ok(USUAL_DPKG))
+            .always(DPKG, OWNERS, ScriptedRunner::ok(USUAL_OWNERS))
+            .always(FLATPAK, FLATPAK_LIST, ScriptedRunner::ok(row))
+            .always(SNAP, SNAP_LIST, ScriptedRunner::ok(""));
+        world.desktop(
+            "org.gnome.Calculator.desktop",
+            "[Desktop Entry]\nType=Application\nName=Calculator\n",
+        );
+        let list = world.adapter.inventory().unwrap();
+        assert!(!list.complete, "{row:?}");
+        assert_eq!(
+            world
+                .adapter
+                .detail(&flatpak_user("org.example.Paint"))
+                .unwrap_err(),
+            PlatformError::Query(QueryError::BadAnswer(
+                "a row of flatpak list does not have seven fields".to_owned()
+            )),
+            "{row:?}"
+        );
+        assert!(
+            list.apps
+                .iter()
+                .all(|a| a.key.source != InstallSource::Flatpak),
+            "{row:?}"
+        );
+        assert_eq!(
+            world.adapter.size(&flatpak_user("org.example.Paint")),
+            Ok(None)
+        );
+        assert_eq!(
+            world.adapter.size(&deb("gnome-calculator")),
+            whole(2534 * 1024)
+        );
+    }
+}
+
+#[test]
+fn the_sizes_of_the_usual_flatpak_applications() {
+    let world = World::new().usual();
+    world.adapter.inventory().unwrap();
+    assert_eq!(
+        world.adapter.size(&flatpak_user("org.example.Notes")),
+        whole(1_500_000)
+    );
+    // For all users: read-only, with a size.
+    assert_eq!(
+        world.adapter.size(&key(
+            InstallSource::Flatpak,
+            Scope::Machine,
+            "org.example.Draw"
+        )),
+        whole(250_000_000)
+    );
+    // Two branches of one ID are both installed: their sizes are added.
+    assert_eq!(
+        world.adapter.size(&flatpak_user("org.example.Twice")),
+        whole(6_100)
+    );
+}
+
+#[test]
+fn two_branches_of_which_one_size_cannot_be_read_are_more_than_the_other() {
+    let both = |first: &str, second: &str| {
+        let world = World::new();
+        world.script().once(
+            FLATPAK,
+            FLATPAK_LIST,
+            ScriptedRunner::ok(&format!(
+                "org.example.Twice\tTwice\t1\tstable\tx86_64\tuser\t{first}\n\
+                     org.example.Twice\tTwice\t2\tbeta\tx86_64\tuser\t{second}\n"
+            )),
+        );
+        let world = world.empty();
+        let list = world.adapter.inventory().unwrap();
+        assert!(list.find(&flatpak_user("org.example.Twice")).is_some());
+        world.adapter.size(&flatpak_user("org.example.Twice"))
+    };
+    let more_than = |bytes| {
+        Ok(Some(AppSize {
+            bytes,
+            complete: false,
+        }))
+    };
+    assert_eq!(both("4.1\u{a0}kB", "2.0\u{a0}kB"), whole(6_100));
+    assert_eq!(both("4.1\u{a0}kB", "?"), more_than(4_100));
+    assert_eq!(both("", "2.0\u{a0}kB"), more_than(2_000));
+    assert_eq!(both("", "big"), Ok(None));
+    // A sum that is no number of bytes is not known.
+    assert_eq!(both("18.4\u{a0}EB", "18.4\u{a0}EB"), Ok(None));
+}
+
+#[test]
+fn a_snap_has_no_size() {
+    let world = World::new().usual();
+    let list = world.adapter.inventory().unwrap();
+    let firefox = key(InstallSource::Snap, Scope::Machine, "firefox");
+    assert!(list.find(&firefox).is_some());
+    assert_eq!(world.adapter.size(&firefox), Ok(None));
+}
+
+#[test]
+fn only_an_application_of_the_last_list_has_a_size() {
+    let world = World::new();
+    world
+        .script()
+        .once(DPKG, LIST, ScriptedRunner::ok(USUAL_DPKG))
+        .once(DPKG, OWNERS, ScriptedRunner::ok(USUAL_OWNERS))
+        .once(FLATPAK, FLATPAK_LIST, ScriptedRunner::ok(USUAL_FLATPAK))
+        .once(SNAP, SNAP_LIST, ScriptedRunner::ok(""));
+    let world = world.empty();
+    world.desktop(
+        "viewer.desktop",
+        "[Desktop Entry]\nType=Application\nName=Viewer\n",
+    );
+    let viewer = deb("viewer:amd64");
+    let notes = flatpak_user("org.example.Notes");
+
+    // Before any list: nothing is known, and nothing is started.
+    assert_eq!(world.adapter.size(&viewer), Ok(None));
+    assert_eq!(world.adapter.size(&notes), Ok(None));
+    assert!(world.calls().is_empty());
+
+    world.adapter.inventory().unwrap();
+    let commands = world.calls().len();
+    assert_eq!(world.adapter.size(&viewer), whole(120 * 1024));
+    assert_eq!(world.adapter.size(&notes), whole(1_500_000));
+    // A package that is installed but is no application, one nobody listed, and a key of
+    // another kind with a listed name.
+    assert_eq!(world.adapter.size(&deb("libc6:amd64")), Ok(None));
+    assert_eq!(world.adapter.size(&deb("no-such-package")), Ok(None));
+    assert_eq!(world.adapter.size(&flatpak_user("viewer")), Ok(None));
+    assert_eq!(
+        world.adapter.size(&key(
+            InstallSource::Flatpak,
+            Scope::Machine,
+            "org.example.Notes"
+        )),
+        Ok(None)
+    );
+    assert_eq!(
+        world
+            .adapter
+            .size(&key(InstallSource::Snap, Scope::Machine, "viewer:amd64")),
+        Ok(None)
+    );
+    assert_eq!(world.calls().len(), commands);
+
+    // The next list has neither: both were removed in between.
+    assert!(world.adapter.inventory().unwrap().apps.is_empty());
+    let commands = world.calls().len();
+    assert_eq!(world.adapter.size(&viewer), Ok(None));
+    assert_eq!(world.adapter.size(&notes), Ok(None));
+    assert_eq!(world.calls().len(), commands);
+}
+
+#[test]
+fn a_look_at_one_application_does_not_change_the_remembered_sizes() {
+    // `detail` and `preflight` read the lists again. What `size` answers stays that of the
+    // last `inventory`, as it is for the pictures.
+    let world = World::new();
+    world
+        .script()
+        .once(DPKG, LIST, ScriptedRunner::ok(USUAL_DPKG))
+        .once(DPKG, OWNERS, ScriptedRunner::ok(USUAL_OWNERS))
+        .once(FLATPAK, FLATPAK_LIST, ScriptedRunner::ok(USUAL_FLATPAK))
+        .once(SNAP, SNAP_LIST, ScriptedRunner::ok(""));
+    let world = world.empty();
+    world.desktop(
+        "viewer.desktop",
+        "[Desktop Entry]\nType=Application\nName=Viewer\n",
+    );
+    world.adapter.inventory().unwrap();
+    assert!(world.adapter.preflight(&deb("viewer:amd64")).is_err());
+    assert_eq!(world.adapter.size(&deb("viewer:amd64")), whole(120 * 1024));
 }

@@ -540,6 +540,216 @@ mod tests {
         assert_eq!(actual, written);
     }
 
+    /// The size of every sample application on every system and the data it keeps, as the
+    /// window gets them from `app_size` and `app_data` while nothing else goes on.
+    fn sample_sizes() -> serde_json::Value {
+        use crate::dto::{AppDataView, AppSizeView};
+
+        let mut all = serde_json::Map::new();
+        for platform in Platform::ALL {
+            let (_tmp, dir) = data_dir();
+            let system = open_on(&dev(), &dir, EnginePorts::system(), platform).unwrap();
+            let mut by_id = serde_json::Map::new();
+            for app in system.engine.inventory().unwrap().apps {
+                let size = AppSizeView::from(system.adapter.size(&app.key).unwrap());
+                let data = AppDataView::from(system.engine.measure_data(&app.key).unwrap());
+                // One identifier, one row: the stand-in looks both up by it.
+                let before = by_id.insert(
+                    app.key.id.to_string(),
+                    serde_json::json!({ "size": size, "data": data }),
+                );
+                assert!(before.is_none(), "{platform:?}: {} twice", app.key.id);
+            }
+            let name = serde_json::to_value(platform).unwrap();
+            all.insert(name.as_str().unwrap().to_owned(), by_id.into());
+        }
+        all.into()
+    }
+
+    /// The stand-in of the web interface shows the sizes and the kept data written in
+    /// `desktop/contract/sizes.json`. This test holds that file to what the sample system
+    /// really answers. After a change of the sample system, write the file again: run this
+    /// test with `SPIDERCLEANER_WRITE_SIZE_CONTRACT` set to a file name and copy that file to
+    /// `desktop/contract/sizes.json`.
+    #[test]
+    fn the_stand_in_of_the_web_interface_shows_the_sizes_of_the_sample_system() {
+        let actual = sample_sizes();
+        if let Some(file) = std::env::var_os("SPIDERCLEANER_WRITE_SIZE_CONTRACT") {
+            let mut text = serde_json::to_string_pretty(&actual).unwrap();
+            text.push('\n');
+            fs::write(file, text).unwrap();
+            return;
+        }
+        let unsupported = serde_json::json!(
+            {"state": "unsupported", "places": [], "totalBytes": 0, "complete": true}
+        );
+        for (platform, without, incomplete, deb_or_entry, own) in [
+            (
+                "macos",
+                "com.example.maplewick.printdriver",
+                "fennick-terminal",
+                // A package receipt: no folder is this application's by its name alone.
+                "com.example.ironbriar.shield",
+                "io.spidercleaner.desktop",
+            ),
+            (
+                "linux",
+                "maplewick-printdriver",
+                "fennick-terminal",
+                "quillmoor-writer",
+                "spidercleaner",
+            ),
+            (
+                "windows",
+                "{91D3E6B7-0A5C-4C28-8F4E-D7B2A6193E05}",
+                "FennickTerminal",
+                "BrightmereCalendar",
+                "io.spidercleaner.desktop",
+            ),
+        ] {
+            let apps = actual[platform].as_object().unwrap();
+            assert!(apps.len() >= 12, "{platform}");
+            // One without a size, one that is "more than", a whole size for every other.
+            let none: Vec<&String> = apps
+                .iter()
+                .filter(|(_, app)| app["size"]["bytes"].is_null())
+                .map(|(id, _)| id)
+                .collect();
+            assert_eq!(none, [without], "{platform}");
+            let cut: Vec<&String> = apps
+                .iter()
+                .filter(|(_, app)| app["size"]["complete"] == false)
+                .map(|(id, _)| id)
+                .collect();
+            assert_eq!(cut, [incomplete], "{platform}");
+            // SpiderCleaner has a size, and nothing is said about what it keeps.
+            assert!(apps[own]["size"]["bytes"].is_u64(), "{platform}");
+            assert_eq!(apps[own]["data"], unsupported, "{platform}");
+            // A package of the system and an entry of the Windows registry keep nothing
+            // under a name that proves whose it is.
+            assert_eq!(apps[deb_or_entry]["data"], unsupported, "{platform}");
+            for (id, app) in apps {
+                let data = &app["data"];
+                let state = data["state"].as_str().unwrap();
+                // On Windows no application gets the line. Never "busy" or "gone" here.
+                let expected: &[&str] = if platform == "windows" {
+                    &["unsupported"]
+                } else {
+                    &["measured", "unsupported"]
+                };
+                assert!(expected.contains(&state), "{platform} {id}: {state}");
+                let known: u64 = data["places"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .filter_map(|place| place["bytes"].as_u64())
+                    .sum();
+                assert_eq!(data["totalBytes"], known, "{platform} {id}");
+            }
+        }
+        // The one the pictures show keeps something on macOS, and so does a Flatpak one.
+        for (platform, id) in [
+            ("macos", "com.example.brightmere.calendar"),
+            ("linux", "com.example.brightmere.Calendar"),
+        ] {
+            let data = &actual[platform][id]["data"];
+            assert_eq!(data["state"], "measured", "{platform}");
+            assert!(!data["places"].as_array().unwrap().is_empty(), "{platform}");
+            assert!(data["totalBytes"].as_u64().unwrap() > 0, "{platform}");
+        }
+        let written: serde_json::Value =
+            serde_json::from_str(include_str!("../../contract/sizes.json")).unwrap();
+        assert_eq!(actual, written);
+    }
+
+    /// What `app_data` says about an installed application of the macOS sample system is what
+    /// the leftover scan says once it is uninstalled: the same paths with the same bytes and
+    /// counts. `sample.json` holds the scans, `sizes.json` the measurements.
+    ///
+    /// The one difference is meant: a folder in `~/Library/Containers` is named without
+    /// numbers while its application is installed, because it is never opened then. The scan
+    /// after the uninstall has its numbers.
+    #[test]
+    fn the_data_a_sample_application_keeps_is_what_its_leftover_scan_shows() {
+        let sizes = sample_sizes();
+        let leftovers = sample_leftovers();
+        let scans = leftovers["macos"].as_object().unwrap();
+        let mut compared = 0;
+        let mut with_container = 0;
+        for (id, scan) in scans {
+            let data = &sizes["macos"][id]["data"];
+            // An application of a kind that has no place of the table (Homebrew) says
+            // "unsupported", and its scan then finds nothing in such a place either.
+            let supported = data["state"] == "measured";
+            assert!(supported || data["state"] == "unsupported", "{id}");
+            let is_container = |place: &serde_json::Value| {
+                place["displayPath"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with("~/Library/Containers/")
+            };
+            let named_only = data["places"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|place| is_container(place))
+                .count();
+            assert!(named_only <= 1, "{id}");
+            assert_eq!(data["complete"], named_only == 0, "{id}");
+            with_container += named_only;
+            // The candidates of a place of the table that carry the exact identifier. A
+            // folder with a similar name is shown after the uninstall and is nobody's data
+            // before it.
+            let mut found: Vec<serde_json::Value> = scan["candidates"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|candidate| {
+                    let path = candidate["displayPath"].as_str().unwrap();
+                    let name = path.rsplit('/').next().unwrap();
+                    !candidate["place"].is_null()
+                        && (name == id
+                            || name.strip_suffix(".plist") == Some(id)
+                            || name.strip_suffix(".savedState") == Some(id)
+                            || name.strip_suffix(".binarycookies") == Some(id))
+                })
+                .map(|candidate| {
+                    serde_json::json!({
+                        "displayPath": candidate["displayPath"],
+                        "bytes": candidate["bytes"],
+                        "entries": candidate["entries"],
+                    })
+                })
+                .collect();
+            let by_path = |a: &serde_json::Value, b: &serde_json::Value| {
+                a["displayPath"]
+                    .as_str()
+                    .unwrap()
+                    .cmp(b["displayPath"].as_str().unwrap())
+            };
+            found.sort_by(by_path);
+            let mut measured = data["places"].as_array().unwrap().clone();
+            measured.sort_by(by_path);
+            assert_eq!(measured.is_empty(), !supported, "{id}");
+            assert_eq!(measured.len(), found.len(), "{id}");
+            for (place, scanned) in measured.iter_mut().zip(&found) {
+                if is_container(place) {
+                    // Named, not measured. The scan read it.
+                    assert_eq!(place["displayPath"], scanned["displayPath"], "{id}");
+                    assert!(place["bytes"].is_null() && place["entries"].is_null());
+                    assert!(scanned["bytes"].as_u64().unwrap() > 0, "{id}");
+                    *place = scanned.clone();
+                } else {
+                    assert!(place["bytes"].is_u64() && place["entries"].is_u64());
+                }
+            }
+            assert_eq!(measured, found, "{id}");
+            compared += usize::from(supported);
+        }
+        assert!(compared >= 4);
+        assert!(with_container >= 4);
+    }
+
     fn sandbox_like(dir: &Path) {
         fs::create_dir_all(dir.join("home")).unwrap();
         fs::write(dir.join(MARKER), format!("{MARKER_LINE}\n")).unwrap();

@@ -28,8 +28,8 @@ use spidercleaner_engine::{Engine, EngineConfig, EnginePorts};
 use spidercleaner_fsops::FsRoot;
 use spidercleaner_platform::system::SystemClock;
 use spidercleaner_platform::{
-    AdapterKind, Elevation, ICON_MAX_BYTES, IconFormat, PlatformAdapter, PlatformError, QueryError,
-    ReadOnlyReason, UninstallMethod, UninstallOptions,
+    AdapterKind, AppSize, Elevation, ICON_MAX_BYTES, IconFormat, PlatformAdapter, PlatformError,
+    QueryError, ReadOnlyReason, UninstallMethod, UninstallOptions,
 };
 use std::io::{BufRead, BufReader};
 use std::os::unix::fs::MetadataExt;
@@ -216,6 +216,7 @@ fn real_dpkg_apt_and_flatpak_in_a_throwaway_container() {
 
     the_list(&m);
     the_icons(&m);
+    the_sizes(&m);
     the_reader_of_icon_files(&m);
     refusals(&m);
     let engine = open_engine(&m);
@@ -351,6 +352,84 @@ fn the_icons(m: &Machine) {
         assert_eq!(icon.bytes(), picture);
     } else {
         println!("NOT RUN: the Flatpak that exports an icon is not installed here.");
+    }
+}
+
+/// How many bytes flatpak itself says an installed application of the user takes
+/// (`flatpak info --show-size` prints the plain number).
+fn flatpak_exact_size(id: &str) -> u64 {
+    let out = Command::new("/usr/bin/flatpak")
+        .args(["info", "--user", "--show-size", id])
+        .env("LC_ALL", "C.UTF-8")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let text = String::from_utf8_lossy(&out.stdout);
+    text.trim()
+        .parse()
+        .unwrap_or_else(|_| panic!("flatpak info --show-size said {text:?}"))
+}
+
+fn the_sizes(m: &Machine) {
+    step("the sizes: dpkg's Installed-Size and flatpak's size column, read through the adapter");
+    // What the dummy's own control file says, in units of 1024 bytes.
+    let control = std::fs::read_to_string(format!("{DUMMIES}/{NOTES}/DEBIAN/control")).unwrap();
+    let units: u64 = control
+        .lines()
+        .find_map(|line| line.strip_prefix("Installed-Size:"))
+        .expect("the dummy notes name their size")
+        .trim()
+        .parse()
+        .unwrap();
+    assert!(units > 0);
+    m.adapter.inventory().unwrap();
+    let size = m.adapter.size(&deb(NOTES)).unwrap();
+    println!("    {NOTES}: Installed-Size {units}, the adapter says {size:?}");
+    assert_eq!(
+        size,
+        Some(AppSize {
+            bytes: units * 1024,
+            complete: true
+        })
+    );
+    // A package that names no size (dpkg-deb adds none), and one that is not installed.
+    assert_eq!(m.adapter.size(&deb(SOLO)), Ok(None));
+    assert_eq!(m.adapter.size(&deb(LATE)), Ok(None));
+
+    let mut flatpaks = Vec::new();
+    if m.has("flatpak-user") {
+        flatpaks.push(FLATPAK_ID);
+    }
+    if m.has("flatpak-icon") {
+        flatpaks.push(FLATPAK_ICON_ID);
+    }
+    for id in flatpaks {
+        let size = m
+            .adapter
+            .size(&flatpak(id, Scope::CurrentUser))
+            .unwrap()
+            .unwrap_or_else(|| panic!("the size of {id}"));
+        let exact = flatpak_exact_size(id);
+        println!("    {id}: flatpak info says {exact} bytes, the adapter says {size:?}");
+        assert!(size.complete && size.bytes > 0, "{size:?}");
+        // flatpak rounds what it lists to one decimal of the unit, so the two differ by half
+        // of that decimal at most: 5 percent of the size, or 50 bytes for the smallest unit.
+        assert!(
+            size.bytes.abs_diff(exact) <= exact / 20 + 50,
+            "{size:?} and {exact}"
+        );
+    }
+    if m.has("flatpak-system") {
+        let size = m
+            .adapter
+            .size(&flatpak(FLATPAK_SHARED_ID, Scope::Machine))
+            .unwrap()
+            .expect("the size of the Flatpak for all users");
+        println!("    {FLATPAK_SHARED_ID}: the adapter says {size:?}");
+        assert!(size.complete && size.bytes > 0, "{size:?}");
+    }
+    if !m.has("flatpak-user") {
+        println!("NOT RUN: the size of a Flatpak. No dummy Flatpak could be installed here.");
     }
 }
 

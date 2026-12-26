@@ -33,6 +33,9 @@ struct Sample {
     delay_ms: u64,
     cancellable: bool,
     leftovers: bool,
+    /// How large the application says it is, in bytes: a made-up number, the same on every
+    /// system. `None`: the system has no size for it.
+    size: Option<u64>,
 }
 
 const USER: Scope = Scope::CurrentUser;
@@ -43,6 +46,7 @@ const fn plain(
     name: &'static str,
     publisher: &'static str,
     version: &'static str,
+    size: u64,
     on: [On; 3],
 ) -> Sample {
     Sample {
@@ -55,6 +59,7 @@ const fn plain(
         delay_ms: 0,
         cancellable: true,
         leftovers: true,
+        size: Some(size),
     }
 }
 
@@ -63,6 +68,7 @@ static SAMPLES: [Sample; 13] = [
         "Lumavane Notes",
         "Lumavane Labs",
         "4.2.1",
+        148_312_774,
         [
             on(AppBundle, USER, "com.example.lumavane.notes"),
             on(Flatpak, USER, "com.example.lumavane.Notes"),
@@ -75,6 +81,7 @@ static SAMPLES: [Sample; 13] = [
         "Lumavane Notes Helper",
         "Lumavane Labs",
         "4.2.1",
+        23_871_402,
         [
             on(AppBundle, USER, "com.example.lumavane.notes.helper"),
             on(Flatpak, USER, "com.example.lumavane.Notes.Helper"),
@@ -87,6 +94,7 @@ static SAMPLES: [Sample; 13] = [
             "Tidewick Mail",
             "Tidewick Software",
             "12.0",
+            412_690_233,
             [
                 on(AppBundle, USER, "com.example.tidewick.mail"),
                 on(Flatpak, USER, "com.example.tidewick.Mail"),
@@ -100,6 +108,7 @@ static SAMPLES: [Sample; 13] = [
             "Quillmoor Writer",
             "Quillmoor",
             "2.8.0",
+            986_447_129,
             [
                 on(AppBundle, USER, "com.example.quillmoor.writer"),
                 on(Deb, MACHINE, "quillmoor-writer"),
@@ -113,6 +122,7 @@ static SAMPLES: [Sample; 13] = [
             "Havenreef Sync",
             "Havenreef Works",
             "7.14.3",
+            267_905_518,
             [
                 on(AppBundle, USER, "com.example.havenreef.sync"),
                 on(Flatpak, USER, "com.example.havenreef.Sync"),
@@ -126,6 +136,7 @@ static SAMPLES: [Sample; 13] = [
             "Pixelgrove Paint",
             "Pixelgrove Studio",
             "2026.3",
+            2_914_336_087,
             [
                 on(AppBundle, USER, "com.example.pixelgrove.paint"),
                 on(Snap, MACHINE, "pixelgrove-paint"),
@@ -139,6 +150,7 @@ static SAMPLES: [Sample; 13] = [
             "Cindervale Player",
             "Cindervale Project",
             "3.1.4",
+            96_420_771,
             [
                 on(AppBundle, USER, "com.example.cindervale.player"),
                 on(Flatpak, USER, "com.example.cindervale.Player"),
@@ -150,6 +162,7 @@ static SAMPLES: [Sample; 13] = [
         "Brightmere Calendar",
         "Brightmere",
         "1.9.2",
+        58_139_604,
         [
             on(AppBundle, USER, "com.example.brightmere.calendar"),
             on(Flatpak, USER, "com.example.brightmere.Calendar"),
@@ -165,6 +178,7 @@ static SAMPLES: [Sample; 13] = [
             "Fennick Terminal",
             "Fennick",
             "0.38.0",
+            71_556_283,
             [
                 on(Homebrew, USER, "fennick-terminal"),
                 on(Deb, MACHINE, "fennick-terminal"),
@@ -178,6 +192,7 @@ static SAMPLES: [Sample; 13] = [
             "Saffrowell Chat",
             "Saffrowell Apps",
             "5.0.2",
+            534_208_915,
             [
                 on(AppBundle, USER, "com.example.saffrowell.chat"),
                 on(Flatpak, USER, "com.example.saffrowell.Chat"),
@@ -192,6 +207,7 @@ static SAMPLES: [Sample; 13] = [
             "Ironbriar Shield",
             "Ironbriar Security",
             "11.4",
+            1_273_845_066,
             [
                 on(PkgReceipt, MACHINE, "com.example.ironbriar.shield"),
                 on(Deb, MACHINE, "ironbriar-shield"),
@@ -202,10 +218,13 @@ static SAMPLES: [Sample; 13] = [
     Sample {
         blockers: &[BlockReason::NeedsAdmin],
         leftovers: false,
+        // The one row that shows both gaps: no icon and no size.
+        size: None,
         ..plain(
             "Maplewick Print Driver",
             "Maplewick Systems",
             "6.2",
+            6_914_253,
             [
                 on(PkgReceipt, MACHINE, "com.example.maplewick.printdriver"),
                 on(Deb, MACHINE, "maplewick-printdriver"),
@@ -221,6 +240,7 @@ static SAMPLES: [Sample; 13] = [
             "SpiderCleaner",
             "Fahed Alhammadi",
             env!("CARGO_PKG_VERSION"),
+            31_704_893,
             [
                 on(AppBundle, USER, "io.spidercleaner.desktop"),
                 on(Deb, MACHINE, "spidercleaner"),
@@ -251,6 +271,37 @@ pub(super) fn without_icon(platform: Platform) -> &'static str {
         .expect("a sample application that is not SpiderCleaner")
 }
 
+/// An application of the macOS sample system that is not in the table above.
+const TASKS: (&str, u64) = ("com.example.brightmere.tasks", 44_862_317);
+
+/// How large the sample application `id` says it is on `platform`, in bytes. Made-up numbers,
+/// so the sample system looks like a real one: the files in the test folder are a few
+/// kilobytes each. `None` for the one sample application without a size and for an
+/// identifier that is no sample application.
+pub(super) fn size(platform: Platform, id: &str) -> Option<u64> {
+    let column = column(platform);
+    if platform == Platform::Macos && id == TASKS.0 {
+        return Some(TASKS.1);
+    }
+    SAMPLES
+        .iter()
+        .find(|sample| sample.on[column].id == id)
+        .and_then(|sample| sample.size)
+}
+
+/// The sample application whose size is always given as incomplete ("more than").
+const SIZE_INCOMPLETE: &str = "Fennick Terminal";
+
+/// Its identifier on `platform`.
+pub(super) fn size_incomplete(platform: Platform) -> &'static str {
+    let column = column(platform);
+    SAMPLES
+        .iter()
+        .find(|sample| sample.name == SIZE_INCOMPLETE)
+        .map(|sample| sample.on[column].id)
+        .expect("the sample application with an incomplete size")
+}
+
 pub(super) fn sample(platform: Platform) -> FixtureBuilder {
     let column = column(platform);
     let mut builder = FixtureBuilder::new(platform);
@@ -277,20 +328,16 @@ pub(super) fn sample(platform: Platform) -> FixtureBuilder {
         Platform::Macos => builder
             // Entries with names that are only similar. They are shown and can never be chosen.
             .app(
-                AppSpec::new(
-                    AppBundle,
-                    "com.example.brightmere.tasks",
-                    "Brightmere Tasks",
-                )
-                .version("1.2.0")
-                .publisher("Brightmere")
-                .leftover(PlaceId::MacCaches)
-                .leftover(PlaceId::MacPreferences)
-                .leftover_named(PlaceId::MacLogs, "com.example.brightmere.Tasks")
-                .leftover_named(
-                    PlaceId::MacApplicationSupport,
-                    "com.example.brightmere.tasks-backup",
-                ),
+                AppSpec::new(AppBundle, TASKS.0, "Brightmere Tasks")
+                    .version("1.2.0")
+                    .publisher("Brightmere")
+                    .leftover(PlaceId::MacCaches)
+                    .leftover(PlaceId::MacPreferences)
+                    .leftover_named(PlaceId::MacLogs, "com.example.brightmere.Tasks")
+                    .leftover_named(
+                        PlaceId::MacApplicationSupport,
+                        "com.example.brightmere.tasks-backup",
+                    ),
             )
             .shared_folder(
                 "Library/Application Support/Lumavane Labs",

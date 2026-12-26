@@ -167,5 +167,58 @@
     "readOnly": [],
     "method": null,
     "location": null
+  },
+  "sizeMeasured": {
+    "bytes": 148312774,
+    "complete": true
+  },
+  "sizeIncomplete": {
+    "bytes": 9007199254740991,
+    "complete": false
+  },
+  "sizeNotKnown": {
+    "bytes": null,
+    "complete": true
+  },
+  "dataMeasured": {
+    "state": "measured",
+    "places": [
+      {
+        "displayPath": "~/Library/Application Support/com.example.lumavane.notes",
+        "bytes": 61824,
+        "entries": 3
+      },
+      {
+        "displayPath": "~/Library/Caches/com.example.lumavane.notes",
+        "bytes": null,
+        "entries": null
+      }
+    ],
+    "totalBytes": 61824,
+    "complete": false
+  },
+  "dataNothingKept": {
+    "state": "measured",
+    "places": [],
+    "totalBytes": 0,
+    "complete": true
+  },
+  "dataUnsupported": {
+    "state": "unsupported",
+    "places": [],
+    "totalBytes": 0,
+    "complete": true
+  },
+  "dataBusy": {
+    "state": "busy",
+    "places": [],
+    "totalBytes": 0,
+    "complete": true
+  },
+  "dataGone": {
+    "state": "gone",
+    "places": [],
+    "totalBytes": 0,
+    "complete": true
   }
 }

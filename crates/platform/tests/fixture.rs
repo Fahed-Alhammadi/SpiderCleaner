@@ -14,8 +14,8 @@ use spidercleaner_core::{
 use spidercleaner_fsops::{FsError, FsRoot};
 use spidercleaner_platform::fixture::{DATA_DIR, FIXTURE_DIR, FIXTURE_MARKER, HOME_DIR};
 use spidercleaner_platform::{
-    AdapterKind, AppIcon, AppSpec, Behaviour, Fixture, FixtureAdapter, FixtureBuilder, HomeEntry,
-    ICON_MAX_BYTES, IconFormat, PlatformAdapter, PlatformError,
+    AdapterKind, AppIcon, AppSize, AppSpec, Behaviour, Fixture, FixtureAdapter, FixtureBuilder,
+    HomeEntry, ICON_MAX_BYTES, IconFormat, PlatformAdapter, PlatformError,
 };
 use std::collections::BTreeSet;
 use std::fs;
@@ -1362,4 +1362,129 @@ fn an_icon_read_changes_nothing_and_an_unknown_application_has_none() {
         .unwrap();
     assert_eq!(outcome, NativeOutcome::Succeeded);
     assert_eq!(w.adapter.icon(&key).unwrap(), None);
+}
+
+#[test]
+fn every_sample_but_one_has_a_made_up_size_and_one_is_incomplete() {
+    for (platform, without, incomplete) in [
+        (
+            Platform::Macos,
+            "com.example.maplewick.printdriver",
+            "fennick-terminal",
+        ),
+        (Platform::Linux, "maplewick-printdriver", "fennick-terminal"),
+        (
+            Platform::Windows,
+            "{91D3E6B7-0A5C-4C28-8F4E-D7B2A6193E05}",
+            "FennickTerminal",
+        ),
+    ] {
+        let w = world(FixtureBuilder::sample(platform));
+        let before = listing(&w);
+        let apps = w.adapter.inventory().unwrap().apps;
+        let mut none = Vec::new();
+        let mut cut = Vec::new();
+        let mut seen = std::collections::BTreeSet::new();
+        for app in &apps {
+            let id = app.key.id.as_str().to_owned();
+            let Some(size) = w.adapter.size(&app.key).unwrap() else {
+                none.push(id);
+                continue;
+            };
+            // As a real system looks: between 20 MB and 3 GB, no round number, no two alike.
+            assert!(
+                (20_000_000..=3_000_000_000).contains(&size.bytes),
+                "{platform:?} {id}: {}",
+                size.bytes
+            );
+            assert_ne!(size.bytes % 1000, 0, "{platform:?} {id}");
+            assert_ne!(size.bytes % 1024, 0, "{platform:?} {id}");
+            assert!(seen.insert(size.bytes), "{platform:?} {id}");
+            // The same on a second call.
+            assert_eq!(w.adapter.size(&app.key).unwrap(), Some(size));
+            if !size.complete {
+                cut.push(id);
+            }
+        }
+        // The one without a size is the one without an icon.
+        assert_eq!(none, [without], "{platform:?}");
+        assert_eq!(
+            w.adapter
+                .icon(
+                    &apps
+                        .iter()
+                        .find(|a| a.key.id.as_str() == without)
+                        .unwrap()
+                        .key
+                )
+                .unwrap(),
+            None
+        );
+        assert_eq!(cut, [incomplete], "{platform:?}");
+        // SpiderCleaner itself has a size.
+        let own = apps.iter().find(|app| app.name == "SpiderCleaner").unwrap();
+        assert!(
+            w.adapter
+                .size(&own.key)
+                .unwrap()
+                .is_some_and(|s| s.complete)
+        );
+        // A read only.
+        assert_eq!(listing(&w), before, "{platform:?}");
+    }
+}
+
+#[test]
+fn a_size_is_a_number_of_the_sample_table_and_not_a_measurement() {
+    // The same application says the same on every system, whatever lies in its folder.
+    let w = world(FixtureBuilder::sample(Platform::Macos));
+    let key = mac_key("com.example.lumavane.notes");
+    let size = w.adapter.size(&key).unwrap().unwrap();
+    assert_eq!(
+        size,
+        AppSize {
+            bytes: 148_312_774,
+            complete: true
+        }
+    );
+    let install = w.adapter.inspect(&key).unwrap().install;
+    let bundle = w.fixture.root().display_path(&install[0]);
+    fs::write(bundle.join("big.dat"), vec![0u8; 300_000]).unwrap();
+    assert_eq!(w.adapter.size(&key).unwrap(), Some(size));
+    // An application that is not of the sample system has no size.
+    let w = one_app(Behaviour::Succeeds);
+    assert_eq!(w.adapter.size(&mac_key(NOTES)).unwrap(), None);
+    assert!(w.installed(&mac_key(NOTES)));
+}
+
+#[test]
+fn an_application_that_is_not_installed_has_no_size() {
+    let w = world(FixtureBuilder::sample(Platform::Linux));
+    let before = listing(&w);
+    let key = AppKey {
+        source: InstallSource::Flatpak,
+        scope: Scope::CurrentUser,
+        id: AppId::new("com.example.lumavane.Notes").unwrap(),
+    };
+    assert!(w.adapter.size(&key).unwrap().is_some());
+    // Another source, another scope or another identifier is another application.
+    let mut other = key.clone();
+    other.source = InstallSource::Deb;
+    assert_eq!(w.adapter.size(&other).unwrap(), None);
+    let mut other = key.clone();
+    other.scope = Scope::Machine;
+    assert_eq!(w.adapter.size(&other).unwrap(), None);
+    let mut other = key.clone();
+    other.id = AppId::new("com.example.nobody").unwrap();
+    assert_eq!(w.adapter.size(&other).unwrap(), None);
+    assert_eq!(listing(&w), before);
+
+    // Gone between the list and the question: no size, and no error.
+    let record = w.adapter.inventory().unwrap().find(&key).unwrap().clone();
+    let outcome = w
+        .adapter
+        .native_uninstall(&w.permit, &record, &CancelToken::new())
+        .unwrap();
+    assert_eq!(outcome, NativeOutcome::Succeeded);
+    assert_eq!(w.adapter.size(&key).unwrap(), None);
 }

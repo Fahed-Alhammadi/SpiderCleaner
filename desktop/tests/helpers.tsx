@@ -22,6 +22,10 @@ export function fakeIpc(answers: Partial<{ [K in keyof Ipc]: Awaited<ReturnType<
     getSettings: fixtures.settings.defaults,
     // No icon, as for an application that has none: every list asks for the icons of its rows.
     appIcon: null,
+    // Not known, and nothing said about what an application keeps: the list asks for the size of every row and
+    // an open panel for the data of its application.
+    appSize: { bytes: null, complete: true },
+    appData: { state: 'unsupported', places: [], totalBytes: 0, complete: true },
     ...answers,
   }
   for (const [name, value] of Object.entries(defaults)) fake[name] = vi.fn().mockResolvedValue(value)

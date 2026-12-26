@@ -1001,6 +1001,26 @@ input[type='checkbox']:not(.switch) {
   overflow-wrap: break-word;
 }
 
+/*
+ * Applications: the widest size is "999.9 MB", 80 points in the widest of the system fonts. The column before
+ * it ends with its own 12 points, so 4 more are enough between the two. "more than" stands on a small line
+ * above its number.
+ */
+.table .col-size-app {
+  width: 96px;
+  padding-inline-start: 4px;
+}
+
+.size-bound {
+  display: block;
+}
+
+/* A size that is not known: a dash, never a zero. The words for it are beside it, for a screen reader. */
+.size-none::before {
+  content: '\2013';
+  color: var(--text-secondary);
+}
+
 /* Beside the open detail the source is left out of the list: the detail names it. */
 .has-panel .col-source {
   display: none;
@@ -1198,9 +1218,17 @@ input[type='checkbox']:not(.switch) {
   gap: 16px;
   width: 340px;
   overflow: auto;
-  padding: 16px 20px 24px;
+  padding: 16px 20px 0;
   border-inline-start: 1px solid var(--border);
   background: var(--surface);
+}
+
+/* The 24 points below the last line (16 of them the gap). They are content, not padding, so the button of the
+   details can stay at the very bottom of the panel when the panel is longer than the window. */
+.panel::after {
+  content: '';
+  flex: none;
+  height: 8px;
 }
 
 .panel-top {
@@ -1224,6 +1252,39 @@ input[type='checkbox']:not(.switch) {
   color: var(--text-secondary);
   font-size: 12px;
   line-height: 18px;
+}
+
+/* One line is kept for the size while it is asked, so nothing below it moves when it arrives. */
+.fact-size {
+  min-height: 20px;
+}
+
+/* What an application keeps: each place with its size. For reading only. */
+.keeps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: -8px;
+}
+
+.keeps-places {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.keeps-places li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.keeps-size {
+  flex: none;
+  color: var(--text-secondary);
+  font-size: 13px;
+  white-space: nowrap;
 }
 
 .fact-copy {
@@ -1264,6 +1325,21 @@ input[type='checkbox']:not(.switch) {
 .panel-actions.row {
   flex-direction: row;
   flex-wrap: wrap;
+}
+
+/*
+ * The button of the details stays in sight when the panel is longer than the window, as the bar of buttons
+ * under the leftovers does: the list of what the application keeps scrolls behind it. Where everything fits,
+ * it stands where it always stood.
+ */
+.panel-actions.stay {
+  --behind: var(--surface);
+  position: sticky;
+  bottom: 0;
+  margin: -12px 0;
+  padding: 12px 0;
+  /* What scrolls behind it fades out above the button, so a line is not cut through its letters. */
+  background: linear-gradient(to bottom, transparent, var(--behind) 12px);
 }
 
 /* One line under a page heading: what this system lists only. */
@@ -1772,7 +1848,23 @@ input[type='checkbox']:not(.switch) {
 
 /* ---- Below 1120: the detail takes the place of the list ---- */
 
+/* Beside the open detail the name keeps its room: the version is left out too. The detail names it. */
+@media (max-width: 1215px) {
+  .has-panel .col-version {
+    display: none;
+  }
+}
+
 @media (max-width: 1119px) {
+  /* Applications: the source gives its place to the size. The detail names it. */
+  .col-source {
+    display: none;
+  }
+
+  .panel-actions.stay {
+    --behind: var(--bg);
+  }
+
   /*
    * The list is taken away, but the heading of the screen stays in the page for a screen reader: the page
    * keeps its one first-level heading while the detail is open. Nothing else of the list can be reached.
@@ -1796,7 +1888,7 @@ input[type='checkbox']:not(.switch) {
   .panel {
     flex: 1;
     width: auto;
-    padding: 24px;
+    padding: 24px 24px 0;
     border: 0;
     background: transparent;
   }
@@ -1885,7 +1977,11 @@ input[type='checkbox']:not(.switch) {
   }
 
   .panel {
-    padding: 16px;
+    padding: 16px 16px 0;
+  }
+
+  .panel::after {
+    height: 0;
   }
 
   .page-header {
@@ -1941,7 +2037,18 @@ input[type='checkbox']:not(.switch) {
   }
 }
 
+/* Below 560 (a small window at 160 percent or more) the list is the name and the status. The detail names the size. */
+@media (max-width: 559px) {
+  .col-size-app {
+    display: none;
+  }
+}
+
 @media (max-width: 719px), (max-height: 479px) {
+  .panel-actions.stay {
+    position: static;
+  }
+
   /*
    * The bar with the buttons ends the list here and no longer stays at the bottom of the window: in a window
    * this small it covered the rows, and a row under it could not be reached.

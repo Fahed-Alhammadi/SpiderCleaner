@@ -286,6 +286,12 @@
     "storage",
     "internal"
   ],
+  "dataState": [
+    "measured",
+    "unsupported",
+    "busy",
+    "gone"
+  ],
   "navTarget": [
     "settings",
     "about"

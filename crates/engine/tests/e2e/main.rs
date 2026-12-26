@@ -11,6 +11,7 @@ mod busy;
 mod crash;
 mod flow;
 mod kill;
+mod measure;
 mod plans;
 mod recovery;
 mod refusals;

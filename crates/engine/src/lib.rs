@@ -16,6 +16,9 @@
 //!    purge deletes only an object that is still what was moved in.
 //!    [`Engine::plan_purge_changed`] is the separate action for content that differs.
 //!
+//! Next to the flow, [`Engine::measure_data`] says how much an installed application keeps under
+//! its exact identifier. It is for showing only: it makes no scan and nothing a plan could use.
+//!
 //! A plan is stored, can be started once, with its digest, within its time. A job that changes
 //! anything holds the lock file `engine.lock`: a second engine on the same data folder gets
 //! [`EngineError::Busy`]. Each time the lock is taken, what an earlier process left unfinished
@@ -27,12 +30,14 @@
 mod engine;
 mod error;
 mod lock;
+mod measure;
 mod ports;
 mod report;
 mod scan;
 
 pub use engine::{DB_FILE, Engine, EngineConfig, LOCK_FILE, MAX_KEPT_SCANS, RECOVERY_DIR};
 pub use error::EngineError;
+pub use measure::{DataMeasure, DataPlace};
 pub use ports::{
     EngineFailpoints, EnginePoint, EnginePorts, NoEngineFailpoints, NoObserver, Observer,
     RandomIds, SystemClock,

@@ -14,6 +14,8 @@
     "allow-list-history",
     "allow-app-detail",
     "allow-app-icon",
+    "allow-app-size",
+    "allow-app-data",
     "allow-plan-uninstall",
     "allow-scan-leftovers",
     "allow-plan-cleanup",

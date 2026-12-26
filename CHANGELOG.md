@@ -23,9 +23,58 @@ All notable changes to SpiderCleaner, newest first.
   - **Tested.** Linux: in a real window on Ubuntu 24.04 (PNG, SVG, Flatpak, the result page, Leftovers,
     Recovery), and by real tests on Ubuntu 26.04, 24.04 and Debian 13. Windows: in a real window on
     Windows 11 (the list, the details, the result page, Leftovers, Recovery and History), and by real tests.
-  - **Not tested yet.** macOS on a real system: the part that asks macOS has only been compiled, and its
-    real test runs on the GitHub runner with the next push of code. Applications with their own icon
-    file on macOS. Dark mode and 200 percent scaling in a real web view.
+    macOS: by a real test on a Mac hosted by GitHub (2026-12-26). The system's general icon of a dummy
+    application came back as a valid PNG (about 10 kB, in 155 ms), asked from a thread that is not the
+    main thread.
+  - **Not tested yet.** An application with its own icon file on macOS. The icons in a real window on
+    macOS. Dark mode and 200 percent scaling in a real web view.
+- **Every application shows its size.** The list has a Size column, and the details show the size too.
+  A size that is not known is a dash in the list and "Not known" in the details, never zero. "more
+  than ..." means that the size could not be read completely.
+  - **Where the size comes from.** macOS: SpiderCleaner adds up the lengths of the files in the
+    application bundle. Linux: what the package system records: the `Installed-Size` of a package, and
+    Flatpak's own size, which Flatpak rounds. Snaps show no size. Windows: the size the installer
+    recorded in the uninstall entry (`EstimatedSize`). It can be missing or rough.
+  - **Sizes arrive after the list,** four at a time, so the list never waits for one. They are kept in
+    memory only. When the list is read anew, they are asked again.
+  - **"Data it keeps", in the details of the opened application.** The folders that carry the
+    application's exact identifier, with their sizes. They are looked for in the same places and by the
+    same strict name rule as leftovers. For application bundles on macOS and for Flatpak applications
+    only. Windows programs, Linux packages, snaps and Homebrew casks get no such line.
+  - **"Data it keeps" is information only: nothing can be chosen or moved there.** Choosing and moving
+    still happens only after the uninstall, under Leftovers, with every check as before.
+  - **On macOS a folder in `~/Library/Containers` is named, but not opened or measured, while the
+    application is installed.** Opening it can make macOS ask for access to another application's data.
+    The total then says "more than". After the uninstall the search for leftovers measures it as before.
+  - **Measuring only reads. It changes nothing on disk.** It produces nothing that a move or a delete
+    could use.
+  - **Limits.** One walk reads at most 200000 names and goes at most 64 levels deep. Links are never
+    followed, and a walk never leaves its volume. Beyond a limit, on another volume or at a closed folder
+    the size says "more than". At most four sizes and two measurements of "Data it keeps" run at once.
+  - **Tested.** By unit tests and by tests of the whole flow on a made-up system, on macOS, Linux and
+    Windows. Linux, by real tests on Ubuntu 26.04, 24.04 and Debian 13: the size of a dummy package equals
+    the `Installed-Size` of its control file, and the size of a dummy Flatpak is what Flatpak itself says,
+    within its rounding. Windows 11, by real tests: `EstimatedSize` is read, and a value of another type
+    is refused. The numbers of "Data it keeps" equal what the search for leftovers reports for the same
+    folders after the uninstall (a test of the engine on a made-up system).
+  - **Tested in a real window (2026-12-26).** Linux, a release build on Ubuntu 24.04, run twice:
+    the Size column shows 43 kB for a dummy package (its `Installed-Size` of 42, times 1024) and the dash
+    for packages without the field. The details of a package show the size and no "Data it keeps". The
+    details of the dummy Flatpak show "Data it keeps: 30 kB in 1 place" with
+    `~/.var/app/org.example.SpiderDummy`. After the uninstall the Leftovers page, the move dialog and
+    Recovery report the same 30 kB. Windows 11, the release build on the test machine: 21 rows,
+    15 with a size and 6 with the dash, every one equal to the entry's `EstimatedSize` times 1024. Details
+    with a size and with "Not known", and no "Data it keeps" for either. The Uninstall button is fully
+    visible and can be clicked at 1120 x 760 and at the smallest window. Light and dark, the dark one
+    through an emulated colour scheme. The real tests on Windows passed. The test of a closed
+    subfolder ran in a session without administrator rights and passed. The second-volume script passed.
+  - **The whole set of tests.** Linux: 987 tests in a debug build and 1009 in a release build. Windows: 879
+    and 922. The tests of the window: 330 on Linux, 324 and 3 skipped on Windows.
+  - **Not tested yet.** The walk through an application bundle on a real macOS: its real test runs on the
+    GitHub runner with the next push of code. Whether macOS asks for access when only the names in
+    `~/Library/Containers` are listed. A "more than" size and a "not measured" folder in a real window:
+    the dummies do not produce them. How accurate the sizes are that installers record. 200 percent
+    scaling in a real web view. The window run on Ubuntu 26.04 and Debian.
 - **Version 0.1.0 was tested by hand on a Mac in daily use** (2026-12-25 and 26, by the author, on his own
   Mac, with the dmg from the release page and applications he chose). Gatekeeper accepted the app and it
   started. An application was uninstalled and lay in the Trash, and "Put Back" returned it. Leftovers were

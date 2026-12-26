@@ -1780,6 +1780,34 @@ fn another_volume_is_never_crossed() {
     assert!(root.snapshot_tree(&rel("here-dir"), limits()).is_ok());
     assert!(root.snapshot_tree(&rel("other"), limits()).is_ok());
 
+    // A measure for display leaves the other volume out and says that it did. It is no error.
+    fs::write(split.join("other/big.bin"), vec![0u8; 100_000]).unwrap();
+    let whole = root.measure_tree(&RelPath::root(), limits()).unwrap();
+    assert!(!whole.complete);
+    // here.txt, here-dir, here-dir/sub and more of this volume. Nothing of the other one.
+    assert!(whole.entries >= 3 && whole.bytes >= 4, "{whole:?}");
+    assert!(whole.bytes < 100_000, "{whole:?}");
+    assert_eq!(
+        root.measure_tree(&rel("here-dir"), limits()),
+        Ok(TreeMeasure {
+            bytes: 0,
+            entries: 1,
+            complete: true
+        })
+    );
+    assert_eq!(
+        root.measure_tree(&rel("priv/items"), limits()),
+        Ok(TreeMeasure {
+            bytes: 0,
+            entries: 0,
+            complete: false
+        })
+    );
+    // Asked for itself, the mounted folder is measured on its own volume.
+    let other = root.measure_tree(&rel("other"), limits()).unwrap();
+    assert!(other.complete && other.bytes >= 100_000, "{other:?}");
+    fs::remove_file(split.join("other/big.bin")).unwrap();
+
     // Deleting stops at a mount point and leaves what is on the other volume.
     fs::write(split.join("priv/.marker"), b"mine\n").unwrap();
     fs::write(split.join("priv/items/mnt/keep"), b"keep").unwrap();

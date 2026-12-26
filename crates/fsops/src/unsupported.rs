@@ -4,7 +4,7 @@
 //! No root can be opened, so no other function can ever be reached. Each one still exists with
 //! the same signature, so the crates above build unchanged.
 
-use crate::{FsError, ObjectStat, RootMode, TreeLimits, TreeSnapshot};
+use crate::{FsError, ObjectStat, RootMode, TreeLimits, TreeMeasure, TreeSnapshot};
 use spidercleaner_core::{FileIdentity, Fingerprint, MutationPermit, RelPath};
 use std::convert::Infallible;
 use std::path::{Path, PathBuf};
@@ -69,6 +69,14 @@ impl FsRoot {
         _rel: &RelPath,
         _limits: TreeLimits,
     ) -> Result<TreeSnapshot, FsError> {
+        match self.never {}
+    }
+
+    pub fn measure_tree(
+        &self,
+        _rel: &RelPath,
+        _limits: TreeLimits,
+    ) -> Result<TreeMeasure, FsError> {
         match self.never {}
     }
 

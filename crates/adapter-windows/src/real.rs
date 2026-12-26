@@ -30,7 +30,7 @@ use spidercleaner_fsops::FsRoot;
 use spidercleaner_platform::{PlatformAdapter, PlatformError, QueryError};
 use spidercleaner_winsys::{MsiContext, Progress, StartError, Started};
 use std::sync::Arc;
-use windows_registry::{CURRENT_USER, Key, LOCAL_MACHINE};
+use windows_registry::{CURRENT_USER, Key, LOCAL_MACHINE, Type};
 
 /// Where the uninstall entries are, below each of the three places.
 const UNINSTALL: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall";
@@ -118,6 +118,16 @@ fn flag(key: &Key, name: &str) -> bool {
     }
 }
 
+/// A number of 32 bits (`REG_DWORD`). `None` when the value is not there or is of any other
+/// type: a text or a number of 64 bits is not read as one, whatever it holds.
+fn dword(key: &Key, name: &str) -> Option<u32> {
+    let value = key.get_value(name).ok()?;
+    if value.ty() != Type::U32 {
+        return None;
+    }
+    u32::try_from(value).ok()
+}
+
 fn read_hive(hive: Hive, out: &mut Vec<RawEntry>) -> Result<(), QueryError> {
     let parent = match open_key(hive, UNINSTALL) {
         Ok(parent) => parent,
@@ -153,6 +163,7 @@ fn read_hive(hive: Hive, out: &mut Vec<RawEntry>) -> Result<(), QueryError> {
                 .filter_map(|value| text(&key, value))
                 .collect(),
             display_icon: text(&key, "DisplayIcon"),
+            estimated_size_kib: dword(&key, "EstimatedSize"),
         });
     }
     Ok(())

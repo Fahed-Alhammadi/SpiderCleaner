@@ -9,6 +9,7 @@ use spidercleaner_core::{
     AppId, AppRecord, Contradiction, IdentityProof, InstallSource, InstalledFor, PlanState,
     RootKind, Scope,
 };
+use spidercleaner_engine::DataPlace;
 use spidercleaner_platform::{CommandError, Elevation, QueryError};
 
 fn contract(file: &str) -> Value {
@@ -310,6 +311,10 @@ fn every_list_of_values_is_the_one_of_the_contract() {
         (
             "accessGap",
             all!(AccessGapId: MacAppManagement, MacFullDiskAccess),
+        ),
+        (
+            "dataState",
+            all!(DataState: Measured, Unsupported, Busy, Gone),
         ),
         ("navTarget", all!(NavTarget: Settings, About)),
         ("appearance", all!(Appearance: System, Light, Dark)),
@@ -869,6 +874,88 @@ fn applications_and_removals_have_the_shapes_of_the_contract() {
             location: None,
         },
     );
+    same(
+        "apps",
+        "sizeMeasured",
+        &AppSizeView::from(Some(AppSize {
+            bytes: 148_312_774,
+            complete: true,
+        })),
+    );
+    same(
+        "apps",
+        "sizeIncomplete",
+        &AppSizeView::from(Some(AppSize {
+            bytes: 9_007_199_254_740_991,
+            complete: false,
+        })),
+    );
+    same("apps", "sizeNotKnown", &AppSizeView::from(None));
+    // The data an application keeps, through the conversion the command uses. One place
+    // could not be measured: it is listed, it adds nothing, and the sum says "more than".
+    let place = |place: PlaceId, path: &str, size: Option<(u64, u64)>| DataPlace {
+        place,
+        display_path: path.into(),
+        bytes: size.map(|(bytes, _)| bytes),
+        entries: size.map(|(_, entries)| entries),
+    };
+    let measured = AppDataView::from(DataMeasure {
+        supported: true,
+        places: vec![
+            place(
+                PlaceId::MacApplicationSupport,
+                "~/Library/Application Support/com.example.lumavane.notes",
+                Some((61_824, 3)),
+            ),
+            place(
+                PlaceId::MacCaches,
+                "~/Library/Caches/com.example.lumavane.notes",
+                None,
+            ),
+        ],
+        complete: false,
+    });
+    assert_eq!(measured.total_bytes, 61_824);
+    same("apps", "dataMeasured", &measured);
+    // Sizes that do not fit are held at the largest number, never wrapped around.
+    let large = AppDataView::from(DataMeasure {
+        supported: true,
+        places: vec![
+            place(PlaceId::MacCaches, "~/a", Some((u64::MAX, 1))),
+            place(PlaceId::MacLogs, "~/b", Some((2, 1))),
+        ],
+        complete: true,
+    });
+    assert_eq!(large.total_bytes, u64::MAX);
+    same(
+        "apps",
+        "dataNothingKept",
+        &AppDataView::from(DataMeasure {
+            supported: true,
+            places: Vec::new(),
+            complete: true,
+        }),
+    );
+    // "Unsupported" carries no places, whatever the engine sent along.
+    same(
+        "apps",
+        "dataUnsupported",
+        &AppDataView::from(DataMeasure {
+            supported: false,
+            places: Vec::new(),
+            complete: true,
+        }),
+    );
+    same(
+        "apps",
+        "dataBusy",
+        &AppDataView::without_places(DataState::Busy),
+    );
+    same(
+        "apps",
+        "dataGone",
+        &AppDataView::without_places(DataState::Gone),
+    );
     covers(
         "apps",
         &[
@@ -878,6 +965,14 @@ fn applications_and_removals_have_the_shapes_of_the_contract() {
             "detailOffered",
             "detailReadOnly",
             "detailNotThisUser",
+            "sizeMeasured",
+            "sizeIncomplete",
+            "sizeNotKnown",
+            "dataMeasured",
+            "dataNothingKept",
+            "dataUnsupported",
+            "dataBusy",
+            "dataGone",
             "detailSample",
         ],
     );

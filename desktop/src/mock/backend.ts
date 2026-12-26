@@ -14,6 +14,7 @@ import recoveryCase from '../../contract/recovery.json'
 import sampleCase from '../../contract/sample.json'
 import scanCase from '../../contract/scan.json'
 import settingsCase from '../../contract/settings.json'
+import sizesCase from '../../contract/sizes.json'
 import stateCase from '../../contract/state.json'
 import {
   MAX_PURGE_ITEMS,
@@ -24,9 +25,11 @@ import type {
   AccessGap,
   ActionResult,
   ActionsResult,
+  AppDataView,
   AppDetail,
   AppEntry,
   AppKey,
+  AppSizeView,
   AppState,
   AppsView,
   CandidateView,
@@ -176,6 +179,15 @@ const SAMPLE_ICONS = iconsCase as Record<Platform, Record<string, string | null 
 const OWN_IDS = new Set(
   Object.values(SAMPLE_ICONS).flatMap((byId) => Object.keys(byId).filter((id) => byId[id] === 'self').map((id) => id.toLowerCase())),
 )
+
+/**
+ * The size of each sample application of a development run and what it keeps, as the Rust side answers
+ * `app_size` and `app_data` for it (`contract/sizes.json`, which a test of the Rust side writes from the
+ * sample system). The stand-ins for a real system have their own (`sample.ts`).
+ */
+const SAMPLE_SIZES = (sizesCase as unknown as Record<Platform, Record<string, { size: AppSizeView; data: AppDataView } | undefined>>).macos
+const SIZE_NOT_KNOWN: AppSizeView = { bytes: null, complete: true }
+const noData = (state: AppDataView['state']): AppDataView => ({ state, places: [], totalBytes: 0, complete: true })
 
 function ownIcon(): Blob {
   const binary = atob(ownIconData.slice(ownIconData.indexOf(',') + 1))
@@ -802,6 +814,31 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
       if (OWN_IDS.has(key.id.toLowerCase())) return ownIcon()
       const text = iconText(key)
       return text === null ? null : new Blob([text], { type: 'image/svg+xml' })
+    }),
+    // Never a refusal, as in Rust: without an engine and for an application that is not listed (any more) the
+    // size is not known. A size of zero is never made up.
+    appSize: call((key: AppKey): AppSizeView => {
+      const subject = mode === 'unavailable' ? undefined : apps.find((app) => sameKey(app.key, key))
+      if (!subject) return { ...SIZE_NOT_KNOWN }
+      return copy<AppSizeView>((system ? subject.size : SAMPLE_SIZES[key.id]?.size) ?? SIZE_NOT_KNOWN)
+    }),
+    // Never a refusal either. In the order Rust asks: no engine, then a job or an open dialog ("busy": the job
+    // may be moving the very folders), then whether the application is still listed.
+    appData: call((key: AppKey): AppDataView => {
+      if (mode === 'unavailable') return noData('gone')
+      if (slotTaken()) return noData('busy')
+      const subject = apps.find((app) => sameKey(app.key, key))
+      if (!subject) return noData('gone')
+      if (!system) return copy<AppDataView>(SAMPLE_SIZES[key.id]?.data ?? noData('unsupported'))
+      if (!subject.keeps) return noData('unsupported')
+      const places = copy<AppDataView['places']>(subject.keeps)
+      return {
+        state: 'measured',
+        places,
+        totalBytes: places.reduce((sum, place) => sum + (place.bytes ?? 0), 0),
+        // A place that was not measured makes the sum a lower bound.
+        complete: places.every((place) => place.bytes !== null),
+      }
     }),
     listRemovals: call(() => {
       needEngine()

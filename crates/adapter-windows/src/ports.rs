@@ -51,6 +51,10 @@ pub struct RawEntry {
     /// `DisplayIcon` as the entry wrote it (it is in `other_paths` too, for the rule above).
     /// Read only to show the application's picture: see [`crate::command::icon_source`].
     pub display_icon: Option<String>,
+    /// `EstimatedSize` as the entry wrote it: the size of the program in kibibytes, a number
+    /// of 32 bits (`REG_DWORD`). `None` when the value is not there or is of another type.
+    /// The installer wrote it once: it can be rough or out of date. Only ever shown.
+    pub estimated_size_kib: Option<u32>,
 }
 
 /// One instance of an MSI product in the records of Windows Installer itself: for whom it is

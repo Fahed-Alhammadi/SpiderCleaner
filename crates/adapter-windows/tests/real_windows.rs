@@ -34,6 +34,8 @@ use windows_registry::{CURRENT_USER, Key, LOCAL_MACHINE};
 
 const UNINSTALL: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall";
 const MARKER: &str = "spidercleaner-test-dummy.txt";
+/// `EstimatedSize` of every dummy, in kibibytes, as an installer writes it.
+const DUMMY_SIZE_KIB: u32 = 4321;
 
 /// Shorter waits than the app's, so a failing case does not take half an hour.
 const LIMITS: WaitLimits = WaitLimits {
@@ -134,6 +136,10 @@ impl Dummy {
             ("InstallLocation", &install.display().to_string()),
         ]);
         dummy
+            .entry_key()
+            .set_u32("EstimatedSize", DUMMY_SIZE_KIB)
+            .unwrap();
+        dummy
     }
 
     fn with_adapter(tmp: tempfile::TempDir, key_name: String) -> Self {
@@ -166,6 +172,13 @@ impl Dummy {
 
     fn write_entry(&self, values: &[(&str, &str)]) {
         self.write_entry_in(root(), values);
+    }
+
+    /// The dummy's own entry, open for writing.
+    fn entry_key(&self) -> Key {
+        root()
+            .create(format!("{UNINSTALL}\\{}", self.key_name))
+            .unwrap()
     }
 
     fn write_entry_in(&self, root: &Key, values: &[(&str, &str)]) {
@@ -968,4 +981,73 @@ fn a_listed_dummy_shows_the_icon_its_entry_names() {
         .unwrap();
     assert!(!dummy.listed());
     assert_eq!(dummy.adapter.icon(&dummy.app_key()), Ok(None));
+}
+
+/// The whole way for the size: the entry states it in kibibytes, the list reads it, and
+/// `size` gives it in bytes. Only a number of 32 bits counts.
+#[test]
+fn a_listed_dummy_has_the_size_its_entry_states() {
+    if !enabled() {
+        return;
+    }
+    let dummy = Dummy::install("remove", false);
+    let size = || dummy.adapter.size(&dummy.app_key());
+    let stated = |kib: u32| {
+        Ok(Some(spidercleaner_platform::AppSize {
+            bytes: u64::from(kib) * 1024,
+            complete: true,
+        }))
+    };
+    // Before the first list nothing is known about it.
+    assert_eq!(size(), Ok(None));
+    assert!(dummy.listed());
+    assert_eq!(size(), stated(DUMMY_SIZE_KIB));
+    assert_eq!(size().unwrap().unwrap().bytes, 4_424_704);
+    let key = dummy.entry_key();
+    // Another number: the memory is the last list, so it shows after the next one.
+    key.set_u32("EstimatedSize", 7).unwrap();
+    assert_eq!(size(), stated(DUMMY_SIZE_KIB));
+    assert!(dummy.listed());
+    assert_eq!(size(), stated(7));
+    // What installers write when they do not know.
+    for unknown in [0, u32::MAX] {
+        key.set_u32("EstimatedSize", unknown).unwrap();
+        assert!(dummy.listed());
+        assert_eq!(size(), Ok(None), "{unknown}");
+    }
+    // A text is not a size, even when it reads like a number.
+    key.set_string("EstimatedSize", "4321").unwrap();
+    assert_eq!(
+        key.get_type("EstimatedSize").unwrap(),
+        windows_registry::Type::String
+    );
+    assert!(dummy.listed());
+    assert_eq!(size(), Ok(None));
+    // Nor is a number of 64 bits.
+    key.set_u64("EstimatedSize", 4321).unwrap();
+    assert!(dummy.listed());
+    assert_eq!(size(), Ok(None));
+    // No value at all.
+    key.remove_value("EstimatedSize").unwrap();
+    assert!(key.get_type("EstimatedSize").is_err());
+    assert!(dummy.listed());
+    assert_eq!(size(), Ok(None));
+    // And a number of 32 bits again.
+    key.set_u32("EstimatedSize", DUMMY_SIZE_KIB).unwrap();
+    assert!(dummy.listed());
+    assert_eq!(size(), stated(DUMMY_SIZE_KIB));
+    // Nothing of this touched the dummy.
+    assert!(dummy.key_exists() && dummy.install_dir().join(MARKER).is_file());
+    // After it left the list, it has no size.
+    drop(key);
+    root()
+        .options()
+        .read()
+        .write()
+        .open(UNINSTALL)
+        .unwrap()
+        .remove_tree(&dummy.key_name)
+        .unwrap();
+    assert!(!dummy.listed());
+    assert_eq!(size(), Ok(None));
 }

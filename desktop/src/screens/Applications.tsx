@@ -15,10 +15,13 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { AppIcon, refreshIcons } from '../AppIcon'
+import { AppSizeCell, AppSizeFact, refreshSizes, sizeText } from '../AppSize'
 import { blockedReason, failureText, toFailure, useLoad, useRunner, type Core, type Failure } from '../core'
+import { formatBytes } from '../format'
 import {
   ACCESS_GAPS,
   type AccessGap,
+  type AppDataView,
   type AppDetail,
   type AppEntry,
   type AppKey,
@@ -111,6 +114,10 @@ export function Applications({
   // "Also remove system settings". Off whenever another application is opened.
   const [purge, setPurge] = useState(false)
   const [settingsNote, setSettingsNote] = useState('')
+  // "Data it keeps" of the application whose panel is open, once it was measured. Kept nowhere else.
+  const [keeps, setKeeps] = useState<{ key: string; view: AppDataView } | null>(null)
+  // The panel that is open now, and how often it asked: an answer for another panel is dropped.
+  const keepsFor = useRef<{ key: string | null; asked: number }>({ key: null, asked: 0 })
 
   // By name, as a person looks for an application. The list arrives in the order of the system's records.
   const apps = useMemo(
@@ -135,8 +142,12 @@ export function Applications({
   }, [apps, query, source])
   // A list that was read anew may hold an application that had no icon before, or one that was replaced and
   // has another picture now: the listed ones are asked again. A picture stays until its new answer is there.
+  // The sizes too: Rust has forgotten them with the new list. A number stays until its new answer is there.
   useEffect(() => {
-    if (data) refreshIcons(data.apps.map((app) => app.key))
+    if (!data) return
+    const listed = data.apps.map((app) => app.key)
+    refreshIcons(listed)
+    refreshSizes(listed)
   }, [data])
 
   const open = apps.find((app) => keyOf(app.key) === openKey) ?? null
@@ -172,6 +183,34 @@ export function Applications({
       current = false
     }
   }, [ipc, onSystem, openKey, data])
+
+  // What the open application keeps on this computer: asked when its panel opens and again when the list was
+  // read anew. For showing only. While it is asked again, what was shown stays, so the panel does not jump.
+  useEffect(() => {
+    const at = keepsFor.current
+    const app = (data?.apps ?? []).find((entry) => keyOf(entry.key) === openKey)
+    const key = app ? openKey : null
+    at.key = key
+    const asked = (at.asked += 1)
+    setKeeps((before) => (before && before.key === key ? before : null))
+    if (!app || key === null) return
+    // A refusal and every answer but a measurement show nothing. Nothing is said about either.
+    const nothing = () => {
+      if (at.key === key && at.asked === asked) setKeeps(null)
+    }
+    ipc.appData(app.key).then((view) => {
+      // A measurement of the open application is taken, also one that was asked a moment earlier.
+      if (view?.state === 'measured' && Array.isArray(view.places)) return void (at.key === key && setKeeps({ key, view }))
+      // "Busy": a measurement of it is still on its way, or a job runs. What is shown stays.
+      if (view?.state !== 'busy') nothing()
+    }, nothing)
+  }, [ipc, openKey, data])
+  useEffect(() => {
+    const at = keepsFor.current
+    return () => {
+      at.key = null
+    }
+  }, [])
 
   const closeDetail = () => {
     if (busy) return
@@ -291,6 +330,9 @@ export function Applications({
                   <th scope="col" className="col-source">
                     {t.apps.col.source}
                   </th>
+                  <th scope="col" className="col-size col-size-app">
+                    {t.apps.col.size}
+                  </th>
                   <th scope="col" className="col-status">
                     {t.apps.col.status}
                   </th>
@@ -319,6 +361,9 @@ export function Applications({
                       </th>
                       <td className="col-version num">{app.version ?? ''}</td>
                       <td className="col-source">{sourceText(app)}</td>
+                      <td className="col-size col-size-app num">
+                        <AppSizeCell app={app.key} />
+                      </td>
                       <td className="col-status">
                         {blocker && (
                           <Badge tone="neutral" icon={BLOCKER_ICON[blocker]}>
@@ -340,6 +385,7 @@ export function Applications({
           app={open}
           reason={blockedReason(core)}
           detail={onSystem ? (detail ?? { is: 'asking' }) : null}
+          keeps={keeps && keeps.key === openKey ? keeps.view : null}
           purge={purge}
           onPurge={setPurge}
           access={runner.run.is === 'failed' ? accessGapOf(runner.run.failure) : null}
@@ -398,6 +444,7 @@ function Detail({
   app,
   reason,
   detail,
+  keeps,
   purge,
   onPurge,
   access,
@@ -413,6 +460,8 @@ function Detail({
   reason: string | null
   /** Null in sample mode: the list says all there is. */
   detail: DetailState | null
+  /** What the application keeps on this computer, when that was measured. Null: nothing is said about it. */
+  keeps: AppDataView | null
   purge: boolean
   onPurge: (on: boolean) => void
   /** The permission the system found missing in the uninstall that just failed. */
@@ -501,7 +550,39 @@ function Detail({
             </dd>
           </div>
         )}
+        <div>
+          <dt>{t.apps.detail.size}</dt>
+          <dd className="num fact-size">
+            <AppSizeFact app={app.key} />
+          </dd>
+        </div>
+        {keeps && keeps.places.length > 0 && (
+          <div>
+            <dt>{t.apps.detail.data.heading}</dt>
+            <dd className="num">
+              {t.apps.detail.data.summary(
+                sizeText({ bytes: keeps.totalBytes, complete: keeps.complete }) ?? '',
+                keeps.places.length,
+              )}
+            </dd>
+          </div>
+        )}
       </dl>
+      {/* For reading only: nothing here can be chosen. The choice comes after the uninstall, under Leftovers. */}
+      {keeps && keeps.places.length > 0 && (
+        <div className="keeps">
+          <ul className="keeps-places" aria-label={t.apps.detail.data.listLabel}>
+            {keeps.places.map((place) => (
+              <li key={place.displayPath}>
+                <PathText>{place.displayPath}</PathText>
+                <span className="keeps-size num">{place.bytes === null ? t.common.notMeasured : formatBytes(place.bytes)}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="note">{t.apps.detail.data.note}</p>
+        </div>
+      )}
+      {keeps && keeps.places.length === 0 && <p className="note">{t.apps.detail.data.none}</p>}
       <p className="visually-hidden" role="status">
         {status}
       </p>
@@ -558,7 +639,7 @@ function Detail({
         </label>
       )}
 
-      <div className="panel-actions">
+      <div className="panel-actions stay">
         <button
           type="button"
           data-run-opener

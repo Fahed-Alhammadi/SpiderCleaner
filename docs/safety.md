@@ -312,8 +312,49 @@ text only.
   window.
 - **Icons are kept in memory only:** at most 512, at most 32 MiB. They are never stored and never sent
   anywhere. After a restart, items of applications that are gone show the letter tile.
-- **Not tested yet:** macOS on a real system. The part that asks macOS has only been compiled. Its real test
-  runs on the GitHub runner with the next push of code. [Features](features.md#icons) says what was tested.
+- **Not tested yet:** an application with its own icon file on macOS. The part that asks macOS ran in a real
+  test on a Mac hosted by GitHub (2026-12-26), with a dummy application that got the system's general icon.
+  [Features](features.md#icons) says what was tested.
+
+## Sizes are only read
+
+The list shows how large each application is. The details of the opened application also show "Data it
+keeps": the folders that carry its exact identifier, with their sizes.
+
+- **Measuring only reads. It changes nothing on disk** and runs nothing from the application. On macOS the
+  lengths of the files in the application bundle are added up. No file is opened for that: only the names in
+  the folders and the length of each file are read. The folders of "Data it keeps" are added up the same way.
+  On Linux and Windows the size of an application is not measured at all: it is the number the package system
+  or the installer recorded (`Installed-Size`, Flatpak's own size, `EstimatedSize`), read together with the
+  list.
+- **A size that is not known is never shown as zero.** It is a dash in the list and "Not known" in the
+  details. A number that cannot be right (0, a text where a number belongs, a form Flatpak does not print) is
+  "not known" too. Nothing is guessed. A size that cannot be read is never an error, and nothing waits for one.
+- **"More than" means a lower bound.** One walk reads at most 200000 names and goes at most 64 levels deep.
+  Links are never followed, and a walk never leaves its volume. A folder that is closed to you is left out.
+  Each of these ends that part of the walk, and the size then says "more than".
+- **"Data it keeps" uses the places and the strict name rule of the search for leftovers**
+  ([the exact-identifier rule](#the-exact-identifier-rule)), for an application that is in the list right now.
+  For application bundles on macOS and for Flatpak applications only. Where no folder proves by its name whose
+  it is, nothing is said: Windows programs, Linux packages, snaps and Homebrew casks get no such line. Neither
+  do SpiderCleaner itself, system components and security products.
+- **What is never opened.** While an application is installed, its folder in `~/Library/Containers` is named
+  from the list of that folder, but not opened or measured. Opening it can make macOS ask for access to
+  another application's data, and you only opened the details. The total then says "more than". After the
+  uninstall the search for leftovers measures the folder as before. A link, and a folder on another volume,
+  are named as "Not measured" too.
+- **"Data it keeps" is information only: nothing can be chosen or moved there.** A measurement cannot lead to
+  a move. It answers with a path as text, a number of bytes and a count, and with nothing a move or a delete
+  could use. The engine keeps the two apart by type: a plan can be made only from a search for leftovers, and
+  that search needs the proof of a verified removal. Choosing and moving still happens only after the
+  uninstall, under Leftovers, with every check as before.
+- **While a job runs, "Data it keeps" is not measured.** The job may be moving those very folders.
+- **Sizes are kept in memory only.** They are never stored and never sent anywhere. When the list is read
+  anew, they are asked again. What an application keeps is not kept at all: it is measured each time its
+  details open.
+- **At most four sizes and two measurements of "Data it keeps" run at once.**
+- **Not tested yet:** the walk through an application bundle on a real macOS, and whether macOS asks for access
+  when only the names in `~/Library/Containers` are listed. [Features](features.md#sizes) says what was tested.
 
 ## You are asked before anything changes
 

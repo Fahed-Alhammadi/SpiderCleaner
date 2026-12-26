@@ -1138,6 +1138,8 @@ returns `Result<View, IpcError>`. "Dialog" means: Rust opens a native confirmati
 | `list_history` | `limit: u32` (1 to 500) | `HistoryView` | `bad-argument` | |
 | `app_detail` | `app: AppKey` | `AppDetailView` | `unknown-app`, `system-failed` | |
 | `app_icon` | `app: AppKey` | the bytes of a PNG or an SVG file, not JSON (at most 262144; an SVG at most 131072). Empty: no icon, also while another read of the same icon runs | none. Never `unavailable`: no engine, an unknown application and a failed read are all "no icon" | |
+| `app_size` | `app: AppKey` | `{ bytes: number \| null, complete: boolean }`. `bytes: null`: not known, also while another call measures the same application. `complete: false`: "more than". Kept in memory (at most 4096) until the list is read anew with the application in it | none. Never `unavailable`: no engine, an unknown application and a failed read are all "not known" | |
+| `app_data` | `app: AppKey` | `{ state: 'measured' \| 'unsupported' \| 'busy' \| 'gone', places: [{ displayPath, bytes \| null, entries \| null }], totalBytes, complete }`. `busy`: a job runs, a confirmation is open, or the same application is being measured. `gone`: not listed any more, or it could not be looked at. Never kept | none. Takes no job slot, makes no scan and no plan | |
 | `plan_uninstall` | `app: AppKey`, `options: { removeSystemSettings }` (may be left out) | `PlanView` | `job-running`, `unknown-app`, `blocked`, `system-failed` | |
 | `scan_leftovers` | `removal: JobId` | `ScanView` | `job-running`, `removal-not-on-hand`, `not-removed` | |
 | `plan_cleanup` | `scan: ScanId`, `candidates: Vec<CandidateId>` | `PlanView` | `job-running`, `nothing-selected`, `unknown-scan`, `unknown-candidate`, `not-selectable`, `plan-invalid`, `wrong-root` | |
@@ -1168,7 +1170,8 @@ What each one does:
   `readOnly: true`. `JournalCorrupt` is no error either: the view says `journalDamaged`. It is the "Check again"
   button.
 - **`list_apps`** is `Engine::inventory()` with `sample: true` in sample mode. The entries are the core's
-  `AppRecord`s unchanged. There is no size and no icon: the adapter gives none, and nothing is guessed.
+  `AppRecord`s unchanged. The list itself carries no size and no icon. Both are asked for afterwards, one
+  application at a time: `app_icon` (13.27), `app_size` and `app_data` (13.28).
 - **`list_removals`** is `Engine::removed_apps()`, newest first. `canScan` is true only for a job whose
   `VerifiedRemoval` this process still holds.
 - **`list_recovery`** is `Engine::recovery_items()` without the entries that have ended. When the journal is
@@ -1571,7 +1574,9 @@ Every screen has these states. Each has an icon, a heading and one or two senten
 - A table: Name with the publisher below it, Version, Source (with "All users" for the machine scope, or what
   `installedFor` says where it is set: nothing more for "This user", "Not this user" for the other: 13.18), Status.
   Status is empty or the first blocker as icon and text: "Running", "Needs administrator rights", "Security
-  product", "Part of the system", "SpiderCleaner itself", "Not supported yet". No size and no icon column.
+  product", "Part of the system", "SpiderCleaner itself", "Not supported yet". Since 13.27 the icon stands
+  before the name. Since 13.28 there is a Size column between Source and Status, and the details show the
+  size and "Data it keeps".
 - A row opens the detail: at a width of 1120 or more a panel of 340 on the right, below that it takes the place
   of the list with a Back button. It shows name, publisher, version, identifier (with Copy), source, scope and
   every blocker in a sentence. The button "Uninstall..." is disabled with the reason when there is a blocker.
@@ -1673,7 +1678,8 @@ together from parts. Dates and sizes use `Intl` with the system's language.
   sizes (1120 by 760 and 880 by 600, each at 100 and at 200 percent zoom, so 560 by 380 and 440 by 300
   points) in Chromium with the stand-in backend. In all of them the page itself never scrolls, every control
   can be reached and no text is cut. Below 720 points of width Leftovers is one column, the Applications list
-  leaves out Version and Source (the detail names both), Recovery and History scroll sideways inside their
+  leaves out Version and Source (the detail names both; since 13.28 Source is left out below 1120 already,
+  and Size below 560), Recovery and History scroll sideways inside their
   frame, and the bar of buttons is not sticky. Below 480 points of height the notices scroll with the screen.
   CI runs the measurement in the job `window-layout` (13.21).
   The first measurement found the older sentence here to be false: at 200 percent the list shrank to one
@@ -2141,14 +2147,16 @@ not there (`CommandError::NotFound`) is an answer: that kind of application does
 the uninstall) runs with `LC_ALL=C.UTF-8`. In the C locale flatpak 1.14 and 1.16 printed every letter outside
 ASCII of a name or a version as `?` (seen in a real run). `C.UTF-8` exists on all three systems.
 
-1. `dpkg-query -W -f '${binary:Package}\t${Version}\t${db:Status-Abbrev}\t${Essential}\t${Protected}\t${Priority}\t${Maintainer}\n'`.
+1. `dpkg-query -W -f '${binary:Package}\t${Version}\t${db:Status-Abbrev}\t${Essential}\t${Protected}\t${Priority}\t${Maintainer}\t${Installed-Size}\n'`.
    Only rows with the status `ii`. A package in the state `rc` (removed, settings kept) is not installed.
+   The last field is the size (13.28). It is the one field that may be empty.
 2. `dpkg-query -S '/usr/share/applications/*.desktop'`: which package owns which desktop file. Lines for a
    diversion and lines that name more than one package are left out.
 3. Each such file is read through the `desktop_files` root (at most 256 KiB). It counts when its
    `[Desktop Entry]` has `Type=Application` and not `NoDisplay=true`. An application is a package with at least
    one such file. Its name is the `Name=` of the first one by file name.
-4. `flatpak list --app --columns=application,name,version,branch,arch,installation`.
+4. `flatpak list --app --columns=application,name,version,branch,arch,installation,size`. The last column
+   is the size as flatpak prints it for people (13.28).
 5. `snap list --color=never --unicode=never`. Rows with `base`, `core`, `snapd` or `gnome-` platform in the notes are parts of
    snap itself and are left out.
 
@@ -3970,12 +3978,207 @@ unknown application and a failed read are all "no icon". `ipc.ts` (`appIcon`) tu
 | Linux, real tests on Ubuntu 26.04, 24.04 and Debian 13 (`real_linux.rs`: `the_icons`, `the_reader_of_icon_files`) | The adapter and the reader of icon files |
 | Windows 11, in a real window on the test machine | The list and the details with the programs installed there. With dummy programs: the result page, Leftovers, Recovery and History, light and dark (dark by an emulated colour scheme) |
 | Windows 11, real tests (`real_windows.rs`) | The icon of a real program is read and everything else gives none. A listed dummy shows the icon its entry names. |
+| macOS, real test on a GitHub-hosted Mac (`real_macos.rs`, 2026-12-26) | A dummy without an icon of its own gets the system's general icon as a valid PNG |
 | Every system | The logic of the three adapters over made-up ports, the cache, the command through Tauri's IPC on the mock runtime, the window component and the mock |
 
 **Not tested yet.**
 
-- macOS on a real system. The binding has only been compiled. Its real test (`real_macos.rs`: a dummy
-  without an icon of its own gets the system's general picture as a PNG) runs on the GitHub runner with
-  the next push of code.
 - An application with its own icon file on macOS.
+- The icons in a real window on macOS.
 - Dark mode and 200 percent scaling in a real web view.
+
+**The macOS binding ran on 2026-12-26**, with the push of the icons, in the "Real macOS" steps of the job
+`test` on a GitHub-hosted Mac (`macos-26`). Until then it had only been compiled. `real_macos.rs` asked for
+the icon of a dummy application that brings none. The system's general icon came back as a PNG that passes
+the check for every icon: 10200 bytes, read in 155 ms. The test asks from its own thread, not from the main
+thread, and AppKit answered there. Reading the icon changed nothing in the bundle.
+
+### 13.28 Sizes of applications, as built (2026-12-26, after 0.1.0)
+
+The list of applications has a Size column, and the details show the size too. The details of the opened
+application also show "Data it keeps": the folders that carry its exact identifier, with their sizes. Both
+are for showing only. Like the icons they are asked one by one after the list, so the list comes as fast as
+before. The dialogs did not change, and neither did the flow after an uninstall.
+
+**Measuring a tree: `FsRoot::measure_tree`** (`crates/fsops`, `unix.rs` and `windows.rs`).
+
+```rust
+pub struct TreeMeasure { pub bytes: u64, pub entries: u64, pub complete: bool }
+impl FsRoot {
+    pub fn measure_tree(&self, rel: &RelPath, limits: TreeLimits) -> Result<TreeMeasure, FsError>;
+}
+```
+
+- A read: it takes no `MutationPermit`. `TreeMeasure` has no digest and no identity, so no plan and no move
+  can be made from it. A plan uses `TreeSnapshot`.
+- The path to `rel` is walked as for every operation. A link as the last name is `SymlinkInPath`, a missing
+  name `NotFound`. A single file gives its length and one entry.
+- Below the folder nothing is an error. Only metadata is read: names from an opened folder, the status of
+  the object itself, a folder opened without following and checked by identity. `bytes` is the lengths of the
+  regular files added up, the measure the Leftovers page uses. A link (on Windows also a junction) counts as
+  one entry with no bytes and is never followed.
+- A folder that is closed or went away, something on another volume, a name that cannot be read and a limit
+  each end their branch and set `complete: false`. The numbers are then a lower bound.
+- **The limits** are `TreeLimits::default()`: `max_entries` 200000 and `max_depth` 64 (never more than
+  `HARD_MAX_DEPTH`). `max_entries` is one budget for the whole walk: every name read from a listing counts
+  against it when it is read, and when it is used up, reading stops in every folder. The names of a level
+  are not collected: only the names of its folders are kept until the listing is closed. So a walk reads and
+  holds about 200000 names at most, whatever the shape of the tree. A folder below the depth limit is not
+  read.
+
+**The size of an application: `AppSize` and `PlatformAdapter::size`** (`crates/platform/src/lib.rs`).
+
+```rust
+pub struct AppSize { pub bytes: u64, pub complete: bool }
+fn size(&self, _app: &AppKey) -> Result<Option<AppSize>, PlatformError> { Ok(None) }
+```
+
+`Ok(None)` stands for "not known", for a number that cannot be right and for an application that is no
+longer installed. It is never shown as zero and never an error. As with icons, each adapter answers from
+what the last whole `inventory()` remembered. A key from outside is never turned into a path.
+
+| System | Where the number comes from | No size |
+| --- | --- | --- |
+| macOS | `measure_tree` over the bundle, through the opened root of its folder, with `TreeLimits::default()`. The adapter's lock is given back before the walk, so a list or an icon does not wait for it. `complete: false` over a limit, across a volume or at a closed folder. | A bundle that went away or that a link replaced |
+| Linux | A package: `${Installed-Size}`, the last field of the `dpkg-query` format (13.6), times 1024 (`parse::installed_bytes`). It is the estimate of whoever built the package. A Flatpak application: the `size` column of `flatpak list`, which GLib rounds to one decimal of its unit (`parse::flatpak_size`: `1.5 MB` is read as 1500000). Several rows of one ID are added up, and a row that cannot be read makes the sum incomplete. `size()` runs no tool and reads no file. | Snaps. An empty field, 0, anything that is not a plain number, any form the formatter does not print |
+| Windows | `EstimatedSize` of the uninstall entry, in KiB, read with the list (`RawEntry.estimated_size_kib`, `real::dword`: only a `REG_DWORD` counts). The installer's own statement: it can be rough or out of date, and it is given as complete. | No value, 0, all bits set, a value of another type, an entry that is removed through a store command |
+
+The fixture answers with a fixed, made-up number per sample application (`fixture/sample.rs`). One sample per
+platform has no size (the one without an icon) and one always answers "more than".
+
+**"Data it keeps": `Engine::measure_data`** (`crates/engine/src/measure.rs`).
+
+```rust
+pub struct DataMeasure { pub supported: bool, pub places: Vec<DataPlace>, pub complete: bool }
+pub struct DataPlace {
+    pub place: PlaceId,
+    pub display_path: String,
+    pub bytes: Option<u64>,
+    pub entries: Option<u64>,
+}
+impl Engine {
+    pub fn measure_data(&self, app: &AppKey) -> Result<DataMeasure, EngineError>;
+}
+```
+
+It is the mirror image of the leftover scan. The scan works on an application that is verified gone and
+makes candidates. This works on an application the list names right now and makes numbers.
+
+- The application must be in the list the adapter gives now, otherwise `PlatformError::NotFound`. Every call
+  reads the whole list for that.
+- The rows are those of the exact-identifier table (section 4) for this system and this source, with the
+  name forms `Id` and `IdWithSuffix` only: the eight `~/Library` places for `AppBundle`, and
+  `~/.var/app/<id>` for `Flatpak`. Every other source has no such row and answers `supported: false`
+  (Windows entries and MSI products, `Deb`, `Snap`, `PkgReceipt`, `Homebrew`). So does an identifier that
+  fails `id_qualifies`, and an application that is never offered (the adapter's blocker for itself, a system
+  component or a security product, and `SELF_RULES` once more).
+- A name is taken only when `match_name` says `NameMatch::Exact`, from the listing of the place, compared
+  byte for byte. The engine's own folders and the folders around them are nobody's data.
+- A place is measured with `measure_tree` when it is of the kind the table says (so never a link) and lies on
+  the volume of the engine's folder. Afterwards its identity must still be the one that was listed. Anything
+  else is listed with `bytes: None` and `entries: None` ("Not measured") and makes `complete` false. A place
+  that holds nothing is not listed.
+- **`opens_only_after_uninstall`**: a folder in `~/Library/Containers` (`PlaceId::MacContainers`) is named from
+  the listing of `Containers` and never opened while its application is installed. Opening it can make macOS
+  ask the user for access to the data of other applications, and nothing the user did asks for that. So an
+  application with a container always answers `complete: false`. The leftover scan differs on purpose: the
+  user starts it after an uninstall, and it must read the folder to offer it. A test holds this rule to
+  every row of the macOS table that lies below a `Containers` folder.
+- **Nothing here can lead to a move.** No candidate and no scan is made, nothing is kept in the engine,
+  nothing is written, no permit and no lock is taken. `DataPlace` holds a path as text and no `RelPath`, no
+  identity and no fingerprint. Two `compile_fail` doc tests on `DataMeasure` (it cannot be given to
+  `plan_cleanup` or `scan_leftovers`) and one on `DataPlace`, each with a twin that compiles, hold this by
+  type. A further test reads the file's code for words that would mean it began to plan, move or store. That
+  one is a tripwire, not the guard.
+- The switch of the exact-identifier rule (13.10) is not read: it is about choosing and moving. The adapter's
+  `known_elsewhere` is not asked either: for an installed application it would find the application itself.
+  The scan and every move still ask.
+
+**The commands `app_size` and `app_data`** (12.4, `commands.rs`, `core_state.rs`, `dto.rs`). Both take an
+`AppKey`, both only read, and neither has an error code.
+
+```
+app_size -> { "bytes": number | null, "complete": boolean }
+app_data -> { "state": "measured" | "unsupported" | "busy" | "gone",
+              "places": [{ "displayPath": string, "bytes": number | null, "entries": number | null }],
+              "totalBytes": number, "complete": boolean }
+```
+
+- `bytes: null` is "not known": no engine, an unknown application, a failed read. `complete: false` is "more
+  than". `totalBytes` is the known `bytes` of the places added up.
+- `busy`: a job runs or a confirmation is open (the job may be moving those very folders), or another call
+  measures the same application. `gone`: not listed any more, or the engine could not look at it.
+  `unsupported`: `supported: false`. Places come only with `measured`.
+- No `PlaceId`, no path below the root and no identity leaves Rust (a test reads the JSON for them).
+
+**The memory and the turns** (`desktop/src-tauri/src/sizes.rs`, held by `AppCore` behind their own locks).
+
+- `SizeCache` keeps at most 4096 sizes (`MAX_KEPT_SIZES`), the oldest go first. Nothing is written to disk.
+  "Not known" is not kept. What `app_data` answers is never kept: the folders change while the application
+  runs.
+- **The in-flight rule**, as for icons: one measurement per application at a time (`Measuring`, `Mark`). A
+  second call for the same application answers "not known" (`app_size`) or `busy` (`app_data`) at once. The
+  mark goes when the measurement ends, also when it panics.
+- **The generation counter.** When the list was read anew, the sizes of the listed applications are
+  forgotten (`forget_listed`), and the counter goes up. A measurement that began under an older number is
+  given to its caller and not kept: it may be the size the application had before.
+- **The turn gate** (`Turns`, `Turn`): at most four sizes (`MAX_SIZE_MEASUREMENTS`) and two measurements of
+  data (`MAX_DATA_MEASUREMENTS`) run at once, whoever asks. A further one waits on its own thread, with no
+  lock held, until one ends. A size that is in memory is answered without waiting. `app_data` asks once more
+  whether a job runs after it got its turn.
+
+**The contract.** `desktop/contract/sizes.json` holds, per platform and identifier, what `app_size` and
+`app_data` answer for the sample system. A Rust test writes and checks it (`sample.rs`,
+`the_stand_in_of_the_web_interface_shows_the_sizes_of_the_sample_system`). After a change of the sample
+system, run that test with `SPIDERCLEANER_WRITE_SIZE_CONTRACT` set to a file name and copy the file to
+`desktop/contract/sizes.json`. The mock answers from it. The stand-ins for a real system have their own
+numbers in `src/mock/sample.ts`. The shapes are also in `contract/apps.json`, `commands.json` and
+`enums.json`.
+
+**The window.**
+
+- `desktop/src/AppSize.tsx` is the one place that shows the size of an application: `AppSizeCell` in the
+  list, `AppSizeFact` in the details. Nothing is shown until the first answer. "Not known" is a dash in the
+  list, with the words for a screen reader, and "Not known" in the details. "more than" stands on a small
+  line above the number in the list.
+- `desktop/src/inTurn.ts` gives calls their turn. Icons and sizes each have their own queue of **four at a
+  time** (`MAX_AT_ONCE` in `AppIcon.tsx` and in `AppSize.tsx`), so at most four and four calls are open. A
+  size that has not answered after 10 seconds (`ANSWER_WITHIN_MS`) gives its place to the next one and
+  counts as "not known" until it answers: a late size is still taken.
+- When the list was read anew (`refreshSizes`), the listed applications are asked again in the background.
+  The number that is shown stays until the new answer is there.
+- "Data it keeps" (`screens/Applications.tsx`) is asked when a panel opens and again when the list was read
+  anew. `measured` with places shows "Data it keeps: X in N places", each place with its size or "Not
+  measured", and the note "Information only. What is left after the uninstall is shown under Leftovers."
+  `measured` without places shows one line that nothing was found. Every other answer and a refused call
+  show nothing. There is no checkbox and no button in the block.
+- **The columns** (`styles.css`). The Size column is 96 points wide and stands between Source and Status.
+  Source is left out beside the open detail and below 1120 points. Version is left out beside the open
+  detail up to 1215 points, and below 720 points. Size is left out only below 560 points. The detail names
+  all three.
+- **The Uninstall button sticks to the bottom of the details panel** (`.panel-actions.stay`), so it stays in
+  sight above a long list of places. Below 720 points of width or 480 of height it stands still at the end.
+
+**What ran and what did not.**
+
+| Where | What |
+| --- | --- |
+| macOS, Linux and Windows | The unit tests: `measure_tree` on a real file system in temp folders (limits, links, another kind, a closed folder), the logic of the three adapters over made-up ports, the engine (`tests/e2e/measure.rs`: the numbers of "Data it keeps" equal what the leftover scan reports for the same folders after the uninstall; a container is named and never opened; measuring writes nothing; the scan and the cleanup are the same after a measurement), the cache, the turns, and the commands through Tauri's IPC on the mock runtime |
+| Linux, real tests on Ubuntu 26.04, 24.04 and Debian 13 (`real_linux.rs`: `the_sizes`) | The size of a dummy package equals the `Installed-Size` of its control file times 1024. The size of a dummy Flatpak is within flatpak's rounding of what `flatpak info --show-size` says. A package that names no size has none. |
+| Windows 11, real tests (`real_windows.rs`: `a_listed_dummy_has_the_size_its_entry_states`) | `EstimatedSize` is read as written. 0, all bits set, a text, a number of 64 bits and no value are all "not known". |
+| Node | The window component, the screen, the mock and the contract (`app-size.test.tsx`, `flow.test.tsx`, `mock.test.ts`, `contract.test.ts`, `rules.test.ts`) |
+| Linux, the real release window on Ubuntu 24.04 (`scripts/real-linux-app.sh` with `GUI=1`, passed twice on 2026-12-26) | The Size column: a dummy package shows 43 kB (its `Installed-Size` of 42, times 1024), packages without the field show the dash. The details of a package show the size and no "Data it keeps". The details of the dummy Flatpak show "Data it keeps: 30 kB in 1 place" with `~/.var/app/org.example.SpiderDummy`. After the uninstall the Leftovers page, the move dialog and Recovery report the same 30 kB. The click positions of `scripts/real-linux-app-gui.sh`, moved for the longer details, are confirmed by these runs. |
+| Windows 11, the real release window on the test machine (2026-12-26) | 21 rows, 15 with a size and 6 with the dash, every one equal to the entry's `EstimatedSize` times 1024. Details with a size and with "Not known", no "Data it keeps" for either. The Uninstall button fully visible and clickable at 1120 x 760 and at the minimum window. Light and dark (dark through an emulated colour scheme). |
+| Windows 11, the rest | The real tests passed. The fsops test of a closed subfolder ran in a session without administrator rights and passed. `scripts/second-volume-windows.ps1` passed. |
+| The whole workspace | Linux: 987 tests in a debug build and 1009 in a release build. Windows: 879 and 922. Web: 330 on Linux, 324 and 3 skipped on Windows. |
+
+**Not tested yet.**
+
+- A "more than" size and a "not measured" folder in a real window: the dummies do not produce them.
+- The window run on Ubuntu 26.04 and Debian.
+- The walk through a bundle on a real macOS. Its real test (`real_macos.rs`: the size of a dummy is more
+  than zero and complete, and reading it changed nothing) runs on the GitHub runner with the next push of
+  code.
+- Whether macOS asks for access when only the names in `~/Library/Containers` are listed.
+- How accurate the sizes are that installers record.
+- A real web view at 200 percent.

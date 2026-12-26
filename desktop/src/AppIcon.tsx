@@ -6,7 +6,8 @@
  * decoration: a screen reader reads the name beside it, so the picture has an empty `alt` and the tile is hidden.
  *
  * The pictures are asked one by one through `ipc.appIcon`, never with the list, so the list is as fast as
- * without them. At most `MAX_AT_ONCE` calls run at a time. Each answer is kept for as long as the window
+ * without them. At most `MAX_AT_ONCE` calls run at a time (`inTurn.ts`; the sizes of `AppSize.tsx` take their
+ * own turns, so the two kinds never wait for each other). Each answer is kept for as long as the window
  * lives, by application: a row, the panel and the result page of one application share one call. A call that
  * is refused counts as "no icon" and is told to nobody. So does a call that has not answered after
  * `ANSWER_WITHIN_MS`: it gives its place to the next one, and what it answers later is not used.
@@ -21,6 +22,7 @@
  * a newer picture of the same application took its place.
  */
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react'
+import { inTurn, type Turns } from './inTurn'
 import type { AppKey, Ipc } from './ipc'
 
 export type IconLoader = Ipc['appIcon']
@@ -50,11 +52,9 @@ interface Kept {
 }
 
 /** What is known about the icons, for one loader. A new loader (another backend, in a test) starts empty. */
-interface Icons {
+interface Icons extends Turns {
   loader: IconLoader
   kept: Map<string, Kept>
-  running: number
-  waiting: (() => void)[]
 }
 
 let icons: Icons | null = null
@@ -74,30 +74,13 @@ function iconsOf(loader: IconLoader): Icons {
   return icons
 }
 
-/** Runs `work` when fewer than `MAX_AT_ONCE` are running, in the order they came. */
-function inTurn<T>(all: Icons, work: () => Promise<T>): Promise<T> {
-  return new Promise<T>((resolve) => {
-    const start = () => {
-      all.running += 1
-      resolve(
-        work().finally(() => {
-          all.running -= 1
-          all.waiting.shift()?.()
-        }),
-      )
-    }
-    if (all.running < MAX_AT_ONCE) start()
-    else all.waiting.push(start)
-  })
-}
-
 /**
  * Asks for one picture, in its turn. The address of the picture, null for "no icon", and `undefined` when
  * there was no answer: the call was refused, took longer than `ANSWER_WITHIN_MS`, or the web view could
  * make no address. Nothing is said about that.
  */
 function ask(all: Icons, app: AppKey): Promise<string | null | undefined> {
-  return inTurn(all, async () => {
+  return inTurn(all, MAX_AT_ONCE, async () => {
     let timer: ReturnType<typeof setTimeout> | undefined
     const tooLate = new Promise<undefined>((resolve) => {
       timer = setTimeout(() => resolve(undefined), ANSWER_WITHIN_MS)

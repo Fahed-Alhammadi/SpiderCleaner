@@ -9,6 +9,7 @@
  * - The window sends IDs and its own choices, never a plan, a scan, a path, a command or an address. Rust acts
  *   only on its own copies.
  * - Every answer is JSON, but one: `appIcon` gets the bytes of a picture.
+ * - `appIcon`, `appSize` and `appData` only read, and a thing they cannot say is an answer, not a refusal.
  * - A step that changes something is confirmed in a native dialog that Rust opens (`runPlan`, `rebuildJournal`,
  *   `resetSampleData`). The window cannot answer that dialog.
  * - A refused call rejects with an `IpcError`. Use `isIpcError` and decide from `code`, never from `message`.
@@ -29,6 +30,8 @@ export const COMMANDS = [
   'list_history',
   'app_detail',
   'app_icon',
+  'app_size',
+  'app_data',
   'plan_uninstall',
   'scan_leftovers',
   'plan_cleanup',
@@ -258,6 +261,10 @@ export const ACCESS_GAPS = ['mac-app-management', 'mac-full-disk-access'] as con
 export type AccessGap = (typeof ACCESS_GAPS)[number]
 
 /** Where a menu item of the app's menu bar leads. */
+/** What `app_data` could say about the data an installed application keeps. */
+export const DATA_STATES = ['measured', 'unsupported', 'busy', 'gone'] as const
+export type DataState = (typeof DATA_STATES)[number]
+
 export const NAV_TARGETS = ['settings', 'about'] as const
 export type NavTarget = (typeof NAV_TARGETS)[number]
 
@@ -498,6 +505,41 @@ export interface AppDetail {
   method: UninstallMethod | null
   /** Where it is installed, as a text to show. Never sent back. */
   location: string | null
+}
+
+/**
+ * How large one application is, as its system says or as its files add up. The answer of `appSize`.
+ * `bytes` null: not known. The window writes a dash then, never zero.
+ * `complete` false: `bytes` is a lower bound ("more than"). True when the size is not known.
+ */
+export interface AppSizeView {
+  bytes: number | null
+  complete: boolean
+}
+
+/** One folder or file an installed application keeps under its exact identifier. A text to show, never sent back. */
+export interface DataPlaceView {
+  displayPath: string
+  /** Null: it is there and was not measured. */
+  bytes: number | null
+  entries: number | null
+}
+
+/**
+ * "Data it keeps": the answer of `appData`. For showing only. Nothing in it can be chosen, planned or moved.
+ * - `measured`: `places` is what was found, in the engine's order. It may be empty.
+ * - `unsupported`: no folder can provably belong to this kind of application (a Windows program, a Linux
+ *   package, a Homebrew cask).
+ * - `busy`: a job runs, or the same application is being measured. Nothing was read.
+ * - `gone`: the application is not listed any more.
+ * `places` is empty unless `state` is `measured`. `totalBytes` adds up the known sizes; with `complete`
+ * false it is a lower bound ("more than").
+ */
+export interface AppDataView {
+  state: DataState
+  places: DataPlaceView[]
+  totalBytes: number
+  complete: boolean
 }
 
 /** What the person chose for one uninstall, besides the application. */
@@ -875,6 +917,17 @@ export const ipc = {
    * be read. A missing icon is never a refusal. Show it only in an `<img>`, through `URL.createObjectURL`.
    */
   appIcon: (app: AppKey): Promise<Blob | null> => invoke<unknown>('app_icon', { app }).then(iconBlob),
+  /**
+   * How large one application is. Reads only. Never a refusal for a missing size: `bytes` is null then.
+   * Rust keeps the answer until the list is read anew. Ask for one application once at a time: while one
+   * measurement runs, a second call for the same application answers "not known" at once.
+   */
+  appSize: (app: AppKey): Promise<AppSizeView> => invoke<AppSizeView>('app_size', { app }),
+  /**
+   * What an installed application keeps under its exact identifier, for its details. Reads only, and Rust
+   * keeps nothing of it. Never a refusal: see `AppDataView.state`.
+   */
+  appData: (app: AppKey): Promise<AppDataView> => invoke<AppDataView>('app_data', { app }),
 
   /**
    * On a real system Rust first works out what the uninstall will do (`PlanView.preview`) and starts nothing

@@ -400,3 +400,46 @@ fn the_reserve_is_whole_while_the_systems_uninstaller_runs() {
     assert_eq!(*adapter.seen.lock().unwrap(), [whole]);
     assert_eq!(reserve_size(&engine), whole);
 }
+
+/// A measurement leaves no scan in the engine, and a scan made later is the only one there.
+#[test]
+fn a_measurement_is_not_kept_as_a_scan() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("root");
+    fs::create_dir(&dir).unwrap();
+    let fixture = FixtureBuilder::new(Platform::Macos)
+        .app(
+            AppSpec::new(InstallSource::AppBundle, NOTES, "Notes")
+                .version("1.0")
+                .standard_leftovers(),
+        )
+        .build(&dir, &permit())
+        .unwrap();
+    let adapter: Arc<dyn PlatformAdapter> = Arc::new(fixture.adapter().unwrap());
+    let config = EngineConfig::new(fixture.data_dir().clone());
+    let engine = Engine::open(config, adapter, permit(), EnginePorts::system()).unwrap();
+
+    let data = engine.measure_data(&notes()).unwrap();
+    assert_eq!(data.places.len(), 8);
+    assert!(engine.scans.lock().unwrap().is_empty());
+    assert!(engine.history(10).unwrap().is_empty());
+    assert!(engine.removed_apps().unwrap().is_empty());
+
+    let plan = engine.plan_uninstall(&notes()).unwrap();
+    let removal = engine
+        .run_uninstall(plan.body().id, plan.digest(), &CancelToken::new())
+        .unwrap()
+        .removal
+        .unwrap();
+    let scan = engine.scan_leftovers(&removal).unwrap();
+    assert_eq!(
+        engine.measure_data(&notes()),
+        Err(EngineError::Platform(PlatformError::NotFound))
+    );
+    let kept = engine.scans.lock().unwrap();
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0], scan);
+    drop(kept);
+    drop(engine);
+    drop(tmp);
+}

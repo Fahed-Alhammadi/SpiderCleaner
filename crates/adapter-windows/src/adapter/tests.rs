@@ -335,6 +335,7 @@ fn entry(hive: Hive, name: &str, display: &str) -> RawEntry {
         release_type: None,
         other_paths: Vec::new(),
         display_icon: None,
+        estimated_size_kib: None,
     }
 }
 
@@ -2821,5 +2822,205 @@ mod icons {
         assert_eq!(adapter.icon(&notes_key()).unwrap(), None);
         drop(adapter);
         drop(tmp);
+    }
+}
+
+// ---- the size an entry states ----
+
+mod sizes {
+    use super::*;
+    use spidercleaner_platform::AppSize;
+
+    fn notes_key() -> AppKey {
+        key(
+            InstallSource::UninstallEntry,
+            Scope::CurrentUser,
+            "ExampleNotes",
+        )
+    }
+
+    fn notes_with(kib: Option<u32>) -> RawEntry {
+        RawEntry {
+            estimated_size_kib: kib,
+            ..notes()
+        }
+    }
+
+    fn size_of(kib: Option<u32>) -> Option<AppSize> {
+        let w = world(vec![notes_with(kib)]);
+        w.adapter.inventory().unwrap();
+        w.adapter.size(&notes_key()).unwrap()
+    }
+
+    #[test]
+    fn the_stated_kibibytes_are_given_in_bytes_and_as_complete() {
+        assert_eq!(
+            size_of(Some(2048)),
+            Some(AppSize {
+                bytes: 2_097_152,
+                complete: true
+            })
+        );
+        assert_eq!(
+            size_of(Some(1)),
+            Some(AppSize {
+                bytes: 1024,
+                complete: true
+            })
+        );
+        // The largest number that is still one: it does not fit 32 bits as bytes.
+        assert_eq!(
+            size_of(Some(u32::MAX - 1)),
+            Some(AppSize {
+                bytes: 4_398_046_509_056,
+                complete: true
+            })
+        );
+    }
+
+    #[test]
+    fn no_value_zero_and_all_bits_set_are_not_known() {
+        assert_eq!(size_of(None), None);
+        assert_eq!(size_of(Some(0)), None);
+        assert_eq!(size_of(Some(u32::MAX)), None);
+    }
+
+    #[test]
+    fn the_size_is_what_the_last_list_read_and_the_registry_is_not_asked_again() {
+        let w = world(vec![notes_with(Some(100))]);
+        // Before the first list nothing is known.
+        assert_eq!(w.adapter.size(&notes_key()).unwrap(), None);
+        w.adapter.inventory().unwrap();
+        let read = w.system.state.lock().unwrap().entries_read;
+        let hundred = Some(AppSize {
+            bytes: 102_400,
+            complete: true,
+        });
+        assert_eq!(w.adapter.size(&notes_key()).unwrap(), hundred);
+        // The entry changed, but the list was not read again: the memory still says 100.
+        w.system.state.lock().unwrap().entries = vec![notes_with(Some(300))];
+        assert_eq!(w.adapter.size(&notes_key()).unwrap(), hundred);
+        assert_eq!(w.system.state.lock().unwrap().entries_read, read);
+        // The next list brings the new number.
+        w.adapter.inventory().unwrap();
+        assert_eq!(
+            w.adapter.size(&notes_key()).unwrap(),
+            Some(AppSize {
+                bytes: 307_200,
+                complete: true
+            })
+        );
+        // The value is gone from the entry: not known.
+        w.system.state.lock().unwrap().entries = vec![notes()];
+        w.adapter.inventory().unwrap();
+        assert_eq!(w.adapter.size(&notes_key()).unwrap(), None);
+    }
+
+    #[test]
+    fn an_application_that_left_the_list_or_was_never_in_it_has_no_size() {
+        let w = world(vec![notes_with(Some(100))]);
+        w.adapter.inventory().unwrap();
+        assert!(w.adapter.size(&notes_key()).unwrap().is_some());
+        w.system.state.lock().unwrap().entries.clear();
+        w.adapter.inventory().unwrap();
+        assert_eq!(w.adapter.size(&notes_key()).unwrap(), None);
+        let unknown = key(InstallSource::UninstallEntry, Scope::Machine, "Nobody");
+        assert_eq!(w.adapter.size(&unknown).unwrap(), None);
+    }
+
+    #[test]
+    fn a_list_that_cannot_be_read_forgets_every_size() {
+        let w = world(vec![notes_with(Some(100))]);
+        w.adapter.inventory().unwrap();
+        assert!(w.adapter.size(&notes_key()).unwrap().is_some());
+        w.system.state.lock().unwrap().entries_error =
+            Some(QueryError::Failed("made-up failure".into()));
+        assert!(!w.adapter.inventory().unwrap().complete);
+        assert_eq!(w.adapter.size(&notes_key()).unwrap(), None);
+    }
+
+    #[test]
+    fn an_msi_product_has_the_size_its_entry_states() {
+        let product = key(InstallSource::Msi, Scope::Machine, CODE);
+        let w = world(vec![RawEntry {
+            windows_installer: true,
+            uninstall_string: Some(format!("MsiExec.exe /X{CODE}")),
+            estimated_size_kib: Some(51_200),
+            ..entry(Hive::LocalMachine64, CODE, "Example Product")
+        }]);
+        w.adapter.inventory().unwrap();
+        assert_eq!(
+            w.adapter.size(&product).unwrap(),
+            Some(AppSize {
+                bytes: 52_428_800,
+                complete: true
+            })
+        );
+    }
+
+    #[test]
+    fn an_msix_package_has_no_size() {
+        let w = world(vec![notes_with(Some(100))]);
+        w.system.state.lock().unwrap().msix = Some(Ok(vec![MsixPackage {
+            family_name: "Example.Notes_abc123".into(),
+            full_name: "Example.Notes_abc123_1.0.0.0_x64".into(),
+            display_name: Some("Example Notes Store".into()),
+            publisher: Some("Example Software".into()),
+            version: Some("1.0.0.0".into()),
+            framework: false,
+            non_removable: false,
+        }]));
+        let inventory = w.adapter.inventory().unwrap();
+        let store = key(
+            InstallSource::Msix,
+            Scope::CurrentUser,
+            "Example.Notes_abc123",
+        );
+        assert!(inventory.find(&store).is_some());
+        assert_eq!(w.adapter.size(&store).unwrap(), None);
+        // The entry next to it keeps its own.
+        assert!(w.adapter.size(&notes_key()).unwrap().is_some());
+    }
+
+    #[test]
+    fn an_entry_that_is_only_listed_keeps_its_size() {
+        // Read-only: no uninstaller is named.
+        let w = world(vec![RawEntry {
+            uninstall_string: None,
+            ..notes_with(Some(100))
+        }]);
+        let inventory = w.adapter.inventory().unwrap();
+        assert!(!inventory.find(&notes_key()).unwrap().blockers.is_empty());
+        assert!(w.adapter.size(&notes_key()).unwrap().is_some());
+
+        // The same key in both views: one record, with the size of the first one read.
+        let both = |hive, kib| RawEntry {
+            windows_installer: true,
+            estimated_size_kib: Some(kib),
+            ..entry(hive, CODE, "Example Suite")
+        };
+        let w = world(vec![
+            both(Hive::LocalMachine64, 10),
+            both(Hive::LocalMachine32, 20),
+        ]);
+        let inventory = w.adapter.inventory().unwrap();
+        assert_eq!(inventory.apps.len(), 1);
+        assert_eq!(
+            w.adapter.size(&inventory.apps[0].key).unwrap(),
+            Some(AppSize {
+                bytes: 10_240,
+                complete: true
+            })
+        );
+    }
+
+    /// Asking for a size starts nothing and changes nothing.
+    #[test]
+    fn asking_for_a_size_starts_nothing() {
+        let w = world(vec![notes_with(Some(100))]);
+        w.adapter.inventory().unwrap();
+        w.adapter.size(&notes_key()).unwrap();
+        assert!(w.launches().is_empty());
+        assert_eq!(w.slept(), 0);
     }
 }

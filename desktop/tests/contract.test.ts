@@ -9,6 +9,7 @@ import * as api from '../src/ipc'
 import commands from '../contract/commands.json'
 import enums from '../contract/enums.json'
 import sample from '../contract/sample.json'
+import sizes from '../contract/sizes.json'
 import words from '../contract/words.json'
 import { formatBytes } from '../src/format'
 import { t } from '../src/text'
@@ -45,6 +46,7 @@ const lists: Record<keyof typeof enums, readonly string[]> = {
   uninstallMethod: api.UNINSTALL_METHODS,
   elevation: api.ELEVATIONS,
   accessGap: api.ACCESS_GAPS,
+  dataState: api.DATA_STATES,
   navTarget: api.NAV_TARGETS,
   appearance: api.APPEARANCES,
   linkId: api.LINK_IDS,
@@ -228,11 +230,60 @@ describe('the contract with the Rust side', () => {
     }
   })
 
+  it('has a size that is a number or not known, and data whose places are texts and numbers only', () => {
+    const { size, data } = fixtures
+    expect(size.measured).toEqual({ bytes: 148312774, complete: true })
+    expect(size.incomplete.complete).toBe(false)
+    // Not known is null, never zero. It is no lower bound.
+    expect(size.notKnown).toEqual({ bytes: null, complete: true })
+    expect(Object.keys(data).sort()).toEqual(['busy', 'gone', 'measured', 'nothingKept', 'unsupported'])
+    for (const view of Object.values(data)) {
+      expect(api.DATA_STATES).toContain(view.state)
+      expect(Object.keys(view).sort()).toEqual(['complete', 'places', 'state', 'totalBytes'])
+      // Only a measurement names places. The sum is the sum of the sizes that are known.
+      if (view.state !== 'measured') expect(view).toEqual({ state: view.state, places: [], totalBytes: 0, complete: true })
+      expect(view.totalBytes).toBe(view.places.reduce((sum, place) => sum + (place.bytes ?? 0), 0))
+      // Nothing a plan or a move could use: no path in parts, no identity, no ID to send back.
+      for (const place of view.places) expect(Object.keys(place).sort()).toEqual(['bytes', 'displayPath', 'entries'])
+      if (view.places.some((place) => place.bytes === null)) expect(view.complete).toBe(false)
+    }
+  })
+
+  it('has the sizes of the sample system for each platform, in listed values only', () => {
+    expect(Object.keys(sizes).sort()).toEqual([...api.PLATFORMS].sort())
+    for (const [platform, apps] of Object.entries(sizes)) {
+      const entries = Object.entries(apps as Record<string, { size: api.AppSizeView; data: api.AppDataView }>)
+      expect(entries.length, platform).toBeGreaterThanOrEqual(13)
+      // One application without a size and one whose size is a lower bound, on every platform.
+      expect(entries.filter(([, { size }]) => size.bytes === null), platform).toHaveLength(1)
+      expect(entries.filter(([, { size }]) => !size.complete), platform).toHaveLength(1)
+      for (const [id, { size, data }] of entries) {
+        if (size.bytes !== null) expect(size.bytes, id).toBeGreaterThan(0)
+        expect(api.DATA_STATES).toContain(data.state)
+        expect(['measured', 'unsupported'], id).toContain(data.state)
+        // The sum adds up the sizes that are known, and it is a lower bound when one is not.
+        expect(data.totalBytes, id).toBe(data.places.reduce((sum, place) => sum + (place.bytes ?? 0), 0))
+        if (data.places.some((place) => place.bytes === null)) expect(data.complete, id).toBe(false)
+        if (data.state !== 'measured') expect(data, id).toEqual({ state: data.state, places: [], totalBytes: 0, complete: true })
+        for (const place of data.places) {
+          // A place carries the exact identifier of its application, below the home folder.
+          expect(place.displayPath.startsWith('~'), place.displayPath).toBe(true)
+          expect(place.displayPath, place.displayPath).toContain(id)
+          expect(Object.keys(place).sort()).toEqual(['bytes', 'displayPath', 'entries'])
+        }
+      }
+      // Windows programs have no folder that provably belongs to them: nothing is said for any.
+      if (platform === 'windows') expect(entries.filter(([, { data }]) => data.state !== 'unsupported')).toEqual([])
+    }
+  })
+
   it('sends IDs and choices, never a plan, a scan or a path', async () => {
     invoke.mockResolvedValue(null)
     const plan = fixtures.plans.cleanup
     await api.ipc.appDetail(fixtures.apps.apps[0]!.key)
     await api.ipc.appIcon(fixtures.apps.apps[0]!.key)
+    await api.ipc.appSize(fixtures.apps.apps[0]!.key)
+    await api.ipc.appData(fixtures.apps.apps[0]!.key)
     await api.ipc.planUninstall(fixtures.apps.apps[0]!.key)
     await api.ipc.planUninstall(fixtures.apps.apps[0]!.key, { removeSystemSettings: true })
     await api.ipc.scanLeftovers(fixtures.removals.removed[0]!.job)
@@ -251,6 +302,9 @@ describe('the contract with the Rust side', () => {
     expect(invoke.mock.calls).toEqual([
       ['app_detail', { app: notes }],
       ['app_icon', { app: notes }],
+      // A key and nothing else: no path to measure ever comes from the window.
+      ['app_size', { app: notes }],
+      ['app_data', { app: notes }],
       // The one choice of an uninstall is a yes or no. "No" when the screen says nothing.
       ['plan_uninstall', { app: notes, options: { removeSystemSettings: false } }],
       ['plan_uninstall', { app: notes, options: { removeSystemSettings: true } }],

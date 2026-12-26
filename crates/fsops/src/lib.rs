@@ -126,6 +126,24 @@ pub struct TreeSnapshot {
     pub other_kinds: u64,
 }
 
+/// How large a file or a folder is, for display only. Read by [`FsRoot::measure_tree`].
+///
+/// It is no record of what is there: it has no digest and no identity, so no plan and no move
+/// can be made from it. A plan uses [`TreeSnapshot`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TreeMeasure {
+    /// The lengths of the regular files that were counted, added up. A link adds nothing.
+    pub bytes: u64,
+    /// The files, folders, links and other objects that were counted. For a folder: what lies
+    /// below it, over all levels, without the folder itself, as in a `TreeSnapshot`. For a
+    /// single file: 1.
+    pub entries: u64,
+    /// False when something was left out: a limit was reached, a folder could not be opened or
+    /// went away, a name could not be read, or something lies on another volume. The numbers
+    /// are then a lower bound.
+    pub complete: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum FsError {
     /// Also returned when a private folder does not hold its marker file.

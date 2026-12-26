@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { AlertTriangle, CircleAlert, FlaskConical, Info, Lock, PackageX, Power } from 'lucide-react'
 import { failureText, toFailure, useCore, type Core, type Failure } from './core'
 import { IconSource } from './AppIcon'
+import { SizeSource } from './AppSize'
 import { events as tauriEvents, ipc as tauriIpc, type Events, type Ipc, type JobId } from './ipc'
 import { defaultRoute, routes, type RouteId } from './routes'
 import { About } from './screens/About'
@@ -421,8 +422,10 @@ export function App({ ipc = tauriIpc, events = tauriEvents }: { ipc?: Ipc; event
           )}
         </div>
         <main className="content">
-          {/* Every screen asks for the icons of its applications here. */}
-          <IconSource.Provider value={ipc.appIcon}>{screen}</IconSource.Provider>
+          {/* Every screen asks for the icons of its applications here, and the list for their sizes. */}
+          <IconSource.Provider value={ipc.appIcon}>
+            <SizeSource.Provider value={ipc.appSize}>{screen}</SizeSource.Provider>
+          </IconSource.Provider>
         </main>
         <JobStrip core={core} />
       </div>

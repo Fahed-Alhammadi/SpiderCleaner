@@ -26,7 +26,7 @@ use spidercleaner_core::{
 use spidercleaner_fsops::{FsRoot, RootMode};
 use spidercleaner_platform::deny::{SELF_RULES, denied};
 use spidercleaner_platform::{
-    AccessGap, AdapterKind, AppDetail, AppIcon, Elevation, PlatformAdapter, PlatformError,
+    AccessGap, AdapterKind, AppDetail, AppIcon, AppSize, Elevation, PlatformAdapter, PlatformError,
     QueryError, ReadOnlyReason, RecordedDir, RecordedTraces, UninstallMethod, UninstallOptions,
     UninstallPreview,
 };
@@ -70,6 +70,9 @@ pub struct WindowsAdapter {
     /// it. Written new with every `inventory`, in memory only. `icon` reads it and never
     /// reads the registry again.
     icons: Mutex<HashMap<AppKey, (String, i32)>>,
+    /// The size each listed entry states for its program. Written new with every
+    /// `inventory`, in memory only. `size` reads it and never reads the registry again.
+    sizes: Mutex<HashMap<AppKey, AppSize>>,
 }
 
 /// What a confirmation showed about one uninstall: what is started, for whom the application
@@ -242,6 +245,8 @@ struct Listed {
     /// The file that holds the application's icon and the number of the icon in it. Only
     /// ever read for the picture. `None`: shown without a picture.
     icon: Option<(String, i32)>,
+    /// The size the entry states for its program. `None`: not known.
+    size: Option<AppSize>,
     look: LookPath,
     /// For an MSI product of the machine's list: for whom Windows Installer has it. `Unknown`
     /// for everything else. Read for the wording only.
@@ -450,9 +455,23 @@ fn listed_entry(entry: &RawEntry, context: &Context) -> Option<Result<Listed, ()
         launch,
         location: shown(entry.install_location.as_deref()),
         icon,
+        size: stated_size(entry.estimated_size_kib),
         look: command::look_path(entry.install_location.as_deref()),
         msi_owner,
     }))
+}
+
+/// `EstimatedSize` of an entry, in kibibytes, as a size in bytes. Nothing and all bits set are
+/// what installers write when they do not know: both mean "not known", never a number.
+fn stated_size(kib: Option<u32>) -> Option<AppSize> {
+    match kib {
+        None | Some(0 | u32::MAX) => None,
+        Some(kib) => Some(AppSize {
+            bytes: u64::from(kib) * 1024,
+            // The installer's own statement about the whole program. Nothing was measured.
+            complete: true,
+        }),
+    }
 }
 
 /// Reads one MSIX package into an application that is listed and never offered.
@@ -498,6 +517,8 @@ fn listed_package(package: &MsixPackage) -> Option<Result<Listed, ()>> {
         launch: None,
         location: None,
         icon: None,
+        // A package has no uninstall entry, so nothing states its size.
+        size: None,
         look: LookPath::None,
         msi_owner: MsiOwner::Unknown,
     }))
@@ -521,6 +542,7 @@ impl WindowsAdapter {
             prepared: Mutex::new(HashMap::new()),
             recorded: Mutex::new(HashMap::new()),
             icons: Mutex::new(HashMap::new()),
+            sizes: Mutex::new(HashMap::new()),
         }
     }
 
@@ -1004,6 +1026,21 @@ impl PlatformAdapter for WindowsAdapter {
             .icons
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = icons;
+        // The sizes the entries state, by the same rule: only what this reading lists.
+        let sizes = reading.as_ref().map_or_else(
+            |_| HashMap::new(),
+            |reading| {
+                reading
+                    .apps
+                    .iter()
+                    .filter_map(|l| Some((l.record.key.clone(), l.size?)))
+                    .collect()
+            },
+        );
+        *self
+            .sizes
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = sizes;
         match reading {
             Ok(reading) => Ok(Inventory {
                 generation,
@@ -1040,6 +1077,21 @@ impl PlatformAdapter for WindowsAdapter {
             .system
             .icon_rgba(&path, index, ICON_PIXELS)
             .and_then(|(width, height, rgba)| AppIcon::from_rgba(width, height, &rgba)))
+    }
+
+    /// The size the application's uninstall entry states (`EstimatedSize`), as the last
+    /// `inventory` read it. It reads nothing, measures no folder and changes nothing. The
+    /// number is the installer's own statement, written at the install: it can be rough or
+    /// out of date, and it is given as complete because nothing was left out by this
+    /// adapter. An entry without the value, with 0 or with all bits set, an MSIX package and
+    /// an application the last list did not have: `None`, which is shown as "not known".
+    fn size(&self, app: &AppKey) -> Result<Option<AppSize>, PlatformError> {
+        Ok(self
+            .sizes
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(app)
+            .copied())
     }
 
     fn preflight(&self, app: &AppKey) -> Result<Preflight, PlatformError> {

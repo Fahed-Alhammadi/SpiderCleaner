@@ -28,9 +28,9 @@ use spidercleaner_core::{
     AppKey, AppRecord, BlockReason, CancelToken, Clock, FileIdentity, Inventory, MutationPermit,
     NativeOutcome, PLAN_TTL_MS, PermitScope, Platform, Preflight, RelPath,
 };
-use spidercleaner_fsops::{FsError, FsRoot, RootMode};
+use spidercleaner_fsops::{FsError, FsRoot, RootMode, TreeLimits};
 use spidercleaner_platform::{
-    AccessGap, AdapterKind, AppDetail, AppIcon, Elevation, PlatformAdapter, PlatformError,
+    AccessGap, AdapterKind, AppDetail, AppIcon, AppSize, Elevation, PlatformAdapter, PlatformError,
     ReadOnlyReason, UninstallMethod, UninstallOptions, UninstallPreview,
 };
 use std::collections::HashMap;
@@ -50,7 +50,8 @@ struct State {
     checked: HashMap<AppKey, Checked>,
     gaps: Vec<AccessGap>,
     /// Where the bundle of each application of the last whole list lies. Written anew by every
-    /// `inventory`, and read only by `icon`, which so never reads the folders itself.
+    /// `inventory`, and read only by `icon` and `size`. A key from outside is so never turned
+    /// into a path, and neither of the two reads the application folders for it.
     places: HashMap<AppKey, BundlePlace>,
 }
 
@@ -179,6 +180,22 @@ impl MacAdapter {
         if !state.gaps.contains(&gap) {
             state.gaps.push(gap);
         }
+    }
+
+    /// Adds up the bundle of an application of the last whole list, through the opened root of
+    /// its folder. A read only: metadata of what lies in the bundle, no link followed, nothing
+    /// outside the bundle's volume. `None` for an application the last list did not hold and
+    /// for a bundle that is not there as a folder any more.
+    fn measure(&self, app: &AppKey, limits: TreeLimits) -> Option<AppSize> {
+        // The place is copied out and the lock given back before the walk: a large bundle
+        // takes seconds, and a list or an icon must not wait for it.
+        let place = self.state().places.get(app).cloned()?;
+        let root = self.roots.folder(place.folder)?;
+        let measured = root.measure_tree(&place.path, limits).ok()?;
+        Some(AppSize {
+            bytes: measured.bytes,
+            complete: measured.complete,
+        })
     }
 
     /// Looks at the place again after the system's move. This is the adapter's own look. The
@@ -383,6 +400,15 @@ impl PlatformAdapter for MacAdapter {
             before = Some((width, height));
         }
         Ok(None)
+    }
+
+    /// How large the bundle is: the lengths of its files added up, as the Leftovers page
+    /// counts. For an application of the last whole list only, as with the icon. Nothing is an
+    /// error here: a bundle that went away, or that a link replaced, has no size. A bundle
+    /// over the limits of a walk, or with a part that could not be read, gives what was
+    /// counted with `complete: false`.
+    fn size(&self, app: &AppKey) -> Result<Option<AppSize>, PlatformError> {
+        Ok(self.measure(app, TreeLimits::default()))
     }
 
     fn access_gaps(&self) -> Vec<AccessGap> {

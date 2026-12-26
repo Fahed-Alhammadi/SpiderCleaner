@@ -1,0 +1,910 @@
+{
+  "linux": {
+    "com.example.brightmere.Calendar": {
+      "data": {
+        "complete": true,
+        "places": [
+          {
+            "bytes": 48128,
+            "displayPath": "~/.var/app/com.example.brightmere.Calendar",
+            "entries": 3
+          }
+        ],
+        "state": "measured",
+        "totalBytes": 48128
+      },
+      "size": {
+        "bytes": 58139604,
+        "complete": true
+      }
+    },
+    "com.example.cindervale.Player": {
+      "data": {
+        "complete": true,
+        "places": [
+          {
+            "bytes": 44032,
+            "displayPath": "~/.var/app/com.example.cindervale.Player",
+            "entries": 3
+          }
+        ],
+        "state": "measured",
+        "totalBytes": 44032
+      },
+      "size": {
+        "bytes": 96420771,
+        "complete": true
+      }
+    },
+    "com.example.havenreef.Sync": {
+      "data": {
+        "complete": true,
+        "places": [
+          {
+            "bytes": 48128,
+            "displayPath": "~/.var/app/com.example.havenreef.Sync",
+            "entries": 3
+          }
+        ],
+        "state": "measured",
+        "totalBytes": 48128
+      },
+      "size": {
+        "bytes": 267905518,
+        "complete": true
+      }
+    },
+    "com.example.lumavane.Notes": {
+      "data": {
+        "complete": true,
+        "places": [
+          {
+            "bytes": 54272,
+            "displayPath": "~/.var/app/com.example.lumavane.Notes",
+            "entries": 3
+          }
+        ],
+        "state": "measured",
+        "totalBytes": 54272
+      },
+      "size": {
+        "bytes": 148312774,
+        "complete": true
+      }
+    },
+    "com.example.lumavane.Notes.Helper": {
+      "data": {
+        "complete": true,
+        "places": [
+          {
+            "bytes": 52224,
+            "displayPath": "~/.var/app/com.example.lumavane.Notes.Helper",
+            "entries": 3
+          }
+        ],
+        "state": "measured",
+        "totalBytes": 52224
+      },
+      "size": {
+        "bytes": 23871402,
+        "complete": true
+      }
+    },
+    "com.example.saffrowell.Chat": {
+      "data": {
+        "complete": true,
+        "places": [
+          {
+            "bytes": 58368,
+            "displayPath": "~/.var/app/com.example.saffrowell.Chat",
+            "entries": 3
+          }
+        ],
+        "state": "measured",
+        "totalBytes": 58368
+      },
+      "size": {
+        "bytes": 534208915,
+        "complete": true
+      }
+    },
+    "com.example.tidewick.Mail": {
+      "data": {
+        "complete": true,
+        "places": [
+          {
+            "bytes": 46080,
+            "displayPath": "~/.var/app/com.example.tidewick.Mail",
+            "entries": 3
+          }
+        ],
+        "state": "measured",
+        "totalBytes": 46080
+      },
+      "size": {
+        "bytes": 412690233,
+        "complete": true
+      }
+    },
+    "fennick-terminal": {
+      "data": {
+        "complete": true,
+        "places": [],
+        "state": "unsupported",
+        "totalBytes": 0
+      },
+      "size": {
+        "bytes": 71556283,
+        "complete": false
+      }
+    },
+    "ironbriar-shield": {
+      "data": {
+        "complete": true,
+        "places": [],
+        "state": "unsupported",
+        "totalBytes": 0
+      },
+      "size": {
+        "bytes": 1273845066,
+        "complete": true
+      }
+    },
+    "maplewick-printdriver": {
+      "data": {
+        "complete": true,
+        "places": [],
+        "state": "unsupported",
+        "totalBytes": 0
+      },
+      "size": {
+        "bytes": null,
+        "complete": true
+      }
+    },
+    "pixelgrove-paint": {
+      "data": {
+        "complete": true,
+        "places": [],
+        "state": "unsupported",
+        "totalBytes": 0
+      },
+      "size": {
+        "bytes": 2914336087,
+        "complete": true
+      }
+    },
+    "quillmoor-writer": {
+      "data": {
+        "complete": true,
+        "places": [],
+        "state": "unsupported",
+        "totalBytes": 0
+      },
+      "size": {
+        "bytes": 986447129,
+        "complete": true
+      }
+    },
+    "spidercleaner": {
+      "data": {
+        "complete": true,
+        "places": [],
+        "state": "unsupported",
+        "totalBytes": 0
+      },
+      "size": {
+        "bytes": 31704893,
+        "complete": true
+      }
+    }
+  },
+  "macos": {
+    "com.example.brightmere.calendar": {
+      "data": {
+        "complete": false,
+        "places": [
+          {
+            "bytes": 46080,
+            "displayPath": "~/Library/Application Support/com.example.brightmere.calendar",
+            "entries": 3
+          },
+          {
+            "bytes": 77824,
+            "displayPath": "~/Library/Caches/com.example.brightmere.calendar",
+            "entries": 3
+          },
+          {
+            "bytes": null,
+            "displayPath": "~/Library/Containers/com.example.brightmere.calendar",
+            "entries": null
+          },
+          {
+            "bytes": 77824,
+            "displayPath": "~/Library/HTTPStorages/com.example.brightmere.calendar",
+            "entries": 3
+          },
+          {
+            "bytes": 30720,
+            "displayPath": "~/Library/Logs/com.example.brightmere.calendar",
+            "entries": 1
+          },
+          {
+            "bytes": 3636,
+            "displayPath": "~/Library/Preferences/com.example.brightmere.calendar.plist",
+            "entries": 1
+          },
+          {
+            "bytes": 8192,
+            "displayPath": "~/Library/Saved Application State/com.example.brightmere.calendar.savedState",
+            "entries": 1
+          },
+          {
+            "bytes": 46080,
+            "displayPath": "~/Library/WebKit/com.example.brightmere.calendar",
+            "entries": 3
+          }
+        ],
+        "state": "measured",
+        "totalBytes": 290356
+      },
+      "size": {
+        "bytes": 58139604,
+        "complete": true
+      }
+    },
+    "com.example.brightmere.tasks": {
+      "data": {
+        "complete": true,
+        "places": [
+          {
+            "bytes": 77824,
+            "displayPath": "~/Library/Caches/com.example.brightmere.tasks",
+            "entries": 3
+          },
+          {
+            "bytes": 3309,
+            "displayPath": "~/Library/Preferences/com.example.brightmere.tasks.plist",
+            "entries": 1
+          }
+        ],
+        "state": "measured",
+        "totalBytes": 81133
+      },
+      "size": {
+        "bytes": 44862317,
+        "complete": true
+      }
+    },
+    "com.example.cindervale.player": {
+      "data": {
+        "complete": false,
+        "places": [
+          {
+            "bytes": 58368,
+            "displayPath": "~/Library/Application Support/com.example.cindervale.player",
+            "entries": 3
+          },
+          {
+            "bytes": 90112,
+            "displayPath": "~/Library/Caches/com.example.cindervale.player",
+            "entries": 3
+          },
+          {
+            "bytes": null,
+            "displayPath": "~/Library/Containers/com.example.cindervale.player",
+            "entries": null
+          },
+          {
+            "bytes": 90112,
+            "displayPath": "~/Library/HTTPStorages/com.example.cindervale.player",
+            "entries": 3
+          },
+          {
+            "bytes": 36864,
+            "displayPath": "~/Library/Logs/com.example.cindervale.player",
+            "entries": 1
+          },
+          {
+            "bytes": 3024,
+            "displayPath": "~/Library/Preferences/com.example.cindervale.player.plist",
+            "entries": 1
+          },
+          {
+            "bytes": 14336,
+            "displayPath": "~/Library/Saved Application State/com.example.cindervale.player.savedState",
+            "entries": 1
+          },
+          {
+            "bytes": 58368,
+            "displayPath": "~/Library/WebKit/com.example.cindervale.player",
+            "entries": 3
+          }
+        ],
+        "state": "measured",
+        "totalBytes": 351184
+      },
+      "size": {
+        "bytes": 96420771,
+        "complete": true
+      }
+    },
+    "com.example.havenreef.sync": {
+      "data": {
+        "complete": false,
+        "places": [
+          {
+            "bytes": 50176,
+            "displayPath": "~/Library/Application Support/com.example.havenreef.sync",
+            "entries": 3
+          },
+          {
+            "bytes": 81920,
+            "displayPath": "~/Library/Caches/com.example.havenreef.sync",
+            "entries": 3
+          },
+          {
+            "bytes": null,
+            "displayPath": "~/Library/Containers/com.example.havenreef.sync",
+            "entries": null
+          },
+          {
+            "bytes": 81920,
+            "displayPath": "~/Library/HTTPStorages/com.example.havenreef.sync",
+            "entries": 3
+          },
+          {
+            "bytes": 32768,
+            "displayPath": "~/Library/Logs/com.example.havenreef.sync",
+            "entries": 1
+          },
+          {
+            "bytes": 1616,
+            "displayPath": "~/Library/Preferences/com.example.havenreef.sync.plist",
+            "entries": 1
+          },
+          {
+            "bytes": 10240,
+            "displayPath": "~/Library/Saved Application State/com.example.havenreef.sync.savedState",
+            "entries": 1
+          },
+          {
+            "bytes": 50176,
+            "displayPath": "~/Library/WebKit/com.example.havenreef.sync",
+            "entries": 3
+          }
+        ],
+        "state": "measured",
+        "totalBytes": 308816
+      },
+      "size": {
+        "bytes": 267905518,
+        "complete": true
+      }
+    },
+    "com.example.ironbriar.shield": {
+      "data": {
+        "complete": true,
+        "places": [],
+        "state": "unsupported",
+        "totalBytes": 0
+      },
+      "size": {
+        "bytes": 1273845066,
+        "complete": true
+      }
+    },
+    "com.example.lumavane.notes": {
+      "data": {
+        "complete": false,
+        "places": [
+          {
+            "bytes": 52224,
+            "displayPath": "~/Library/Application Support/com.example.lumavane.notes",
+            "entries": 3
+          },
+          {
+            "bytes": 83968,
+            "displayPath": "~/Library/Caches/com.example.lumavane.notes",
+            "entries": 3
+          },
+          {
+            "bytes": null,
+            "displayPath": "~/Library/Containers/com.example.lumavane.notes",
+            "entries": null
+          },
+          {
+            "bytes": 83968,
+            "displayPath": "~/Library/HTTPStorages/com.example.lumavane.notes",
+            "entries": 3
+          },
+          {
+            "bytes": 33792,
+            "displayPath": "~/Library/Logs/com.example.lumavane.notes",
+            "entries": 1
+          },
+          {
+            "bytes": 1026,
+            "displayPath": "~/Library/Preferences/com.example.lumavane.notes.plist",
+            "entries": 1
+          },
+          {
+            "bytes": 11264,
+            "displayPath": "~/Library/Saved Application State/com.example.lumavane.notes.savedState",
+            "entries": 1
+          },
+          {
+            "bytes": 52224,
+            "displayPath": "~/Library/WebKit/com.example.lumavane.notes",
+            "entries": 3
+          }
+        ],
+        "state": "measured",
+        "totalBytes": 318466
+      },
+      "size": {
+        "bytes": 148312774,
+        "complete": true
+      }
+    },
+    "com.example.lumavane.notes.helper": {
+      "data": {
+        "complete": false,
+        "places": [
+          {
+            "bytes": 58368,
+            "displayPath": "~/Library/Application Support/com.example.lumavane.notes.helper",
+            "entries": 3
+          },
+          {
+            "bytes": 90112,
+            "displayPath": "~/Library/Caches/com.example.lumavane.notes.helper",
+            "entries": 3
+          },
+          {
+            "bytes": null,
+            "displayPath": "~/Library/Containers/com.example.lumavane.notes.helper",
+            "entries": null
+          },
+          {
+            "bytes": 90112,
+            "displayPath": "~/Library/HTTPStorages/com.example.lumavane.notes.helper",
+            "entries": 3
+          },
+          {
+            "bytes": 36864,
+            "displayPath": "~/Library/Logs/com.example.lumavane.notes.helper",
+            "entries": 1
+          },
+          {
+            "bytes": 2238,
+            "displayPath": "~/Library/Preferences/com.example.lumavane.notes.helper.plist",
+            "entries": 1
+          },
+          {
+            "bytes": 14336,
+            "displayPath": "~/Library/Saved Application State/com.example.lumavane.notes.helper.savedState",
+            "entries": 1
+          },
+          {
+            "bytes": 58368,
+            "displayPath": "~/Library/WebKit/com.example.lumavane.notes.helper",
+            "entries": 3
+          }
+        ],
+        "state": "measured",
+        "totalBytes": 350398
+      },
+      "size": {
+        "bytes": 23871402,
+        "complete": true
+      }
+    },
+    "com.example.maplewick.printdriver": {
+      "data": {
+        "complete": true,
+        "places": [],
+        "state": "unsupported",
+        "totalBytes": 0
+      },
+      "size": {
+        "bytes": null,
+        "complete": true
+      }
+    },
+    "com.example.pixelgrove.paint": {
+      "data": {
+        "complete": false,
+        "places": [
+          {
+            "bytes": 44032,
+            "displayPath": "~/Library/Application Support/com.example.pixelgrove.paint",
+            "entries": 3
+          },
+          {
+            "bytes": 75776,
+            "displayPath": "~/Library/Caches/com.example.pixelgrove.paint",
+            "entries": 3
+          },
+          {
+            "bytes": null,
+            "displayPath": "~/Library/Containers/com.example.pixelgrove.paint",
+            "entries": null
+          },
+          {
+            "bytes": 75776,
+            "displayPath": "~/Library/HTTPStorages/com.example.pixelgrove.paint",
+            "entries": 3
+          },
+          {
+            "bytes": 29696,
+            "displayPath": "~/Library/Logs/com.example.pixelgrove.paint",
+            "entries": 1
+          },
+          {
+            "bytes": 2867,
+            "displayPath": "~/Library/Preferences/com.example.pixelgrove.paint.plist",
+            "entries": 1
+          },
+          {
+            "bytes": 7168,
+            "displayPath": "~/Library/Saved Application State/com.example.pixelgrove.paint.savedState",
+            "entries": 1
+          },
+          {
+            "bytes": 44032,
+            "displayPath": "~/Library/WebKit/com.example.pixelgrove.paint",
+            "entries": 3
+          }
+        ],
+        "state": "measured",
+        "totalBytes": 279347
+      },
+      "size": {
+        "bytes": 2914336087,
+        "complete": true
+      }
+    },
+    "com.example.quillmoor.writer": {
+      "data": {
+        "complete": false,
+        "places": [
+          {
+            "bytes": 52224,
+            "displayPath": "~/Library/Application Support/com.example.quillmoor.writer",
+            "entries": 3
+          },
+          {
+            "bytes": 83968,
+            "displayPath": "~/Library/Caches/com.example.quillmoor.writer",
+            "entries": 3
+          },
+          {
+            "bytes": null,
+            "displayPath": "~/Library/Containers/com.example.quillmoor.writer",
+            "entries": null
+          },
+          {
+            "bytes": 83968,
+            "displayPath": "~/Library/HTTPStorages/com.example.quillmoor.writer",
+            "entries": 3
+          },
+          {
+            "bytes": 33792,
+            "displayPath": "~/Library/Logs/com.example.quillmoor.writer",
+            "entries": 1
+          },
+          {
+            "bytes": 3336,
+            "displayPath": "~/Library/Preferences/com.example.quillmoor.writer.plist",
+            "entries": 1
+          },
+          {
+            "bytes": 11264,
+            "displayPath": "~/Library/Saved Application State/com.example.quillmoor.writer.savedState",
+            "entries": 1
+          },
+          {
+            "bytes": 52224,
+            "displayPath": "~/Library/WebKit/com.example.quillmoor.writer",
+            "entries": 3
+          }
+        ],
+        "state": "measured",
+        "totalBytes": 320776
+      },
+      "size": {
+        "bytes": 986447129,
+        "complete": true
+      }
+    },
+    "com.example.saffrowell.chat": {
+      "data": {
+        "complete": false,
+        "places": [
+          {
+            "bytes": 41984,
+            "displayPath": "~/Library/Application Support/com.example.saffrowell.chat",
+            "entries": 3
+          },
+          {
+            "bytes": 73728,
+            "displayPath": "~/Library/Caches/com.example.saffrowell.chat",
+            "entries": 3
+          },
+          {
+            "bytes": null,
+            "displayPath": "~/Library/Containers/com.example.saffrowell.chat",
+            "entries": null
+          },
+          {
+            "bytes": 73728,
+            "displayPath": "~/Library/HTTPStorages/com.example.saffrowell.chat",
+            "entries": 3
+          },
+          {
+            "bytes": 28672,
+            "displayPath": "~/Library/Logs/com.example.saffrowell.chat",
+            "entries": 1
+          },
+          {
+            "bytes": 2200,
+            "displayPath": "~/Library/Preferences/com.example.saffrowell.chat.plist",
+            "entries": 1
+          },
+          {
+            "bytes": 6144,
+            "displayPath": "~/Library/Saved Application State/com.example.saffrowell.chat.savedState",
+            "entries": 1
+          },
+          {
+            "bytes": 41984,
+            "displayPath": "~/Library/WebKit/com.example.saffrowell.chat",
+            "entries": 3
+          }
+        ],
+        "state": "measured",
+        "totalBytes": 268440
+      },
+      "size": {
+        "bytes": 534208915,
+        "complete": true
+      }
+    },
+    "com.example.tidewick.mail": {
+      "data": {
+        "complete": false,
+        "places": [
+          {
+            "bytes": 48128,
+            "displayPath": "~/Library/Application Support/com.example.tidewick.mail",
+            "entries": 3
+          },
+          {
+            "bytes": 79872,
+            "displayPath": "~/Library/Caches/com.example.tidewick.mail",
+            "entries": 3
+          },
+          {
+            "bytes": null,
+            "displayPath": "~/Library/Containers/com.example.tidewick.mail",
+            "entries": null
+          },
+          {
+            "bytes": 79872,
+            "displayPath": "~/Library/HTTPStorages/com.example.tidewick.mail",
+            "entries": 3
+          },
+          {
+            "bytes": 31744,
+            "displayPath": "~/Library/Logs/com.example.tidewick.mail",
+            "entries": 1
+          },
+          {
+            "bytes": 1645,
+            "displayPath": "~/Library/Preferences/com.example.tidewick.mail.plist",
+            "entries": 1
+          },
+          {
+            "bytes": 9216,
+            "displayPath": "~/Library/Saved Application State/com.example.tidewick.mail.savedState",
+            "entries": 1
+          },
+          {
+            "bytes": 48128,
+            "displayPath": "~/Library/WebKit/com.example.tidewick.mail",
+            "entries": 3
+          }
+        ],
+        "state": "measured",
+        "totalBytes": 298605
+      },
+      "size": {
+        "bytes": 412690233,
+        "complete": true
+      }
+    },
+    "fennick-terminal": {
+      "data": {
+        "complete": true,
+        "places": [],
+        "state": "unsupported",
+        "totalBytes": 0
+      },
+      "size": {
+        "bytes": 71556283,
+        "complete": false
+      }
+    },
+    "io.spidercleaner.desktop": {
+      "data": {
+        "complete": true,
+        "places": [],
+        "state": "unsupported",
+        "totalBytes": 0
+      },
+      "size": {
+        "bytes": 31704893,
+        "complete": true
+      }
+    }
+  },
+  "windows": {
+    "BrightmereCalendar": {
+      "data": {
+        "complete": true,
+        "places": [],
+        "state": "unsupported",
+        "totalBytes": 0
+      },
+      "size": {
+        "bytes": 58139604,
+        "complete": true
+      }
+    },
+    "CindervalePlayer": {
+      "data": {
+        "complete": true,
+        "places": [],
+        "state": "unsupported",
+        "totalBytes": 0
+      },
+      "size": {
+        "bytes": 96420771,
+        "complete": true
+      }
+    },
+    "FennickTerminal": {
+      "data": {
+        "complete": true,
+        "places": [],
+        "state": "unsupported",
+        "totalBytes": 0
+      },
+      "size": {
+        "bytes": 71556283,
+        "complete": false
+      }
+    },
+    "HavenreefSync": {
+      "data": {
+        "complete": true,
+        "places": [],
+        "state": "unsupported",
+        "totalBytes": 0
+      },
+      "size": {
+        "bytes": 267905518,
+        "complete": true
+      }
+    },
+    "LumavaneNotes": {
+      "data": {
+        "complete": true,
+        "places": [],
+        "state": "unsupported",
+        "totalBytes": 0
+      },
+      "size": {
+        "bytes": 148312774,
+        "complete": true
+      }
+    },
+    "LumavaneNotesHelper": {
+      "data": {
+        "complete": true,
+        "places": [],
+        "state": "unsupported",
+        "totalBytes": 0
+      },
+      "size": {
+        "bytes": 23871402,
+        "complete": true
+      }
+    },
+    "QuillmoorWriter": {
+      "data": {
+        "complete": true,
+        "places": [],
+        "state": "unsupported",
+        "totalBytes": 0
+      },
+      "size": {
+        "bytes": 986447129,
+        "complete": true
+      }
+    },
+    "SaffrowellChat": {
+      "data": {
+        "complete": true,
+        "places": [],
+        "state": "unsupported",
+        "totalBytes": 0
+      },
+      "size": {
+        "bytes": 534208915,
+        "complete": true
+      }
+    },
+    "io.spidercleaner.desktop": {
+      "data": {
+        "complete": true,
+        "places": [],
+        "state": "unsupported",
+        "totalBytes": 0
+      },
+      "size": {
+        "bytes": 31704893,
+        "complete": true
+      }
+    },
+    "{2E9D6A50-8C14-4F3B-A7D2-91B6E0C4F583}": {
+      "data": {
+        "complete": true,
+        "places": [],
+        "state": "unsupported",
+        "totalBytes": 0
+      },
+      "size": {
+        "bytes": 2914336087,
+        "complete": true
+      }
+    },
+    "{7B1F4C2E-52A9-4D7C-9E61-0C3A5D8F2B14}": {
+      "data": {
+        "complete": true,
+        "places": [],
+        "state": "unsupported",
+        "totalBytes": 0
+      },
+      "size": {
+        "bytes": 412690233,
+        "complete": true
+      }
+    },
+    "{91D3E6B7-0A5C-4C28-8F4E-D7B2A6193E05}": {
+      "data": {
+        "complete": true,
+        "places": [],
+        "state": "unsupported",
+        "totalBytes": 0
+      },
+      "size": {
+        "bytes": null,
+        "complete": true
+      }
+    },
+    "{C40A7F19-3B6E-4E85-B2D7-6F1E9A0D5C32}": {
+      "data": {
+        "complete": true,
+        "places": [],
+        "state": "unsupported",
+        "totalBytes": 0
+      },
+      "size": {
+        "bytes": 1273845066,
+        "complete": true
+      }
+    }
+  }
+}

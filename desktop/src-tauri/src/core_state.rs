@@ -21,15 +21,16 @@ use crate::consent::{
     prompt_for_reset,
 };
 use crate::dto::{
-    AccessGapId, AppDetailView, AppLabel, AppStateView, AppsView, ConfirmedStateView,
-    EngineStateView, ErrorCode, HistoryView, IpcError, PlanView, RecoverySource, RecoveryView,
-    RemovalsView, RemovedAppView, RunOutcomeView, RunningJobView, ScanView, UnavailableReason,
-    UninstallChoice,
+    AccessGapId, AppDataView, AppDetailView, AppLabel, AppSizeView, AppStateView, AppsView,
+    ConfirmedStateView, DataState, EngineStateView, ErrorCode, HistoryView, IpcError, PlanView,
+    RecoverySource, RecoveryView, RemovalsView, RemovedAppView, RunOutcomeView, RunningJobView,
+    ScanView, UnavailableReason, UninstallChoice,
 };
 use crate::events::Events;
 use crate::icons::IconCache;
 use crate::observer::{JobObserver, SharedSlot, Slot, SlotGuard, lock as lock_slot};
 use crate::sample::{self, Opened};
+use crate::sizes::{MAX_DATA_MEASUREMENTS, MAX_SIZE_MEASUREMENTS, Measuring, SizeCache, Turns};
 use crate::views::{self, Names, Originals, Owners, Paths, ScanContext};
 use spidercleaner_core::{
     AppKey, BuildSafety, CancelToken, CandidateId, Clock, ItemId, JobId, PermitScope, Plan,
@@ -146,7 +147,18 @@ pub struct AppCore {
     /// Shared with the helper thread that reads an icon before an uninstall.
     icons: Arc<IconCache>,
     /// What the tests see of the reads from the adapter.
-    icon_probe: IconProbe,
+    icon_probe: ReadProbe,
+    /// The sizes of this run, in memory only. Its own lock: a size waits for no job.
+    sizes: SizeCache,
+    size_probe: ReadProbe,
+    /// At most four sizes are measured at once, whoever asks. A fifth waits its turn.
+    size_turns: Turns,
+    /// At most two measurements of "data it keeps" at once.
+    data_turns: Turns,
+    /// The applications whose data is being measured. Nothing of it is kept: the folders
+    /// change while the application runs.
+    data_measuring: Measuring,
+    data_probe: ReadProbe,
     /// Held while a state is read and sent, so the window gets the states in the order they
     /// were true. Without it a thread could read "a job runs", lose the race against the end
     /// of that job, and send its older state last.
@@ -158,21 +170,22 @@ pub struct AppCore {
 /// uninstall must not wait for a picture.
 const ICON_WAIT_BEFORE_UNINSTALL: std::time::Duration = std::time::Duration::from_secs(2);
 
-/// Lets the tests count the icon reads that reach the adapter, and hold one up. A build that
+/// Lets the tests count the reads of one kind (icons, sizes, data) that reach the adapter or
+/// the engine, and hold one up. A build that
 /// is no test build has nothing in it.
 #[derive(Clone, Default)]
-struct IconProbe {
+struct ReadProbe {
     #[cfg(test)]
     reads: Arc<std::sync::atomic::AtomicUsize>,
     #[cfg(test)]
-    before_read: Arc<Mutex<Option<BeforeIconRead>>>,
+    before_read: Arc<Mutex<Option<BeforeRead>>>,
 }
 
 #[cfg(test)]
-type BeforeIconRead = Arc<dyn Fn(&AppKey) + Send + Sync>;
+type BeforeRead = Arc<dyn Fn(&AppKey) + Send + Sync>;
 
-impl IconProbe {
-    /// Called right before the adapter is asked for the icon of `app`.
+impl ReadProbe {
+    /// Called right before the adapter or the engine is asked about `app`.
     fn before_read(&self, _app: &AppKey) {
         #[cfg(test)]
         {
@@ -221,7 +234,13 @@ impl AppCore {
                 journal_damaged: None,
             }),
             icons: Arc::new(IconCache::default()),
-            icon_probe: IconProbe::default(),
+            icon_probe: ReadProbe::default(),
+            sizes: SizeCache::default(),
+            size_probe: ReadProbe::default(),
+            size_turns: Turns::new(MAX_SIZE_MEASUREMENTS),
+            data_turns: Turns::new(MAX_DATA_MEASUREMENTS),
+            data_measuring: Measuring::default(),
+            data_probe: ReadProbe::default(),
             announcing: Mutex::new(()),
         };
         let engine = core.open_engine();
@@ -284,6 +303,7 @@ impl AppCore {
         inner.removals.clear();
         inner.previews.clear();
         self.icons.clear();
+        self.sizes.clear();
         match &engine {
             EngineState::Open(system) => {
                 let startup = system.engine.startup().clone();
@@ -521,6 +541,9 @@ impl AppCore {
         // are gone from the list stay, for the result, Recovery and History pages.
         self.icons
             .forget_listed(inventory.apps.iter().map(|app| &app.key));
+        // The same for its size: an update makes it larger or smaller.
+        self.sizes
+            .forget_listed(inventory.apps.iter().map(|app| &app.key));
         Ok(AppsView {
             generation: inventory.generation,
             taken_at_ms: inventory.taken_at_ms,
@@ -606,6 +629,106 @@ impl AppCore {
     pub(crate) fn test_before_icon_read(&self, hook: impl Fn(&AppKey) + Send + Sync + 'static) {
         *self
             .icon_probe
+            .before_read
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(hook));
+    }
+
+    /// `app_size`: how large one application is. Never an error: a build without an engine,
+    /// an application the system no longer knows and a read that failed are all "not known".
+    /// Reads only.
+    ///
+    /// The answer is kept in memory until the list of applications is read anew with that
+    /// application still in it. "Not known" is not kept. While one measurement of an
+    /// application runs, a second call for it answers "not known" at once.
+    ///
+    /// At most [`MAX_SIZE_MEASUREMENTS`] measurements run at once. A further one waits on
+    /// its own thread until one ends. A size that is in memory is answered without waiting.
+    pub fn size(&self, app: &AppKey) -> AppSizeView {
+        self.sizes
+            .get(app, || {
+                // No lock is held here: the memory's lock is free while this runs. Given
+                // back at every way out, also when the adapter panics.
+                let _turn = self.size_turns.wait();
+                let system = self.system().ok()?;
+                self.size_probe.before_read(app);
+                system.adapter.size(app).ok().flatten()
+            })
+            .into()
+    }
+
+    /// `app_data`: what an installed application keeps under its exact identifier, as text
+    /// and numbers for its details. Never an error, and nothing is kept: the folders change
+    /// while the application runs. Reads only: it takes no job slot, makes no plan and no
+    /// scan, and asks nobody anything.
+    ///
+    /// While a job runs or a confirmation is open the answer is "busy" and nothing is
+    /// measured: the job may be moving the very folders. The same while another call
+    /// measures the same application. An application that is not listed any more is "gone".
+    /// So is one the engine could not look at: a measurement is never worth an error banner,
+    /// and the app keeps no log to write it to.
+    ///
+    /// At most [`MAX_DATA_MEASUREMENTS`] measurements run at once. A further one waits on
+    /// its own thread until one ends, and then asks again whether a job runs.
+    pub fn data(&self, app: &AppKey) -> AppDataView {
+        let Ok(system) = self.system() else {
+            return AppDataView::without_places(DataState::Gone);
+        };
+        if self.slot_taken() {
+            return AppDataView::without_places(DataState::Busy);
+        }
+        // Dropped at every way out of here, also when the engine panics.
+        let Some(_measuring) = self.data_measuring.begin(app) else {
+            return AppDataView::without_places(DataState::Busy);
+        };
+        // No lock is held while this waits. Given back at every way out, also on a panic.
+        let _turn = self.data_turns.wait();
+        // A job may have begun while this waited for its turn.
+        if self.slot_taken() {
+            return AppDataView::without_places(DataState::Busy);
+        }
+        self.data_probe.before_read(app);
+        match system.engine.measure_data(app) {
+            Ok(measure) => measure.into(),
+            Err(_) => AppDataView::without_places(DataState::Gone),
+        }
+    }
+
+    /// How many measurements run right now: sizes, and data.
+    #[cfg(test)]
+    pub(crate) fn measurements_running(&self) -> (usize, usize) {
+        (self.size_turns.count(), self.data_turns.count())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn size_reads(&self) -> usize {
+        self.size_probe
+            .reads
+            .load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn data_reads(&self) -> usize {
+        self.data_probe
+            .reads
+            .load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Runs `hook` right before every size is asked from the adapter, on the asking thread.
+    #[cfg(test)]
+    pub(crate) fn test_before_size_read(&self, hook: impl Fn(&AppKey) + Send + Sync + 'static) {
+        *self
+            .size_probe
+            .before_read
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(hook));
+    }
+
+    /// Runs `hook` right before the engine measures the data of an application.
+    #[cfg(test)]
+    pub(crate) fn test_before_data_read(&self, hook: impl Fn(&AppKey) + Send + Sync + 'static) {
+        *self
+            .data_probe
             .before_read
             .lock()
             .unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(hook));

@@ -7,6 +7,10 @@
 //! [`LinuxAdapter::icon`] asks `ports.icons` for the files `icons::candidates` names. A snap
 //! has no picture in this step.
 //!
+//! The size of an application is what the same two lists say: the `Installed-Size` of a
+//! package, the `size` column of flatpak. It is remembered at every list too, and
+//! [`LinuxAdapter::size`] answers from that memory alone. A snap has no size.
+//!
 //! What this file never does: delete, move or write a file. The only changing steps are the two
 //! commands built in [`LinuxAdapter::dpkg_command`] and [`LinuxAdapter::flatpak_command`], and
 //! both go through `CommandRunner::act` with the permit.
@@ -28,7 +32,7 @@ use spidercleaner_core::{
 use spidercleaner_fsops::{FsError, FsRoot, RootMode};
 use spidercleaner_platform::deny::{SELF_RULES, denied};
 use spidercleaner_platform::{
-    AccessGap, AdapterKind, AppDetail, AppIcon, CommandEnd, CommandError, CommandOutput,
+    AccessGap, AdapterKind, AppDetail, AppIcon, AppSize, CommandEnd, CommandError, CommandOutput,
     CommandSpec, Elevation, ICON_MAX_BYTES, PlatformAdapter, PlatformError, QueryError,
     ReadOnlyReason, UninstallMethod, UninstallOptions, UninstallPreview,
 };
@@ -81,6 +85,9 @@ struct Entry {
     /// What its picture is called: the `Icon=` of a package's desktop file, the ID of a
     /// Flatpak application. `None` for a package without `Icon=` and for a snap.
     icon: Option<String>,
+    /// How much room it takes, as the list it came from says. `None` when the list does not
+    /// say, and for a snap.
+    size: Option<AppSize>,
 }
 
 /// One reading of the system. An error of a source is kept: it makes the list incomplete, and
@@ -169,6 +176,9 @@ struct State {
     /// What the picture of each application of the last list is called: the name of an icon
     /// or the path of a file. Written anew by every `inventory`, read by `icon`.
     icons: HashMap<AppKey, String>,
+    /// How much room each application of the last list takes, where the list said so.
+    /// Written anew by every `inventory`, read by `size`.
+    sizes: HashMap<AppKey, AppSize>,
 }
 
 /// The adapter for Linux. Made with [`LinuxAdapter::new`] from its ports: sandbox roots and a
@@ -393,6 +403,11 @@ impl LinuxAdapter {
                     desktop_file,
                 },
                 icon,
+                // The package's own estimate, in whole units of 1024 bytes.
+                size: row.installed_bytes.map(|bytes| AppSize {
+                    bytes,
+                    complete: true,
+                }),
             });
         }
         first_error.map_or(Ok(()), Err)
@@ -480,6 +495,7 @@ impl LinuxAdapter {
                 },
                 // Flatpak exports the icons of an application under its ID.
                 icon: Some(row.id.clone()),
+                size: flatpak_size(&rows),
             });
         }
         Ok(())
@@ -520,6 +536,7 @@ impl LinuxAdapter {
                 reasons,
                 kind: Kind::Snap,
                 icon: None,
+                size: None,
             });
         }
         Ok(())
@@ -1091,6 +1108,22 @@ fn with_output(sentence: &str, output: &CommandOutput) -> String {
     parse::shown_message(&format!("{sentence}\n{said}"))
 }
 
+/// The size of one listed Flatpak application: what its rows say, added up. There is more
+/// than one row only for two branches or architectures of one ID, which are all installed.
+/// A row whose size could not be read is left out of the sum, and the answer then says that
+/// it is not complete. No readable row: not known. Each number was rounded by flatpak
+/// (`parse::flatpak_size`), so the sum is an approximation even when it is complete.
+fn flatpak_size(rows: &[FlatpakRow]) -> Option<AppSize> {
+    let known: Vec<u64> = rows.iter().filter_map(|row| row.size).collect();
+    let bytes = known
+        .iter()
+        .try_fold(0u64, |sum, bytes| sum.checked_add(*bytes))?;
+    (!known.is_empty()).then_some(AppSize {
+        bytes,
+        complete: known.len() == rows.len(),
+    })
+}
+
 impl PlatformAdapter for LinuxAdapter {
     fn kind(&self) -> AdapterKind {
         AdapterKind::System
@@ -1117,7 +1150,17 @@ impl PlatformAdapter for LinuxAdapter {
             .iter()
             .filter_map(|e| Some((e.record.key.clone(), e.icon.clone()?)))
             .collect();
-        self.state().icons = icons;
+        // The sizes too: `size` answers from this memory and never asks the system itself.
+        let sizes = reading
+            .entries
+            .iter()
+            .filter_map(|e| Some((e.record.key.clone(), e.size?)))
+            .collect();
+        {
+            let mut state = self.state();
+            state.icons = icons;
+            state.sizes = sizes;
+        }
         Ok(Inventory {
             generation: self.generation.fetch_add(1, Ordering::SeqCst) + 1,
             taken_at_ms: self.clock.now_unix_ms(),
@@ -1204,6 +1247,15 @@ impl PlatformAdapter for LinuxAdapter {
                 .read(&path, ICON_MAX_BYTES)
                 .and_then(AppIcon::from_bytes)
         }))
+    }
+
+    /// How much room an application of the last list takes: for a package its own
+    /// `Installed-Size`, for a Flatpak application what `flatpak list` printed, which is
+    /// rounded to one decimal of its unit. It runs no tool and reads no file: the answer is
+    /// the memory of `inventory`. `None` for a snap, for an application whose list did not
+    /// say a size that could be read, and for one that is not in the last list.
+    fn size(&self, app: &AppKey) -> Result<Option<AppSize>, PlatformError> {
+        Ok(self.state().sizes.get(app).copied())
     }
 
     fn prepare_uninstall(

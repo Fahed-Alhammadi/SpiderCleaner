@@ -29,6 +29,11 @@
 # name alone), the result's name 48 px (28 more) and the heading of the leftovers 48 px (24 more).
 # The six places below these were moved down by as much, from a measurement of the same pages in
 # Chromium. A run of this script on Ubuntu 24.04 confirmed all six on 2026-12-26.
+# Since the sizes of 0.2: the details have a "Size" line (50 px), and for the Flatpak "Data it
+# keeps" with its one folder and a note (141 px more, 18 less if the folder's path fits on one
+# line). The two "Uninstall..." places were moved down by as much, from a measurement of the
+# same pages in Chromium. A run of this script on Ubuntu 24.04 confirmed both on 2026-12-26: the
+# button of the package has its centre at 716, the one of the Flatpak at 660 (one line).
 set -eu
 
 [ -f /.dockerenv ] || { echo "not a container: refusing" >&2; exit 2; }
@@ -61,7 +66,10 @@ case "$(state)" in ii*) ;; *) echo "$PACKAGE is not installed: nothing to drive"
 # from the tile with a letter: a PNG for the dummy package, an SVG for a second dummy package
 # of the list, and further down a PNG for the dummy Flatpak. Each dummy package is built again
 # with its picture in the hicolor theme and the line in its desktop file that names it, and
-# installed over itself, as in-container.sh does it for the dummy notes.
+# installed over itself, as in-container.sh does it for the dummy notes. The dummy package the
+# window uninstalls also gets the line that names its size, as real packages have it (dpkg-deb
+# adds none by itself): the list and the details then show a size for it, and the other dummies
+# without the line show the dash.
 PICTURES=/opt/spidercleaner-dummies/pictures
 mkdir -p "$PICTURES"
 convert -size 128x128 xc:'#1d4ed8' -fill '#f59e0b' -draw 'circle 64,64 64,20' \
@@ -72,17 +80,21 @@ cat > "$PICTURES/package.svg" <<'SVG'
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0f766e"/><circle cx="32" cy="32" r="20" fill="#fde047"/><path d="M32 17 46 42H18z" fill="#be123c"/></svg>
 SVG
 chmod -R a+rX "$PICTURES"
-# with_picture <package> <the picture> <its place below the hicolor theme>
+PACKAGE_KIB=1830
+# with_picture <package> <the picture> <its place below the hicolor theme> [<its size in KiB>]
 with_picture() {
     dir="/opt/spidercleaner-dummies/$1"
     grep -q '^Icon=' "$dir/usr/share/applications/$1.desktop" && return 0
     mkdir -p "$dir/usr/share/icons/hicolor/$(dirname "$3")"
     cp "$2" "$dir/usr/share/icons/hicolor/$3"
     printf 'Icon=%s\n' "$1" >> "$dir/usr/share/applications/$1.desktop"
+    if [ -n "${4:-}" ] && ! grep -q '^Installed-Size:' "$dir/DEBIAN/control"; then
+        printf 'Installed-Size: %s\n' "$4" >> "$dir/DEBIAN/control"
+    fi
     dpkg-deb --build --root-owner-group "$dir" "$dir.deb" >/dev/null
     dpkg -i "$dir.deb" >/dev/null
 }
-with_picture "$PACKAGE" "$PICTURES/package.png" "128x128/apps/$PACKAGE.png"
+with_picture "$PACKAGE" "$PICTURES/package.png" "128x128/apps/$PACKAGE.png" "$PACKAGE_KIB"
 with_picture spidercleaner-dummy-ink "$PICTURES/package.svg" "scalable/apps/spidercleaner-dummy-ink.svg"
 
 # The dummy Flatpak of the test user, installed again (the tests before this script uninstalled
@@ -247,6 +259,14 @@ press_reload_keys() {
 # ---- 1. The dummy package ----
 before=$(wc -l < "$LOG" 2>/dev/null || echo 0)
 
+# What the system says about the sizes the window is about to show, for a person who compares
+# the pictures with it: dpkg in KiB (the window shows it times 1024), Flatpak in its own words.
+echo "dpkg says: $PACKAGE has Installed-Size '$(dpkg-query -W -f '${Installed-Size}' "$PACKAGE" 2>/dev/null || true)' KiB"
+if [ "$has_flatpak" = yes ]; then
+    echo "flatpak says: $FLATPAK has the size '$(su tester -c "flatpak list --app --user --columns=application,size" 2>/dev/null | sed -n "s/^${FLATPAK}[[:space:]]*//p")'"
+    echo "the data folder $DATA holds $(find "$DATA" -type f -exec cat {} + | wc -c) bytes in files"
+fi
+
 # The list, narrowed to the dummy packages by their publisher: no package of the container shows.
 search 'SpiderCleaner Tests'
 # A click on the empty part of the page takes the focus ring off the search field.
@@ -296,7 +316,7 @@ unchanged 02-application-detail keys-05-back-to-the-panel "after the checks"
 
 # ---- The uninstall, with the same keys while it runs ----
 slowly 25
-click 850 666
+click 850 716
 sleep 4
 shot 03-uninstall-confirmation
 confirm
@@ -351,7 +371,8 @@ search 'SpiderDummy'
 click 400 249
 sleep 5
 shot 05-flatpak-detail
-click 846 488
+# Inside the button whether the path of the data folder takes one line or two (centre 661 or 679).
+click 846 670
 sleep 4
 shot 06-flatpak-confirmation
 confirm

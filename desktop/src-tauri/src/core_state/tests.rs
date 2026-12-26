@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::consent::fake::FakeConsent;
-use crate::dto::{CandidateView, JobKindView, JobResultView, PlanActionView};
+use crate::dto::{CandidateView, DataPlaceView, JobKindView, JobResultView, PlanActionView};
 use crate::events::fake::Recorded;
 use spidercleaner_core::{
     AppId, DEV_IDENTIFIER, InstallSource, JobOutcome, NotRemoved, PLAN_TTL_MS, PlanState,
@@ -440,6 +440,7 @@ fn a_debug_build_has_no_way_to_a_real_adapter() {
         ("about.rs", include_str!("../about.rs")),
         ("events.rs", include_str!("../events.rs")),
         ("icons.rs", include_str!("../icons.rs")),
+        ("sizes.rs", include_str!("../sizes.rs")),
         ("menu.rs", include_str!("../menu.rs")),
         ("dto.rs", include_str!("../dto.rs")),
         ("main.rs", include_str!("../main.rs")),
@@ -471,6 +472,7 @@ fn a_debug_build_has_no_way_to_a_real_adapter() {
         "observer.rs",
         "sample.rs",
         "settings.rs",
+        "sizes.rs",
         "updater.rs",
         "views.rs",
     ];
@@ -1977,4 +1979,547 @@ fn a_new_sample_system_forgets_the_icons_of_the_old_one() {
     ));
     w.core.icon(&key).unwrap();
     assert_eq!(w.core.icon_reads(), 2);
+}
+
+// ---- sizes ----
+
+/// The sample application that has no size, on every system: the one without an icon.
+const NO_SIZE: &str = NO_ICON;
+/// The sample application whose size is always "more than".
+const SIZE_INCOMPLETE: &str = "Fennick Terminal";
+
+/// Every file and folder below `dir` with its length and the time it was last written.
+fn tree_of(dir: &Path) -> Vec<(PathBuf, u64, std::time::SystemTime)> {
+    let mut found = Vec::new();
+    let mut open = vec![dir.to_path_buf()];
+    while let Some(next) = open.pop() {
+        for entry in fs::read_dir(&next).unwrap() {
+            let path = entry.unwrap().path();
+            let meta = fs::symlink_metadata(&path).unwrap();
+            if meta.is_dir() {
+                open.push(path.clone());
+            }
+            let length = if meta.is_file() { meta.len() } else { 0 };
+            found.push((path, length, meta.modified().unwrap()));
+        }
+    }
+    found.sort();
+    found
+}
+
+#[test]
+fn a_size_is_asked_for_once_and_served_from_memory_until_the_list_is_read_anew() {
+    let w = world();
+    let key = w.app(CALENDAR);
+    assert_eq!(w.core.size_reads(), 0);
+    let first = w.core.size(&key);
+    let bytes = first.bytes.expect("the calendar has a size");
+    assert!((20_000_000..=3_000_000_000).contains(&bytes), "{bytes}");
+    assert!(first.complete);
+    assert_eq!(w.core.size_reads(), 1);
+    // The same answer again, and the adapter is not asked.
+    assert_eq!(w.core.size(&key), first);
+    assert_eq!(w.core.size(&key), first);
+    assert_eq!(w.core.size_reads(), 1);
+    let notes = w.app("Lumavane Notes");
+    assert_ne!(w.core.size(&notes), first);
+    assert_eq!(w.core.size_reads(), 2);
+    // `w.app` read the list anew: the calendar is listed, so its size was forgotten.
+    w.core.size(&key);
+    assert_eq!(w.core.size_reads(), 3);
+    // The list is read anew: what it lists is asked again, once.
+    w.core.list_apps().unwrap();
+    assert_eq!(w.core.size(&key), first);
+    assert_eq!(w.core.size(&key), first);
+    assert_eq!(w.core.size_reads(), 4);
+
+    // Uninstalled: the system has no size for it any more, and "not known" is never kept.
+    let kept = w.core.size(&notes);
+    w.removed(CALENDAR);
+    let after = w.core.size_reads();
+    assert_eq!(w.core.size(&key), AppSizeView::NOT_KNOWN);
+    assert_eq!(w.core.size(&key), AppSizeView::NOT_KNOWN);
+    assert_eq!(w.core.size_reads(), after + 2);
+    // The others answer as before.
+    w.core.list_apps().unwrap();
+    assert_eq!(w.core.size(&notes), kept);
+}
+
+#[test]
+fn a_size_that_is_being_measured_is_not_known_at_once_and_is_not_measured_twice() {
+    use std::sync::mpsc;
+    let w = world();
+    let key = w.app(CALENDAR);
+    let other = w.app("Lumavane Notes");
+    // The measurement of this one application hangs until the test lets go, as a walk through
+    // a huge bundle does.
+    let (started, has_started) = mpsc::channel();
+    let started = Mutex::new(started);
+    let (release, released) = mpsc::channel::<()>();
+    let released = Mutex::new(released);
+    let hangs = key.clone();
+    w.core.test_before_size_read(move |app| {
+        if *app == hangs {
+            started.lock().unwrap().send(()).unwrap();
+            released.lock().unwrap().recv().unwrap();
+        }
+    });
+    let first = {
+        let (core, key) = (Arc::clone(&w.core), key.clone());
+        std::thread::spawn(move || core.size(&key))
+    };
+    has_started.recv().unwrap();
+    // Asked again and again meanwhile: "not known" at once, and no second measurement.
+    for _ in 0..5 {
+        assert_eq!(w.core.size(&key), AppSizeView::NOT_KNOWN);
+    }
+    assert_eq!(w.core.size_reads(), 1);
+    // Another application is not held up.
+    assert!(w.core.size(&other).bytes.is_some());
+    assert_eq!(w.core.size_reads(), 2);
+
+    release.send(()).unwrap();
+    let measured = first.join().unwrap();
+    assert!(measured.bytes.is_some());
+    // The "not known" of the calls in between was not kept: the real answer is.
+    assert_eq!(w.core.size(&key), measured);
+    assert_eq!(w.core.size_reads(), 2);
+}
+
+#[test]
+fn no_size_is_an_answer_and_never_an_error() {
+    let w = world();
+    let apps = w.core.list_apps().unwrap().apps;
+    let before = tree_of(&w.dir);
+    // The sample application without one. It is asked for again each time.
+    let none = apps.iter().find(|app| app.name == NO_SIZE).unwrap();
+    assert_eq!(w.core.size(&none.key), AppSizeView::NOT_KNOWN);
+    assert_eq!(w.core.size(&none.key), AppSizeView::NOT_KNOWN);
+    assert_eq!(w.core.size_reads(), 2);
+    // An application the system does not know.
+    let mut unknown = apps
+        .iter()
+        .find(|a| a.name == CALENDAR)
+        .unwrap()
+        .key
+        .clone();
+    unknown.id = AppId::new("com.example.not-installed").unwrap();
+    assert_eq!(w.core.size(&unknown), AppSizeView::NOT_KNOWN);
+    // Every other sample application has one, also SpiderCleaner itself, and no two are alike.
+    let mut seen = std::collections::BTreeSet::new();
+    for app in &apps {
+        if app.name == NO_SIZE {
+            continue;
+        }
+        let size = w.core.size(&app.key);
+        let bytes = size.bytes.unwrap_or_else(|| panic!("{}", app.name));
+        assert!(seen.insert(bytes), "{}", app.name);
+        assert_eq!(size.complete, app.name != SIZE_INCOMPLETE, "{}", app.name);
+    }
+    assert!(seen.len() >= 12);
+    // Nothing was planned, run, asked or written along the way.
+    assert!(w.core.waiting_plans().is_empty());
+    assert!(w.core.list_history(10).unwrap().jobs.is_empty());
+    assert_eq!(w.consent.count(), 0);
+    assert!(!w.core.slot_taken());
+    assert_eq!(tree_of(&w.dir), before);
+
+    // A build without an engine has no sizes, and says so the same way.
+    let (tmp, base) = temp();
+    let w = start(tmp, base.join("io.example.other"), "io.example.other", true);
+    assert_eq!(code(w.core.list_apps()), ErrorCode::Unavailable);
+    assert_eq!(w.core.size(&unknown), AppSizeView::NOT_KNOWN);
+    assert_eq!(w.core.size_reads(), 0);
+    assert_eq!(
+        w.core.data(&unknown),
+        AppDataView::without_places(DataState::Gone)
+    );
+    assert_eq!(w.core.data_reads(), 0);
+}
+
+#[test]
+fn a_new_sample_system_forgets_the_sizes_of_the_old_one() {
+    let w = world();
+    let apps = w.core.list_apps().unwrap().apps;
+    let key = apps
+        .iter()
+        .find(|a| a.name == CALENDAR)
+        .unwrap()
+        .key
+        .clone();
+    w.core.size(&key);
+    w.core.size(&key);
+    assert_eq!(w.core.size_reads(), 1);
+    assert!(matches!(
+        w.core.reset_sample_data().unwrap(),
+        ConfirmedStateView::Done { .. }
+    ));
+    assert!(w.core.size(&key).bytes.is_some());
+    assert_eq!(w.core.size_reads(), 2);
+}
+
+/// Makes every read of the given kind hang until the returned sender is used once per read.
+/// The receiver gets the application of each read that began.
+type Hung = (
+    std::sync::mpsc::Receiver<AppKey>,
+    std::sync::mpsc::Sender<()>,
+);
+
+fn hang_reads(install: impl FnOnce(Box<dyn Fn(&AppKey) + Send + Sync>)) -> Hung {
+    use std::sync::mpsc;
+    let (began, has_begun) = mpsc::channel();
+    let began = Mutex::new(began);
+    let (release, released) = mpsc::channel::<()>();
+    let released = Mutex::new(released);
+    install(Box::new(move |app| {
+        began.lock().unwrap().send(app.clone()).unwrap();
+        // One at a time takes a release. The lock is held only for the take.
+        loop {
+            let got = released
+                .lock()
+                .unwrap()
+                .recv_timeout(std::time::Duration::from_millis(5));
+            match got {
+                Ok(()) => return,
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => return,
+            }
+        }
+    }));
+    (has_begun, release)
+}
+
+const SOON: std::time::Duration = std::time::Duration::from_millis(400);
+const PATIENCE: std::time::Duration = std::time::Duration::from_secs(120);
+
+#[test]
+fn a_fifth_size_is_measured_only_after_one_of_four_has_ended() {
+    let w = world();
+    let apps = w.core.list_apps().unwrap().apps;
+    let keys: Vec<AppKey> = apps.iter().take(6).map(|a| a.key.clone()).collect();
+    assert_eq!(keys.len(), 6);
+    let core = Arc::clone(&w.core);
+    let (has_begun, release) =
+        hang_reads(move |hook| core.test_before_size_read(move |app| hook(app)));
+
+    // The window is not asked to be polite: six requests at once.
+    let threads: Vec<_> = keys
+        .iter()
+        .map(|key| {
+            let (core, key) = (Arc::clone(&w.core), key.clone());
+            std::thread::spawn(move || core.size(&key))
+        })
+        .collect();
+    let mut begun = Vec::new();
+    for _ in 0..4 {
+        begun.push(has_begun.recv_timeout(PATIENCE).unwrap());
+    }
+    // Four run. The other two wait: the adapter is not asked for them.
+    assert!(has_begun.recv_timeout(SOON).is_err());
+    assert_eq!(w.core.size_reads(), 4);
+    assert_eq!(w.core.measurements_running(), (4, 0));
+    // Waiting holds no lock: the list, a state and "data it keeps" are answered meanwhile.
+    assert!(w.core.list_apps().is_ok());
+    assert!(!w.core.slot_taken());
+    assert_ne!(w.core.data(&keys[0]).state, DataState::Busy);
+
+    // One ends: exactly one more begins.
+    release.send(()).unwrap();
+    begun.push(has_begun.recv_timeout(PATIENCE).unwrap());
+    assert!(has_begun.recv_timeout(SOON).is_err());
+    assert_eq!(w.core.size_reads(), 5);
+    assert_eq!(w.core.measurements_running(), (4, 0));
+    release.send(()).unwrap();
+    begun.push(has_begun.recv_timeout(PATIENCE).unwrap());
+    for _ in 0..4 {
+        release.send(()).unwrap();
+    }
+    for thread in threads {
+        thread.join().unwrap();
+    }
+    // Each application was measured once, and no turn is held any more.
+    begun.sort();
+    let mut asked = keys.clone();
+    asked.sort();
+    assert_eq!(begun, asked);
+    assert_eq!(w.core.size_reads(), 6);
+    assert_eq!(w.core.measurements_running(), (0, 0));
+}
+
+#[test]
+fn a_third_measurement_of_data_waits_until_one_of_two_has_ended() {
+    let w = world();
+    let apps = w.core.list_apps().unwrap().apps;
+    let keys: Vec<AppKey> = apps.iter().take(3).map(|a| a.key.clone()).collect();
+    let core = Arc::clone(&w.core);
+    let (has_begun, release) =
+        hang_reads(move |hook| core.test_before_data_read(move |app| hook(app)));
+    let threads: Vec<_> = keys
+        .iter()
+        .map(|key| {
+            let (core, key) = (Arc::clone(&w.core), key.clone());
+            std::thread::spawn(move || core.data(&key))
+        })
+        .collect();
+    has_begun.recv_timeout(PATIENCE).unwrap();
+    has_begun.recv_timeout(PATIENCE).unwrap();
+    assert!(has_begun.recv_timeout(SOON).is_err());
+    assert_eq!(w.core.data_reads(), 2);
+    assert_eq!(w.core.measurements_running(), (0, 2));
+    // Sizes have their own turns.
+    assert!(w.core.size(&keys[0]).bytes.is_some() || apps[0].name == NO_SIZE);
+
+    // A job begins while the third waits: when its turn comes it is "busy", not measured.
+    let slot = w.core.test_take_slot().unwrap();
+    release.send(()).unwrap();
+    release.send(()).unwrap();
+    let answers: Vec<AppDataView> = threads.into_iter().map(|t| t.join().unwrap()).collect();
+    drop(slot);
+    assert_eq!(w.core.data_reads(), 2);
+    assert_eq!(w.core.measurements_running(), (0, 0));
+    let busy = answers
+        .iter()
+        .filter(|answer| answer.state == DataState::Busy)
+        .count();
+    assert_eq!(busy, 1, "{answers:?}");
+    // Without a job the next one is measured.
+    drop(release);
+    assert_ne!(w.core.data(&keys[2]).state, DataState::Busy);
+    assert_eq!(w.core.data_reads(), 3);
+}
+
+#[test]
+fn a_measurement_that_panics_holds_no_turn_and_no_mark() {
+    let w = world();
+    let apps = w.core.list_apps().unwrap().apps;
+    let keys: Vec<AppKey> = apps.iter().map(|a| a.key.clone()).collect();
+    assert!(keys.len() >= 8);
+    w.core.test_before_size_read(|_| panic!("the size broke"));
+    w.core.test_before_data_read(|_| panic!("the data broke"));
+    // More panics than there are turns.
+    for key in keys.iter().take(8) {
+        for _ in 0..2 {
+            let size = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| w.core.size(key)));
+            assert!(size.is_err());
+            let data = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| w.core.data(key)));
+            assert!(data.is_err());
+        }
+    }
+    assert_eq!(w.core.measurements_running(), (0, 0));
+    // Nothing waits and nothing is "being measured": the next calls measure.
+    w.core.test_before_size_read(|_| {});
+    w.core.test_before_data_read(|_| {});
+    let reads = (w.core.size_reads(), w.core.data_reads());
+    let key = w.app(CALENDAR);
+    assert!(w.core.size(&key).bytes.is_some());
+    assert_ne!(w.core.data(&key).state, DataState::Busy);
+    assert_eq!(
+        (w.core.size_reads(), w.core.data_reads()),
+        (reads.0 + 1, reads.1 + 1)
+    );
+}
+
+#[test]
+fn a_size_measured_while_the_list_is_read_anew_is_not_kept() {
+    let w = world();
+    let key = w.app(CALENDAR);
+    let core = Arc::clone(&w.core);
+    let (has_begun, release) =
+        hang_reads(move |hook| core.test_before_size_read(move |app| hook(app)));
+    let walk = {
+        let (core, key) = (Arc::clone(&w.core), key.clone());
+        std::thread::spawn(move || core.size(&key))
+    };
+    has_begun.recv_timeout(PATIENCE).unwrap();
+    // The window reads the list anew while the walk runs: an update may have come between.
+    w.core.list_apps().unwrap();
+    release.send(()).unwrap();
+    let old = walk.join().unwrap();
+    assert!(old.bytes.is_some());
+    assert_eq!(w.core.size_reads(), 1);
+    // The old walk's answer was not kept: the next call measures anew, and that one is kept.
+    drop(release);
+    assert_eq!(w.core.size(&key), old);
+    assert_eq!(w.core.size_reads(), 2);
+    assert_eq!(w.core.size(&key), old);
+    assert_eq!(w.core.size_reads(), 2);
+}
+
+// ---- data it keeps ----
+
+/// Whether the made-up system of this computer's kind keeps data under the exact identifier
+/// of the calendar: a bundle on macOS and a Flatpak application on Linux do, an entry of the
+/// Windows registry does not.
+const CALENDAR_HAS_DATA_PLACES: bool = !cfg!(windows);
+
+#[test]
+fn the_data_an_application_keeps_is_what_the_leftover_scan_finds_after_its_uninstall() {
+    let w = world();
+    let key = w.app(CALENDAR);
+    let before = tree_of(&w.dir);
+    let data = w.core.data(&key);
+    assert_eq!(w.core.data_reads(), 1);
+    // Measured anew each time: nothing of it is kept.
+    assert_eq!(w.core.data(&key), data);
+    assert_eq!(w.core.data_reads(), 2);
+    // Nothing was planned, run, asked or written, and no job slot is held.
+    assert_eq!(tree_of(&w.dir), before);
+    assert!(w.core.waiting_plans().is_empty());
+    assert!(w.core.list_history(10).unwrap().jobs.is_empty());
+    assert!(w.core.list_recovery().unwrap().items.is_empty());
+    assert_eq!(w.consent.count(), 0);
+    assert!(!w.core.slot_taken());
+    if !CALENDAR_HAS_DATA_PLACES {
+        assert_eq!(data, AppDataView::without_places(DataState::Unsupported));
+        return;
+    }
+    assert_eq!(data.state, DataState::Measured);
+    assert!(!data.places.is_empty());
+    // A container of macOS is named and never opened while its application is installed:
+    // it has no numbers, and the sum is then "more than". Everything else is measured.
+    let is_container =
+        |place: &DataPlaceView| place.display_path.starts_with("~/Library/Containers/");
+    let containers = data.places.iter().filter(|p| is_container(p)).count();
+    assert_eq!(containers, usize::from(cfg!(target_os = "macos")));
+    assert_eq!(data.complete, containers == 0);
+    let known: u64 = data.places.iter().filter_map(|place| place.bytes).sum();
+    assert_eq!(data.total_bytes, known);
+    assert!(known > 0);
+    for place in &data.places {
+        assert!(place.display_path.starts_with(TILDE), "{place:?}");
+        if is_container(place) {
+            assert_eq!((place.bytes, place.entries), (None, None), "{place:?}");
+        } else {
+            assert!(
+                place.bytes.is_some() && place.entries.unwrap() >= 1,
+                "{place:?}"
+            );
+        }
+    }
+
+    // After the uninstall the scan names the same places with the same numbers.
+    let job = w.removed(CALENDAR);
+    let scan = w.core.scan_leftovers(job).unwrap();
+    let mut found: Vec<DataPlaceView> = scan
+        .candidates
+        .iter()
+        .filter(|candidate| candidate.place.is_some())
+        .map(|candidate| DataPlaceView {
+            display_path: candidate.display_path.clone(),
+            bytes: candidate.bytes,
+            entries: candidate.entries,
+        })
+        .collect();
+    found.sort_by(|a, b| a.display_path.cmp(&b.display_path));
+    let mut measured = data.places.clone();
+    measured.sort_by(|a, b| a.display_path.cmp(&b.display_path));
+    // The scan, which the person started with the uninstall, has read the container too.
+    for (place, scanned) in measured.iter_mut().zip(&found) {
+        if is_container(place) {
+            assert_eq!(place.display_path, scanned.display_path);
+            assert!(scanned.bytes.unwrap() > 0 && scanned.entries.unwrap() >= 1);
+            *place = scanned.clone();
+        }
+    }
+    assert_eq!(measured, found);
+
+    // And now it is gone: nothing is said about an application that is not listed.
+    assert_eq!(
+        w.core.data(&key),
+        AppDataView::without_places(DataState::Gone)
+    );
+}
+
+#[test]
+fn data_is_not_measured_while_a_job_holds_the_slot_or_the_same_application_is_measured() {
+    use std::sync::mpsc;
+    let w = world();
+    let key = w.app(CALENDAR);
+    let busy = AppDataView::without_places(DataState::Busy);
+    let free = w.core.data(&key);
+    assert_ne!(free.state, DataState::Busy);
+    assert_eq!(w.core.data_reads(), 1);
+
+    // A confirmation is open or a job runs: "busy", and the engine is not asked.
+    let slot = w.core.test_take_slot().unwrap();
+    assert_eq!(w.core.data(&key), busy);
+    assert_eq!(w.core.data(&key), busy);
+    assert_eq!(w.core.data_reads(), 1);
+    // A size is still read: it touches nothing a job works on.
+    assert!(w.core.size(&key).bytes.is_some());
+    // Asking took no slot and gave none back.
+    assert!(w.core.slot_taken());
+    drop(slot);
+    assert!(!w.core.slot_taken());
+    assert_eq!(w.core.data(&key), free);
+    assert_eq!(w.core.data_reads(), 2);
+
+    // The same from inside the dialog of a real uninstall.
+    let seen: Arc<Mutex<Vec<AppDataView>>> = Arc::default();
+    let (core, asked, log) = (Arc::clone(&w.core), key.clone(), Arc::clone(&seen));
+    w.consent.set(move |_| {
+        log.lock().unwrap().push(core.data(&asked));
+        false
+    });
+    assert!(matches!(
+        w.uninstall(CALENDAR),
+        RunOutcomeView::Declined { .. }
+    ));
+    assert_eq!(*seen.lock().unwrap(), std::slice::from_ref(&busy));
+    // See the test of the open dialog: the answer above holds the core.
+    w.consent.set(|_| true);
+    assert_eq!(w.core.data_reads(), 2);
+
+    // One measurement per application at a time. This one hangs until the test lets go.
+    let (started, has_started) = mpsc::channel();
+    let started = Mutex::new(started);
+    let (release, released) = mpsc::channel::<()>();
+    let released = Mutex::new(released);
+    let hangs = key.clone();
+    w.core.test_before_data_read(move |app| {
+        if *app == hangs {
+            started.lock().unwrap().send(()).unwrap();
+            released.lock().unwrap().recv().unwrap();
+        }
+    });
+    let first = {
+        let (core, key) = (Arc::clone(&w.core), key.clone());
+        std::thread::spawn(move || core.data(&key))
+    };
+    has_started.recv().unwrap();
+    for _ in 0..5 {
+        assert_eq!(w.core.data(&key), busy);
+    }
+    assert_eq!(w.core.data_reads(), 3);
+    // Another application is measured meanwhile.
+    assert_ne!(w.core.data(&w.app("Lumavane Notes")).state, DataState::Busy);
+    assert_eq!(w.core.data_reads(), 4);
+    release.send(()).unwrap();
+    assert_eq!(first.join().unwrap(), free);
+    // The mark is gone with the measurement.
+    w.core.test_before_data_read(|_| {});
+    assert_eq!(w.core.data(&key), free);
+}
+
+#[test]
+fn data_of_an_application_that_is_not_listed_is_gone_and_of_one_never_offered_unsupported() {
+    let w = world();
+    let apps = w.core.list_apps().unwrap().apps;
+    let key = |name: &str| apps.iter().find(|a| a.name == name).unwrap().key.clone();
+    let before = tree_of(&w.dir);
+    let gone = AppDataView::without_places(DataState::Gone);
+    let unsupported = AppDataView::without_places(DataState::Unsupported);
+    let mut unknown = key(CALENDAR);
+    unknown.id = AppId::new("com.example.not-installed").unwrap();
+    assert_eq!(w.core.data(&unknown), gone);
+    // Another source or scope is another application.
+    let mut other = key(CALENDAR);
+    other.scope = Scope::Machine;
+    assert_eq!(w.core.data(&other), gone);
+    // SpiderCleaner itself, a security product and a package of the system: nothing is said.
+    for name in ["SpiderCleaner", "Ironbriar Shield", NO_SIZE] {
+        assert_eq!(w.core.data(&key(name)), unsupported, "{name}");
+    }
+    assert_eq!(tree_of(&w.dir), before);
+    assert_eq!(w.consent.count(), 0);
 }
