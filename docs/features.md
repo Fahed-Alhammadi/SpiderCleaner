@@ -269,8 +269,13 @@ was tested on Linux by mounting one volume through two devices.
   download.
 - Updates were tried with trial builds: version 0.1.0 updated itself to 0.1.1 from a `.deb`, an AppImage and
   the Windows installer, with a throwaway key and a feed on the test machine. After the time limits were
-  added, the trial was run again on Windows only. Not tried: an update from a published release with the
-  project's key, the system's password prompt for the `.deb` update, and any update on macOS.
+  added, the trial was run again on Windows only.
+- **The first real update (2026-12-26).** The released 0.1.0 found 0.2.0 by itself from GitHub about 30
+  seconds after its start, downloaded it, showed "Version 0.2.0 is ready" and waited. After one press of
+  "Restart to update" it was 0.2.0 and running again: on Windows 11 (the installer), and on Ubuntu 24.04 in
+  a test container (the `.deb` and the AppImage). The downloaded files had the checksums of the release.
+  Not seen: the system's password prompt for the `.deb` update (a stand-in answered for it), and any update
+  on macOS. After the restart Settings shows the time of the old version's check until the next check.
 - No account, no advertising, no telemetry. This is a rule of the project, not a setting.
 
 ## What this version does not do
@@ -308,8 +313,8 @@ was tested on Linux by mounting one volume through two devices.
   ([Sizes](#sizes) says what was tested).
 - The password dialog of a Linux desktop and a prompt for administrator rights on Windows have not been seen
   by a person.
-- An update with the project's own key and from GitHub can be seen only with the second release. Trial builds
-  with a throwaway key did update themselves on Linux and Windows.
+- An update on macOS has not been seen. On Windows and Linux the update from 0.1.0 to 0.2.0 was watched
+  (see above).
 
 ## Later, maybe
 

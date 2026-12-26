@@ -560,7 +560,12 @@ wrong, release a new version.
       update" and is the new version after the restart. The first release cannot show this with the real key
       and the real address: there is nothing to update from. The update trial showed the same steps with a
       throwaway key and a feed on the test machine. So the second release is the first proof with the real
-      key, on GitHub, and on macOS at all, and it must be watched.
+      key, on GitHub, and on macOS at all, and it must be watched. **Watched for 0.2.0 on 2026-12-26:** the
+      released 0.1.0 asked the feed 30 seconds after its start, downloaded 0.2.0, showed "Version 0.2.0 is
+      ready" and "Restart to update", and was 0.2.0 after one press, on Windows 11 (no system prompt showed)
+      and in an `ubuntu:24.04` container as a `.deb` (a stand-in for pkexec, asked once for `dpkg -i`) and
+      as an AppImage (the file became the 0.2.0 file, byte for byte). The downloads had the checksums of
+      `SHA256SUMS.txt`. Not watched: macOS, and a real password prompt for the `.deb` update.
 - [ ] The owner's test on a Mac: [testing-on-macos.md](testing-on-macos.md). Done for 0.1.0 on 2026-12-25
       and 26 (the result is on that page). Do it again after a release that changes the macOS part.
 - [ ] The website and the README show the new version where they name one.

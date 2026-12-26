@@ -211,10 +211,10 @@ Every step has a time limit (`updater::LIMITS`): the check 30 seconds, a server'
 60 seconds, the whole download two hours. A step that runs out ends in `failed`, and "Check now" is offered
 again.
 
-From version 0.1.0 on the address on GitHub answers. No installed app has updated itself from a published
-release yet: that needs a second release. The update was tried with trial
+From version 0.1.0 on the address on GitHub answers. The first real update was watched on 2026-12-26: the
+released 0.1.0 updated itself to 0.2.0 on Windows and on Linux (`.deb`, AppImage). Before that it was tried with trial
 builds on Linux (`.deb`, AppImage) and on Windows (NSIS): 0.1.0 updated itself to 0.1.1, with a throwaway key
-and a feed on the test machine (`../docs/releasing.md`, "What was tried"). Not tried: the project's own key,
-the address on GitHub, and macOS. `../scripts/tauri-update-key.mjs` turns the
+and a feed on the test machine (`../docs/releasing.md`, "What was tried"). Not seen: an update on macOS, and the
+system's password prompt for the `.deb` update. `../scripts/tauri-update-key.mjs` turns the
 project's update key into the form Tauri's signer takes, and refuses a key that does not match the public key in
 `tauri.conf.json`.

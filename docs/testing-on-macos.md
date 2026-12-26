@@ -30,7 +30,7 @@ The author's report, 2026-12-25 and 26. The dmg was downloaded from the release 
 | 11. Clean up | Worked: "Delete for good" removed three items, and the journal of the recovery folder was consistent afterwards. |
 
 The steps that are not in the table were not reported one by one. Not seen in this test: the App Management
-refusal and its hint, Full Disk Access, an update on macOS (that needs a second release), a full disk, and
+refusal and its hint, Full Disk Access, an update on macOS (possible since 0.2.0, not watched yet), a full disk, and
 VoiceOver. One test by hand on one Mac does not show how other Macs, other versions of macOS or other
 applications behave.
 
@@ -241,7 +241,7 @@ For each step: "as written", or what you saw instead. Please include:
   no leftovers. To see it, keep a copy of the test application in `~/Downloads`, open that copy once, then
   uninstall the one in Applications: every leftover must be shown and none can be ticked.
 - Quitting the app, logging out or shutting down in the middle of a job.
-- An update from this version to the next. On macOS that can be seen only with the second release: the app
-  finds it within a day or with "Check for updates", downloads it in the background and shows "Restart to
-  update". It never restarts by itself. (On Linux and Windows trial builds did update themselves. On macOS
-  no update of any kind was tried.)
+- An update from this version to the next. Since 0.2.0 an installed 0.1.0 can show it: the app finds it
+  within a day or with "Check for updates", downloads it in the background and shows "Restart to update". It
+  never restarts by itself. (On Linux and Windows the released 0.1.0 did update itself to 0.2.0 on
+  2026-12-26. On macOS no update of any kind was watched.)

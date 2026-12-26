@@ -30,9 +30,9 @@ describe('what the pages say about updates', () => {
       expect(text, page.join('/')).toMatch(/trial builds/)
       expect(text, page.join('/')).toMatch(/throwaway key/)
       expect(text, page.join('/')).toMatch(/0\.1\.0 updated itself to 0\.1\.1/)
-      // What is open is named: the project's key and macOS.
-      expect(text, page.join('/')).toMatch(/project's (own )?key/)
-      expect(text, page.join('/')).toMatch(/Not tried( yet)?: .{0,200}macOS/)
+      // The first real update (2026-12-26), and what is still open: macOS.
+      expect(text, page.join('/')).toMatch(/released 0\.1\.0 (found 0\.2\.0|updated itself to 0\.2\.0)/)
+      expect(text, page.join('/')).toMatch(/Not (tried|seen)( yet)?: .{0,200}macOS/)
     }
   })
 

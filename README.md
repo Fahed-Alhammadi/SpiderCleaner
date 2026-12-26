@@ -144,8 +144,9 @@ in the Trash, the move of leftovers, "Restore" and "Delete for good" worked. It 
 Not seen: the refusal when the App Management permission is missing, Full Disk Access, an update on macOS.
 
 Not seen by anybody yet: the password dialog of a Linux desktop, a prompt for administrator rights on Windows
-(so also the uninstall of an MSI product for all users), a vendor's real MSI product, and an update from a
-published release. Trial builds with a throwaway key did update themselves on Linux and Windows.
+(so also the uninstall of an MSI product for all users), and a vendor's real MSI product. The update from the
+released 0.1.0 to 0.2.0 was watched on Windows and on Linux on the day of the release. No update has been
+seen on macOS.
 
 [**See the full list of features**](docs/features.md), with what was tested where and what this version does
 not do.

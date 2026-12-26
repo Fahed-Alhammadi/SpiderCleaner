@@ -4,6 +4,12 @@ All notable changes to SpiderCleaner, newest first.
 
 ## Unreleased
 
+- **The first real update was watched (2026-12-26, no code changed).** The released 0.1.0 found 0.2.0 by
+  itself from GitHub, downloaded it, showed "Restart to update" and was 0.2.0 after one press: on Windows 11
+  (the installer) and on Ubuntu 24.04 in a test container (the `.deb` and the AppImage). Not seen: the
+  system's password prompt for the `.deb` update, and any update on macOS. The entry of 0.2.0 below is the
+  text the released app shows, so it still says that no update had been seen.
+
 ## 0.2.0 (2026-12-26)
 
 **Every application shows its own icon and its size, and the details show the data an application keeps.**
