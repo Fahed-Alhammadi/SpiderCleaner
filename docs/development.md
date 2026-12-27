@@ -138,6 +138,8 @@ A new test file needs nothing for this. A state that only shows while a call is 
 test itself, with `pending()` from `helpers.tsx`.
 
 CI also checks the dependencies for known security problems, with `cargo audit` and `npm audit --omit=dev`.
+An advisory that cannot be fixed yet is let pass only on the owner's word, in `.cargo/audit.toml`, with the
+reason and the condition for taking it out. `SECURITY.md` names each one.
 
 **After a change of a dependency**, write the third-party notices again and commit the file, or the check
 "Third-party notices are up to date" fails. This is needed after a change of a crate the app links, or of an

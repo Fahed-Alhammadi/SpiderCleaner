@@ -389,6 +389,9 @@ workflow or the Rust version does not touch the notices and needs none of this.
       entry becomes the release notes and "What's new" in the app.
 - [ ] **Dependencies are current:** every version was looked up at its source (crates.io, npm, the releases
       of each GitHub Action), not written from memory, and `cargo audit` and `npm audit --omit=dev` are clean.
+      **Look at `.cargo/audit.toml`:** each advisory it lets pass names the condition under which it is
+      taken out. Check that condition, and take the entry out when it is met (`SECURITY.md`, "Known
+      advisories", changes with it).
       **`rust-toolchain.toml` names the newest stable Rust**
       (`https://static.rust-lang.org/dist/channel-rust-stable.toml`). Dependabot watches that file and opens
       a pull request for a newer one, but only on Mondays: look once by hand. Four pins Dependabot does not

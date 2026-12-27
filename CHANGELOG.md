@@ -25,9 +25,13 @@ All notable changes to SpiderCleaner, newest first.
   filter in a real window.
 - **macOS: no publisher.** Every application on a Mac says "Publisher not known". The app does not read a
   publisher on macOS. That is a gap, not a fault of your Mac.
-- Windows and Linux are unchanged.
+- **Linux: a known advisory in a library (RUSTSEC-2026-0724, `zbus`).** A program of the same user can cut
+  the app off from the desktop's message bus; opening links and the check for a second copy then stop
+  working until the app is started again. Nothing is read, changed or deleted by it. There is no fixed
+  version to update to yet, so this release still has it, as 0.2.0 and 0.2.1 do. `SECURITY.md` says more.
+- Windows and Linux are otherwise unchanged.
 - **Tested.** The whole set of tests on the three systems: Linux 1001 and 1023 in a release build,
-  Windows 885 and 928, macOS 1000 in a debug build, and the 348 tests of the window. The packages were
+  Windows 885 and 928, macOS 1000 in a debug build, and the 349 tests of the window. The packages were
   installed, started and removed on Ubuntu 24.04 and 26.04, Debian 13 and Windows 11, and a trial build
   updated itself to a trial 0.2.3 on Linux (`.deb`, AppImage) and Windows. The real tests on Linux and
   Windows ran again.

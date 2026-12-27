@@ -1259,6 +1259,19 @@ describe('the workflows, as far as they can be read without a run', () => {
     }
   })
 
+  it('lets pass only the advisories that are written down with a reason, and the security page names each', () => {
+    const allowed = readFileSync(join(ROOT, '.cargo', 'audit.toml'), 'utf8')
+    const ids = [...allowed.matchAll(/^\s*"(RUSTSEC-\d{4}-\d{4})",$/gm)].map((m) => m[1])
+    // One today. A new entry needs the owner's word, a reason here and a line in SECURITY.md.
+    expect(ids).toEqual(['RUSTSEC-2026-0724'])
+    expect(allowed).toMatch(/Allowed by the owner on 2026-12-27/)
+    expect(allowed).toMatch(/Take this out when both plugins use zbus 6\.9\.0 or later/)
+    const security = readFileSync(join(ROOT, 'SECURITY.md'), 'utf8')
+    for (const id of ids) expect(security).toContain(id)
+    // The audit itself is not weakened in the workflow: no flag there lets anything pass.
+    expect(ci).not.toMatch(/cargo audit[^\n]*--ignore/)
+  })
+
   it('audits with a token that can only read, and opens the weekly issue in a job of its own', () => {
     // Without the comments: the one above the next job belongs to the text of this one.
     const audit = job(ci, 'audit').split('\n').filter((line) => !line.trim().startsWith('#')).join('\n')
