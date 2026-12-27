@@ -199,6 +199,18 @@ pub fn register_answer(control: &[String], named: Vec<String>) -> Result<Vec<Str
     Ok(named)
 }
 
+/// Seconds since 1970 as the system gives them, as whole milliseconds. `None` for a number
+/// that is not finite, is negative, or lies beyond the year 5000: that is no date.
+pub fn whole_ms(seconds: f64) -> Option<u64> {
+    const LAST: f64 = 95_617_584_000.0;
+    if !seconds.is_finite() || !(0.0..LAST).contains(&seconds) {
+        return None;
+    }
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let ms = (seconds * 1000.0) as u64;
+    Some(ms)
+}
+
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
@@ -208,6 +220,22 @@ mod tests {
 
     const NO_PACKAGE: &str = "volume: /\npath: /Applications/Example Notes.app\n";
     const ONE_PACKAGE: &str = "volume: /\npath: /Applications/Example Tool.app\n\npkgid: com.example.tool.pkg\npkg-version: 3.1\ninstall-time: 1766534400\nuid: 0\ngid: 80\nmode: 40755\n";
+
+    #[test]
+    fn seconds_of_the_system_become_whole_milliseconds_or_nothing() {
+        assert_eq!(whole_ms(0.0), Some(0));
+        assert_eq!(whole_ms(1_798_100_000.25), Some(1_798_100_000_250));
+        for bad in [
+            -1.0,
+            -0.001,
+            f64::NAN,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            1e12,
+        ] {
+            assert_eq!(whole_ms(bad), None, "{bad}");
+        }
+    }
 
     #[test]
     fn bundle_names() {

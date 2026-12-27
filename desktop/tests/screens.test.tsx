@@ -65,7 +65,7 @@ describe('Applications', () => {
     expect(screen.getByRole('heading', { name: 'No application matches.' })).toBeTruthy()
     fireEvent.click(button('Clear filters'))
     expect(bodyRows(container)).toHaveLength(3)
-    const source = screen.getByRole('combobox')
+    const source = screen.getByRole('combobox', { name: t.apps.sourceFilter })
     expect([...source.querySelectorAll('option')].map((o) => o.textContent)).toEqual([
       'All sources',
       'Application bundle',

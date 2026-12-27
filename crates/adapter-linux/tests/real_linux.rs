@@ -95,6 +95,7 @@ fn record(key: &AppKey) -> AppRecord {
         publisher: None,
         blockers: Vec::new(),
         installed_for: None,
+        installed: None,
     }
 }
 
@@ -235,6 +236,28 @@ fn real_dpkg_apt_and_flatpak_in_a_throwaway_container() {
     println!("--- all steps passed");
 }
 
+/// The date of something that was put on this machine a moment ago: an instant of the last day,
+/// and not later than now (a minute is allowed for a clock that is read twice).
+fn assert_installed_just_now(installed: Option<spidercleaner_core::InstalledWhen>, what: &str) {
+    let Some(spidercleaner_core::InstalledWhen::At { ms }) = installed else {
+        panic!("{what}: no instant: {installed:?}");
+    };
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis();
+    let ms = u128::from(ms);
+    assert!(ms <= now + 60_000, "{what}: {ms} is after now, {now}");
+    assert!(
+        now - ms.min(now) < 86_400_000,
+        "{what}: {ms} is older than a day"
+    );
+    println!(
+        "{what}: put there {} s ago, as the system says",
+        (now - ms.min(now)) / 1000
+    );
+}
+
 fn the_list(m: &Machine) {
     step("the list: real dpkg-query and the real desktop files");
     let first = m.adapter.inventory().unwrap();
@@ -250,6 +273,8 @@ fn the_list(m: &Machine) {
         assert_eq!(app.version.as_deref(), Some(version));
         assert_eq!(app.publisher.as_deref(), Some("SpiderCleaner Tests"));
         assert!(app.blockers.is_empty(), "{app:?}");
+        // dpkg wrote the files of the dummy when this run installed it.
+        assert_installed_just_now(app.installed, id);
     }
     // Not installed, so not listed.
     assert!(first.find(&deb(LATE)).is_none());

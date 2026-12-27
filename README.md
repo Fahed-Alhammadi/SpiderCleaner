@@ -141,12 +141,13 @@ GitHub. The system moved dummy applications to the Trash with their content, fro
 A dummy that was running was refused and not closed. On 2026-12-25 and 26 the author tested the released
 0.1.0 by hand on his own Mac in daily use ([the list](docs/testing-on-macos.md)): the uninstall, "Put Back"
 in the Trash, the move of leftovers, "Restore" and "Delete for good" worked. It was one Mac and one person.
-Not seen: the refusal when the App Management permission is missing, Full Disk Access, an update on macOS.
+Not seen: the refusal when the App Management permission is missing, and Full Disk Access.
 
 Not seen by anybody yet: the password dialog of a Linux desktop, a prompt for administrator rights on Windows
 (so also the uninstall of an MSI product for all users), and a vendor's real MSI product. The update from the
-released 0.1.0 to 0.2.0 was watched on Windows and on Linux on the day of the release. No update has been
-seen on macOS.
+released 0.1.0 to 0.2.0 was watched on Windows and on Linux on the day of the release. On macOS an
+update was seen once: the author's Mac updated itself from 0.1.0 to 0.2.0 on 2026-12-27. The Dock then showed
+a second icon until the app was opened again, which the next version corrects.
 
 [**See the full list of features**](docs/features.md), with what was tested where and what this version does
 not do.

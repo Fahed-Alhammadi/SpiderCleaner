@@ -6,7 +6,7 @@
 use spidercleaner_adapter_linux::{IconFiles, LinuxAdapter, LinuxPorts, ToolPaths, icons};
 use spidercleaner_core::{
     AppId, AppKey, AppRecord, BlockReason, BuildSafety, CancelToken, DEV_IDENTIFIER, InstallSource,
-    MutationPermit, NativeOutcome, PLAN_TTL_MS, Platform, RelPath, Scope,
+    InstalledWhen, MutationPermit, NativeOutcome, PLAN_TTL_MS, Platform, RelPath, Scope,
 };
 use spidercleaner_fsops::FsRoot;
 use spidercleaner_platform::scripted::{Call, ScriptedRunner, TestClock};
@@ -32,6 +32,11 @@ const LIST: &[&str] = &[
     "-W",
     "-f",
     "${binary:Package}\\t${Version}\\t${db:Status-Abbrev}\\t${Essential}\\t${Protected}\\t${Priority}\\t${Maintainer}\\t${Installed-Size}\\n",
+];
+const DATES: &[&str] = &[
+    "-W",
+    "-f",
+    "${binary:Package}\\t${db-fsys:Last-Modified}\\n",
 ];
 const OWNERS: &[&str] = &["-S", "/usr/share/applications/*.desktop"];
 const FLATPAK_LIST: &[&str] = &[
@@ -449,6 +454,7 @@ fn record(key: &AppKey) -> AppRecord {
         publisher: None,
         blockers: Vec::new(),
         installed_for: None,
+        installed: None,
     }
 }
 
@@ -960,6 +966,7 @@ fn names_that_could_be_read_as_options_are_never_listed_and_never_passed_on() {
         assert!(
             call.args == LIST
                 || call.args == OWNERS
+                || call.args == DATES
                 || call.args == FLATPAK_LIST
                 || call.args == SNAP_LIST,
             "{call:?}"
@@ -3350,4 +3357,60 @@ fn a_look_at_one_application_does_not_change_the_remembered_sizes() {
     world.adapter.inventory().unwrap();
     assert!(world.adapter.preflight(&deb("viewer:amd64")).is_err());
     assert_eq!(world.adapter.size(&deb("viewer:amd64")), whole(120 * 1024));
+}
+
+/// dpkg is asked once more, for the day each package's files were last written. The answer is
+/// for showing only.
+#[test]
+fn the_day_a_package_was_last_written_is_in_its_record() {
+    let world = World::new().usual();
+    world.script().always(
+        DPKG,
+        DATES,
+        ScriptedRunner::ok(
+            "example-notes\t1798100000\ngnome-calculator\t5\ncoretool\tsoon\nnot-listed\t1798100000\n",
+        ),
+    );
+    let inventory = world.adapter.inventory().unwrap();
+    assert!(inventory.complete);
+    let installed = |id: &str| inventory.find(&deb(id)).unwrap().installed;
+    assert_eq!(
+        installed("example-notes"),
+        InstalledWhen::at_ms(1_798_100_000_000)
+    );
+    assert!(installed("example-notes").is_some());
+    // Before 1980, not a number, not named: not known.
+    assert_eq!(installed("gnome-calculator"), None);
+    assert_eq!(installed("coretool"), None);
+    assert_eq!(installed("guard"), None);
+    // Flatpaks and snaps have no date in this version.
+    assert!(
+        inventory
+            .apps
+            .iter()
+            .filter(|app| app.key.source != InstallSource::Deb)
+            .all(|app| app.installed.is_none())
+    );
+}
+
+/// A dpkg that does not answer the question about the dates changes nothing else: the same
+/// list, complete, without dates.
+#[test]
+fn a_dpkg_that_gives_no_dates_leaves_the_list_as_it_is() {
+    let plain = World::new().usual();
+    let expected = plain.adapter.inventory().unwrap();
+    assert!(expected.complete);
+    assert!(expected.apps.iter().all(|app| app.installed.is_none()));
+
+    for answer in [
+        ScriptedRunner::exit(2, "", "dpkg-query: error: unknown field\n"),
+        ScriptedRunner::ok(""),
+        ScriptedRunner::ok("this is not a table\n"),
+    ] {
+        let world = World::new().usual();
+        world.script().always(DPKG, DATES, answer);
+        let inventory = world.adapter.inventory().unwrap();
+        assert!(inventory.complete);
+        assert_eq!(inventory.apps, expected.apps);
+    }
 }

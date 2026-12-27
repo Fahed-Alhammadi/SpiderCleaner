@@ -587,14 +587,56 @@ h1 {
 
 .toolbar {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 12px;
 }
 
+/* A column head the list can be sorted by: the text of the head as a button, with an arrow for the order. */
+.sort-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  /* 24 points high: 18 of the line and 3 above and below. The margin takes the row back to its height. */
+  min-height: 24px;
+  margin: -3px -6px;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sort-head:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.sort-head.sort-on {
+  color: var(--accent);
+}
+
+.page-count-note::before {
+  content: '\00b7';
+  margin-inline: 6px;
+}
+
 .search {
   position: relative;
-  flex: 1;
+  flex: 1 1 180px;
   max-width: 360px;
+}
+
+/*
+ * Where the search and the three menus do not fit one line (a details panel is open, or the window is
+ * narrower than 1120 points: the block for 1119 below), the search takes a line of its own and the menus
+ * stand together below it.
+ */
+.has-panel .search {
+  flex-basis: 100%;
+  max-width: none;
 }
 
 .search svg {
@@ -1861,6 +1903,12 @@ input[type='checkbox']:not(.switch) {
     display: none;
   }
 
+  /* Applications: the search on a line of its own, the three menus below it. */
+  .search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
   .panel-actions.stay {
     --behind: var(--bg);
   }
@@ -2033,7 +2081,7 @@ input[type='checkbox']:not(.switch) {
   }
 
   .search {
-    flex: 1 1 200px;
+    flex: 1 1 100%;
   }
 }
 

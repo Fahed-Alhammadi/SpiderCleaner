@@ -13,6 +13,9 @@
 //!   A found update is downloaded without asking.
 //! - **Never by itself.** The app restarts only in `restart`, which the person starts, and
 //!   not while a job runs.
+//! - **One icon in the Dock.** On macOS the installed version is started by a small shell
+//!   that waits until this process has ended (`relaunch.rs`). Tauri's own restart is used on
+//!   Windows and Linux, and on a Mac only when that shell could not be started.
 //! - **Every step ends.** The check and the download have time limits ([`Limits`]). A server
 //!   that stops answering ends the step as `failed`, and from `failed` the person can check
 //!   again, as the daily timer does a day later.
@@ -360,6 +363,28 @@ impl<R: tauri::Runtime> PluginBackend<R> {
     }
 }
 
+#[cfg(target_os = "macos")]
+impl<R: tauri::Runtime> PluginBackend<R> {
+    /// Hands the start of the installed version to a shell that waits for this process to
+    /// end, then asks the app to exit. False when that could not be set up (the program does
+    /// not run from an `.app` folder, or the shell did not start): the caller then restarts
+    /// as Tauri does, which is better than an app that stays closed.
+    fn leave_then_open(&self) -> bool {
+        use crate::relaunch;
+        let program = std::env::current_exe().unwrap_or_default();
+        let Some(bundle) = relaunch::bundle_of(&program) else {
+            return false;
+        };
+        if relaunch::start_after(std::process::id(), &relaunch::open_command(bundle)).is_err() {
+            return false;
+        }
+        // The exit goes through the event loop, which cleans up as for any quit. It is not
+        // refused: the job slot is `Restarting` now, which does not keep the app open.
+        self.app.exit(0);
+        true
+    }
+}
+
 impl<R: tauri::Runtime> UpdateBackend for PluginBackend<R> {
     fn check(&self) -> Result<Option<String>, UpdateFailed> {
         use tauri_plugin_updater::UpdaterExt;
@@ -421,6 +446,12 @@ impl<R: tauri::Runtime> UpdateBackend for PluginBackend<R> {
     }
 
     fn restart(&self) {
+        // On a Mac the installed version starts only once this one has ended. Tauri's own
+        // restart opens it first, and the Dock then shows a second icon beside the kept one.
+        #[cfg(target_os = "macos")]
+        if self.leave_then_open() {
+            return;
+        }
         self.app.request_restart();
     }
 }

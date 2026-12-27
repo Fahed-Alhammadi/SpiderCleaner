@@ -15,7 +15,13 @@
         "version": "4.2.1",
         "publisher": "Lumavane Labs",
         "blockers": [],
-        "installedFor": null
+        "installedFor": null,
+        "installed": {
+          "kind": "day",
+          "year": 2026,
+          "month": 3,
+          "day": 12
+        }
       },
       {
         "key": {
@@ -30,7 +36,11 @@
           "security-product",
           "needs-admin"
         ],
-        "installedFor": null
+        "installedFor": null,
+        "installed": {
+          "kind": "at",
+          "ms": 1754300000000
+        }
       },
       {
         "key": {
@@ -42,7 +52,8 @@
         "version": null,
         "publisher": null,
         "blockers": [],
-        "installedFor": null
+        "installedFor": null,
+        "installed": null
       }
     ]
   },
@@ -62,7 +73,8 @@
         "version": "1.9.2",
         "publisher": "Brightmere",
         "blockers": [],
-        "installedFor": null
+        "installedFor": null,
+        "installed": null
       },
       {
         "key": {
@@ -74,7 +86,8 @@
         "version": "1.9.2",
         "publisher": "Brightmere",
         "blockers": [],
-        "installedFor": "this-user"
+        "installedFor": "this-user",
+        "installed": null
       },
       {
         "key": {
@@ -88,7 +101,8 @@
         "blockers": [
           "unsupported-source"
         ],
-        "installedFor": "not-this-user"
+        "installedFor": "not-this-user",
+        "installed": null
       }
     ]
   },

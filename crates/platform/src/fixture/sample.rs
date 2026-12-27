@@ -302,10 +302,28 @@ pub(super) fn size_incomplete(platform: Platform) -> &'static str {
         .expect("the sample application with an incomplete size")
 }
 
+/// The day each sample application was installed, in the order of [`SAMPLES`]: made-up days,
+/// the same on every system. `None`: the one sample the system has no date for.
+const INSTALLED_ON: [Option<(u16, u8, u8)>; 13] = [
+    Some((2026, 3, 12)),
+    Some((2026, 3, 12)),
+    Some((2025, 8, 4)),
+    Some((2026, 11, 30)),
+    Some((2024, 5, 21)),
+    Some((2026, 6, 2)),
+    None,
+    Some((2025, 1, 15)),
+    Some((2026, 12, 19)),
+    Some((2023, 10, 9)),
+    Some((2026, 9, 27)),
+    Some((2025, 12, 1)),
+    Some((2026, 2, 28)),
+];
+
 pub(super) fn sample(platform: Platform) -> FixtureBuilder {
     let column = column(platform);
     let mut builder = FixtureBuilder::new(platform);
-    for sample in &SAMPLES {
+    for (sample, installed) in SAMPLES.iter().zip(INSTALLED_ON) {
         let on = &sample.on[column];
         let mut app = AppSpec::new(on.source, on.id, sample.name)
             .scope(on.scope)
@@ -321,6 +339,9 @@ pub(super) fn sample(platform: Platform) -> FixtureBuilder {
         }
         if sample.leftovers {
             app = app.standard_leftovers();
+        }
+        if let Some((year, month, day)) = installed {
+            app = app.installed_on(year, month, day);
         }
         builder = builder.app(app);
     }

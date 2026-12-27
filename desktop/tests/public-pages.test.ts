@@ -202,7 +202,9 @@ describe('what the pages say about the release', () => {
     for (const [name, text] of texts) {
       if (name === 'SUPPORT.md') continue
       for (const seen of ['Put Back', 'Restore', 'Delete for good']) expect(text, `${name}: ${seen}`).toContain(seen)
-      expect(text, name).toMatch(/[Nn]ot seen.{0,400}App Management.{0,300}Full Disk Access.{0,300}update/)
+      expect(text, name).toMatch(/[Nn]ot seen.{0,400}App Management.{0,300}Full Disk Access/)
+      // An update on macOS is not open any more: the author's Mac updated itself on 2026-12-27.
+      expect(text, name).not.toMatch(/No update has been seen on macOS|Full Disk Access,? and an update on macOS|Full Disk Access, an update on macOS\./)
       expect(text, name).not.toMatch(/[Nn]ot (seen|shown)( yet| there)?:[^.]{0,300}Put Back/)
     }
     // Where the systems are compared, the difference is said: automatic tests there, one test by hand here.

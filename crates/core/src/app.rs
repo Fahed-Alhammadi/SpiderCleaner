@@ -37,6 +37,65 @@ pub struct AppRecord {
     /// Set only where the system's own records name another owner than `key.scope` does.
     /// `None`: the application is installed for whom `key.scope` says. See [`InstalledFor`].
     pub installed_for: Option<InstalledFor>,
+    /// When the system's own records say the application was put on this computer, or last
+    /// replaced by an update: no system tells the two apart for every application. `None`: not
+    /// known. For showing and for the order of the list only. Nothing is ever decided by it.
+    pub installed: Option<InstalledWhen>,
+}
+
+/// A day or an instant an adapter read for [`AppRecord::installed`].
+///
+/// Windows records a calendar day without a time or a zone (`Day`). macOS and dpkg give an
+/// instant (`At`, milliseconds since 1970 in UTC). The window turns both into the local day.
+/// The constructors answer `None` for a value outside 1980 to 2199: that is "not known", never
+/// a date in the list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum InstalledWhen {
+    Day { year: u16, month: u8, day: u8 },
+    At { ms: u64 },
+}
+
+/// 1980-01-01T00:00:00Z in milliseconds.
+const FIRST_MS: u64 = 315_532_800_000;
+/// 2200-01-01T00:00:00Z in milliseconds.
+const END_MS: u64 = 7_258_118_400_000;
+
+impl InstalledWhen {
+    /// A calendar day that exists, from 1980 to 2199.
+    pub fn day(year: u16, month: u8, day: u8) -> Option<Self> {
+        let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+        let days = match month {
+            1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+            4 | 6 | 9 | 11 => 30,
+            2 if leap => 29,
+            2 => 28,
+            _ => return None,
+        };
+        ((1980..2200).contains(&year) && (1..=days).contains(&day)).then_some(Self::Day {
+            year,
+            month,
+            day,
+        })
+    }
+
+    /// An instant from 1980 to 2199.
+    pub fn at_ms(ms: u64) -> Option<Self> {
+        (FIRST_MS..END_MS).contains(&ms).then_some(Self::At { ms })
+    }
+
+    /// Reads the eight digits `YYYYMMDD` and nothing else: no sign, no space, no other kind of
+    /// digit.
+    pub fn from_yyyymmdd(text: &str) -> Option<Self> {
+        if text.len() != 8 || !text.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        Self::day(
+            text[0..4].parse().ok()?,
+            text[4..6].parse().ok()?,
+            text[6..8].parse().ok()?,
+        )
+    }
 }
 
 /// One reading of the list of installed applications.
@@ -129,6 +188,7 @@ mod tests {
             publisher: None,
             blockers: vec![],
             installed_for: None,
+            installed: None,
         };
         let inv = Inventory {
             generation: 1,
@@ -143,6 +203,57 @@ mod tests {
             ..key("com.example.notes")
         };
         assert!(inv.find(&machine).is_none());
+    }
+
+    #[test]
+    fn an_install_date_is_a_real_day_or_instant_or_nothing() {
+        assert_eq!(
+            InstalledWhen::from_yyyymmdd("20260312"),
+            Some(InstalledWhen::Day {
+                year: 2026,
+                month: 3,
+                day: 12
+            })
+        );
+        assert!(InstalledWhen::from_yyyymmdd("20240229").is_some());
+        assert!(InstalledWhen::from_yyyymmdd("20000229").is_some());
+        for bad in [
+            "",
+            "2026312",
+            "202603120",
+            "20260230",
+            "20250229",
+            "21000229",
+            "20261301",
+            "20260001",
+            "20260100",
+            "19791231",
+            "22000101",
+            "2026-3-1",
+            " 2026031",
+            "+2026031",
+            "202603\u{0661}",
+            "12/03/26",
+        ] {
+            assert_eq!(InstalledWhen::from_yyyymmdd(bad), None, "{bad:?}");
+        }
+        assert_eq!(InstalledWhen::at_ms(0), None);
+        assert_eq!(InstalledWhen::at_ms(FIRST_MS - 1), None);
+        assert_eq!(
+            InstalledWhen::at_ms(FIRST_MS),
+            Some(InstalledWhen::At { ms: FIRST_MS })
+        );
+        assert!(InstalledWhen::at_ms(END_MS - 1).is_some());
+        assert_eq!(InstalledWhen::at_ms(END_MS), None);
+        assert_eq!(InstalledWhen::at_ms(u64::MAX), None);
+        assert_eq!(
+            serde_json::to_string(&InstalledWhen::day(2026, 3, 12)).unwrap(),
+            r#"{"kind":"day","year":2026,"month":3,"day":12}"#
+        );
+        assert_eq!(
+            serde_json::to_string(&InstalledWhen::at_ms(1_798_100_000_000)).unwrap(),
+            r#"{"kind":"at","ms":1798100000000}"#
+        );
     }
 
     #[test]

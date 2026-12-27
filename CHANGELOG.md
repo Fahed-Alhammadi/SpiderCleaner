@@ -4,6 +4,26 @@ All notable changes to SpiderCleaner, newest first.
 
 ## Unreleased
 
+**Before you update (macOS).** The update to this version still shows the fault described below, one last
+time: the restart is done by the version you have. If the Dock shows a second SpiderCleaner icon after
+"Restart to update", quit the app and open it again. From the update after this one it does not happen.
+
+- **macOS: one icon in the Dock after an update.** After "Restart to update" the Dock showed a second
+  SpiderCleaner icon beside the one kept in the Dock, until the app was closed and opened again. The new
+  version was started while the old one still ran. Now the old version ends first: a small helper waits until
+  it is gone and then opens the new one. If the helper cannot be started, the app restarts as before, so it
+  never stays closed. Windows and Linux restart as before. Tested with automatic tests on macOS and Linux.
+  **Not seen in a real update yet:** that needs the update after this version, on a Mac.
+- **The first update on macOS (2026-12-27).** The author's own Mac updated itself from the released 0.1.0 to
+  0.2.0, with the fault above. It was one Mac and one person.
+- **The list of applications can be sorted and filtered.** A click on the column head Name or Size sorts by
+  it, a second click turns the order around. A Sort menu offers every order: name, size, and the day an
+  application was installed or last updated. A new filter "Show" lists only what can be uninstalled, or only
+  what is listed and no more. An application whose size or day is not known stands at the end.
+- **The details name the day under "Installed or updated".** macOS gives the day the application was put into
+  its Applications folder, Windows the day its installer recorded (many record none), Linux the day dpkg last
+  wrote the package's files. Flatpaks and snaps show no date. The date is for looking and sorting only.
+
 - **The first real update was watched (2026-12-26, no code changed).** The released 0.1.0 found 0.2.0 by
   itself from GitHub, downloaded it, showed "Restart to update" and was 0.2.0 after one press: on Windows 11
   (the installer) and on Ubuntu 24.04 in a test container (the `.deb` and the AppImage). Not seen: the

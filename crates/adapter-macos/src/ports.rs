@@ -128,6 +128,15 @@ pub trait MacSystem: Send + Sync {
         None
     }
 
+    /// When this bundle was put into the folder it lies in, in milliseconds since 1970: what
+    /// Finder shows as "Date Added". The system sets it anew when an update replaces the bundle.
+    /// `None`: the system does not say. That is never an error: the window then shows a dash.
+    ///
+    /// A read only. It changes nothing, takes no permit and opens nothing inside the bundle.
+    fn added_ms(&self, _place: &BundlePlace) -> Option<u64> {
+        None
+    }
+
     /// Moves one bundle to the user's Trash with the system's own interface. This is the
     /// uninstall of macOS. It never deletes, and it never falls back to anything else.
     ///

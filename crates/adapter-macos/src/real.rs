@@ -36,7 +36,7 @@ use crate::{icon, queries};
 use objc2::AnyThread as _;
 use objc2::rc::{Retained, autoreleasepool};
 use objc2_app_kit::{NSImage, NSTIFFCompression, NSWorkspace};
-use objc2_foundation::{NSFileManager, NSString, NSURL};
+use objc2_foundation::{NSArray, NSDate, NSFileManager, NSString, NSURL};
 use spidercleaner_core::{Clock, FileIdentity, MutationPermit, ObjectKind, PermitScope, RelPath};
 use spidercleaner_fsops::{FsError, FsRoot, RootMode};
 use spidercleaner_platform::system::RealCommandRunner;
@@ -140,6 +140,9 @@ impl RealMacSystem {
     }
 }
 
+/// The text of the system's key for "the day this was put into its folder".
+const ADDED_TO_DIRECTORY_DATE_KEY: &str = "NSURLAddedToDirectoryDateKey";
+
 impl MacSystem for RealMacSystem {
     fn current_uid(&self) -> u32 {
         rustix::process::getuid().as_raw()
@@ -191,6 +194,27 @@ impl MacSystem for RealMacSystem {
                     )
                 })
                 .collect())
+        })
+    }
+
+    fn added_ms(&self, place: &BundlePlace) -> Option<u64> {
+        let root = self.folder(place.folder)?;
+        if !queries::is_bundle_place(&place.path) {
+            return None;
+        }
+        let path = root.display_path(&place.path);
+        let path = path.to_str()?;
+        autoreleasepool(|_| {
+            let url = NSURL::fileURLWithPath_isDirectory(&NSString::from_str(path), true);
+            // The key by its text, which is the name of the system's constant
+            // `NSURLAddedToDirectoryDateKey`: reading the constant itself is not a safe call.
+            let key = NSString::from_str(ADDED_TO_DIRECTORY_DATE_KEY);
+            let values = url
+                .resourceValuesForKeys_error(&NSArray::from_slice(&[&*key]))
+                .ok()?;
+            let value = values.objectForKey(&key)?;
+            let seconds = value.downcast_ref::<NSDate>()?.timeIntervalSince1970();
+            queries::whole_ms(seconds)
         })
     }
 

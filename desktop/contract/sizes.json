@@ -13,6 +13,12 @@
         "state": "measured",
         "totalBytes": 48128
       },
+      "installed": {
+        "day": 15,
+        "kind": "day",
+        "month": 1,
+        "year": 2025
+      },
       "size": {
         "bytes": 58139604,
         "complete": true
@@ -31,6 +37,7 @@
         "state": "measured",
         "totalBytes": 44032
       },
+      "installed": null,
       "size": {
         "bytes": 96420771,
         "complete": true
@@ -48,6 +55,12 @@
         ],
         "state": "measured",
         "totalBytes": 48128
+      },
+      "installed": {
+        "day": 21,
+        "kind": "day",
+        "month": 5,
+        "year": 2024
       },
       "size": {
         "bytes": 267905518,
@@ -67,6 +80,12 @@
         "state": "measured",
         "totalBytes": 54272
       },
+      "installed": {
+        "day": 12,
+        "kind": "day",
+        "month": 3,
+        "year": 2026
+      },
       "size": {
         "bytes": 148312774,
         "complete": true
@@ -84,6 +103,12 @@
         ],
         "state": "measured",
         "totalBytes": 52224
+      },
+      "installed": {
+        "day": 12,
+        "kind": "day",
+        "month": 3,
+        "year": 2026
       },
       "size": {
         "bytes": 23871402,
@@ -103,6 +128,12 @@
         "state": "measured",
         "totalBytes": 58368
       },
+      "installed": {
+        "day": 9,
+        "kind": "day",
+        "month": 10,
+        "year": 2023
+      },
       "size": {
         "bytes": 534208915,
         "complete": true
@@ -121,6 +152,12 @@
         "state": "measured",
         "totalBytes": 46080
       },
+      "installed": {
+        "day": 4,
+        "kind": "day",
+        "month": 8,
+        "year": 2025
+      },
       "size": {
         "bytes": 412690233,
         "complete": true
@@ -132,6 +169,12 @@
         "places": [],
         "state": "unsupported",
         "totalBytes": 0
+      },
+      "installed": {
+        "day": 19,
+        "kind": "day",
+        "month": 12,
+        "year": 2026
       },
       "size": {
         "bytes": 71556283,
@@ -145,6 +188,12 @@
         "state": "unsupported",
         "totalBytes": 0
       },
+      "installed": {
+        "day": 27,
+        "kind": "day",
+        "month": 9,
+        "year": 2026
+      },
       "size": {
         "bytes": 1273845066,
         "complete": true
@@ -156,6 +205,12 @@
         "places": [],
         "state": "unsupported",
         "totalBytes": 0
+      },
+      "installed": {
+        "day": 1,
+        "kind": "day",
+        "month": 12,
+        "year": 2025
       },
       "size": {
         "bytes": null,
@@ -169,6 +224,12 @@
         "state": "unsupported",
         "totalBytes": 0
       },
+      "installed": {
+        "day": 2,
+        "kind": "day",
+        "month": 6,
+        "year": 2026
+      },
       "size": {
         "bytes": 2914336087,
         "complete": true
@@ -181,6 +242,12 @@
         "state": "unsupported",
         "totalBytes": 0
       },
+      "installed": {
+        "day": 30,
+        "kind": "day",
+        "month": 11,
+        "year": 2026
+      },
       "size": {
         "bytes": 986447129,
         "complete": true
@@ -192,6 +259,12 @@
         "places": [],
         "state": "unsupported",
         "totalBytes": 0
+      },
+      "installed": {
+        "day": 28,
+        "kind": "day",
+        "month": 2,
+        "year": 2026
       },
       "size": {
         "bytes": 31704893,
@@ -248,6 +321,12 @@
         "state": "measured",
         "totalBytes": 290356
       },
+      "installed": {
+        "day": 15,
+        "kind": "day",
+        "month": 1,
+        "year": 2025
+      },
       "size": {
         "bytes": 58139604,
         "complete": true
@@ -271,6 +350,7 @@
         "state": "measured",
         "totalBytes": 81133
       },
+      "installed": null,
       "size": {
         "bytes": 44862317,
         "complete": true
@@ -324,6 +404,7 @@
         "state": "measured",
         "totalBytes": 351184
       },
+      "installed": null,
       "size": {
         "bytes": 96420771,
         "complete": true
@@ -377,6 +458,12 @@
         "state": "measured",
         "totalBytes": 308816
       },
+      "installed": {
+        "day": 21,
+        "kind": "day",
+        "month": 5,
+        "year": 2024
+      },
       "size": {
         "bytes": 267905518,
         "complete": true
@@ -388,6 +475,12 @@
         "places": [],
         "state": "unsupported",
         "totalBytes": 0
+      },
+      "installed": {
+        "day": 27,
+        "kind": "day",
+        "month": 9,
+        "year": 2026
       },
       "size": {
         "bytes": 1273845066,
@@ -442,6 +535,12 @@
         "state": "measured",
         "totalBytes": 318466
       },
+      "installed": {
+        "day": 12,
+        "kind": "day",
+        "month": 3,
+        "year": 2026
+      },
       "size": {
         "bytes": 148312774,
         "complete": true
@@ -495,6 +594,12 @@
         "state": "measured",
         "totalBytes": 350398
       },
+      "installed": {
+        "day": 12,
+        "kind": "day",
+        "month": 3,
+        "year": 2026
+      },
       "size": {
         "bytes": 23871402,
         "complete": true
@@ -506,6 +611,12 @@
         "places": [],
         "state": "unsupported",
         "totalBytes": 0
+      },
+      "installed": {
+        "day": 1,
+        "kind": "day",
+        "month": 12,
+        "year": 2025
       },
       "size": {
         "bytes": null,
@@ -560,6 +671,12 @@
         "state": "measured",
         "totalBytes": 279347
       },
+      "installed": {
+        "day": 2,
+        "kind": "day",
+        "month": 6,
+        "year": 2026
+      },
       "size": {
         "bytes": 2914336087,
         "complete": true
@@ -612,6 +729,12 @@
         ],
         "state": "measured",
         "totalBytes": 320776
+      },
+      "installed": {
+        "day": 30,
+        "kind": "day",
+        "month": 11,
+        "year": 2026
       },
       "size": {
         "bytes": 986447129,
@@ -666,6 +789,12 @@
         "state": "measured",
         "totalBytes": 268440
       },
+      "installed": {
+        "day": 9,
+        "kind": "day",
+        "month": 10,
+        "year": 2023
+      },
       "size": {
         "bytes": 534208915,
         "complete": true
@@ -719,6 +848,12 @@
         "state": "measured",
         "totalBytes": 298605
       },
+      "installed": {
+        "day": 4,
+        "kind": "day",
+        "month": 8,
+        "year": 2025
+      },
       "size": {
         "bytes": 412690233,
         "complete": true
@@ -731,6 +866,12 @@
         "state": "unsupported",
         "totalBytes": 0
       },
+      "installed": {
+        "day": 19,
+        "kind": "day",
+        "month": 12,
+        "year": 2026
+      },
       "size": {
         "bytes": 71556283,
         "complete": false
@@ -742,6 +883,12 @@
         "places": [],
         "state": "unsupported",
         "totalBytes": 0
+      },
+      "installed": {
+        "day": 28,
+        "kind": "day",
+        "month": 2,
+        "year": 2026
       },
       "size": {
         "bytes": 31704893,
@@ -757,6 +904,12 @@
         "state": "unsupported",
         "totalBytes": 0
       },
+      "installed": {
+        "day": 15,
+        "kind": "day",
+        "month": 1,
+        "year": 2025
+      },
       "size": {
         "bytes": 58139604,
         "complete": true
@@ -769,6 +922,7 @@
         "state": "unsupported",
         "totalBytes": 0
       },
+      "installed": null,
       "size": {
         "bytes": 96420771,
         "complete": true
@@ -780,6 +934,12 @@
         "places": [],
         "state": "unsupported",
         "totalBytes": 0
+      },
+      "installed": {
+        "day": 19,
+        "kind": "day",
+        "month": 12,
+        "year": 2026
       },
       "size": {
         "bytes": 71556283,
@@ -793,6 +953,12 @@
         "state": "unsupported",
         "totalBytes": 0
       },
+      "installed": {
+        "day": 21,
+        "kind": "day",
+        "month": 5,
+        "year": 2024
+      },
       "size": {
         "bytes": 267905518,
         "complete": true
@@ -804,6 +970,12 @@
         "places": [],
         "state": "unsupported",
         "totalBytes": 0
+      },
+      "installed": {
+        "day": 12,
+        "kind": "day",
+        "month": 3,
+        "year": 2026
       },
       "size": {
         "bytes": 148312774,
@@ -817,6 +989,12 @@
         "state": "unsupported",
         "totalBytes": 0
       },
+      "installed": {
+        "day": 12,
+        "kind": "day",
+        "month": 3,
+        "year": 2026
+      },
       "size": {
         "bytes": 23871402,
         "complete": true
@@ -828,6 +1006,12 @@
         "places": [],
         "state": "unsupported",
         "totalBytes": 0
+      },
+      "installed": {
+        "day": 30,
+        "kind": "day",
+        "month": 11,
+        "year": 2026
       },
       "size": {
         "bytes": 986447129,
@@ -841,6 +1025,12 @@
         "state": "unsupported",
         "totalBytes": 0
       },
+      "installed": {
+        "day": 9,
+        "kind": "day",
+        "month": 10,
+        "year": 2023
+      },
       "size": {
         "bytes": 534208915,
         "complete": true
@@ -852,6 +1042,12 @@
         "places": [],
         "state": "unsupported",
         "totalBytes": 0
+      },
+      "installed": {
+        "day": 28,
+        "kind": "day",
+        "month": 2,
+        "year": 2026
       },
       "size": {
         "bytes": 31704893,
@@ -865,6 +1061,12 @@
         "state": "unsupported",
         "totalBytes": 0
       },
+      "installed": {
+        "day": 2,
+        "kind": "day",
+        "month": 6,
+        "year": 2026
+      },
       "size": {
         "bytes": 2914336087,
         "complete": true
@@ -876,6 +1078,12 @@
         "places": [],
         "state": "unsupported",
         "totalBytes": 0
+      },
+      "installed": {
+        "day": 4,
+        "kind": "day",
+        "month": 8,
+        "year": 2025
       },
       "size": {
         "bytes": 412690233,
@@ -889,6 +1097,12 @@
         "state": "unsupported",
         "totalBytes": 0
       },
+      "installed": {
+        "day": 1,
+        "kind": "day",
+        "month": 12,
+        "year": 2025
+      },
       "size": {
         "bytes": null,
         "complete": true
@@ -900,6 +1114,12 @@
         "places": [],
         "state": "unsupported",
         "totalBytes": 0
+      },
+      "installed": {
+        "day": 27,
+        "kind": "day",
+        "month": 9,
+        "year": 2026
       },
       "size": {
         "bytes": 1273845066,

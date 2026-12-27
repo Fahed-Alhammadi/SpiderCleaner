@@ -164,6 +164,7 @@ fn read_hive(hive: Hive, out: &mut Vec<RawEntry>) -> Result<(), QueryError> {
                 .collect(),
             display_icon: text(&key, "DisplayIcon"),
             estimated_size_kib: dword(&key, "EstimatedSize"),
+            install_date: text(&key, "InstallDate"),
         });
     }
     Ok(())

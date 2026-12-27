@@ -5,7 +5,8 @@
 > is under "The result for version 0.1.0" below. Before that, the macOS part had run on 2026-12-25 on a test
 > Mac hosted by GitHub, with dummy applications: the system moved them to the Trash with their content, macOS
 > answered whether it knows a second copy, and a running dummy was refused and not closed. Still not seen on
-> any Mac: the refusal without the App Management permission, Full Disk Access, and an update on macOS.
+> any Mac: the refusal without the App Management permission, and Full Disk Access. An update was seen later,
+> once: his Mac updated itself from 0.1.0 to 0.2.0 on 2026-12-27.
 
 This is the test by hand with the **released** app from the release page. It takes about 30 minutes. The
 author runs it after every release that changes the macOS part. Anyone who wants to test the released app on
@@ -30,7 +31,7 @@ The author's report, 2026-12-25 and 26. The dmg was downloaded from the release 
 | 11. Clean up | Worked: "Delete for good" removed three items, and the journal of the recovery folder was consistent afterwards. |
 
 The steps that are not in the table were not reported one by one. Not seen in this test: the App Management
-refusal and its hint, Full Disk Access, an update on macOS (possible since 0.2.0, not watched yet), a full disk, and
+refusal and its hint, Full Disk Access, an update on macOS (seen later, on 2026-12-27), a full disk, and
 VoiceOver. One test by hand on one Mac does not show how other Macs, other versions of macOS or other
 applications behave.
 
@@ -244,4 +245,7 @@ For each step: "as written", or what you saw instead. Please include:
 - An update from this version to the next. Since 0.2.0 an installed 0.1.0 can show it: the app finds it
   within a day or with "Check for updates", downloads it in the background and shows "Restart to update". It
   never restarts by itself. (On Linux and Windows the released 0.1.0 did update itself to 0.2.0 on
-  2026-12-26. On macOS no update of any kind was watched.)
+  2026-12-26. On macOS the author's Mac updated itself from 0.1.0 to 0.2.0 on 2026-12-27. The Dock then
+  showed a second SpiderCleaner icon until the app was closed and opened again. Later versions end before the
+  new one is opened. To check it: after "Restart to update" the Dock must show one icon. The update to the
+  first fixed version still shows two, because the old version does that restart.)

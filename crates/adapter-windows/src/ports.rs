@@ -55,6 +55,9 @@ pub struct RawEntry {
     /// of 32 bits (`REG_DWORD`). `None` when the value is not there or is of another type.
     /// The installer wrote it once: it can be rough or out of date. Only ever shown.
     pub estimated_size_kib: Option<u32>,
+    /// `InstallDate` as the installer wrote it, if it wrote one. The usual form is the eight
+    /// digits `YYYYMMDD`. Anything else is "not known". For showing only.
+    pub install_date: Option<String>,
 }
 
 /// One instance of an MSI product in the records of Windows Installer itself: for whom it is

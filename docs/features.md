@@ -25,7 +25,7 @@ Three words are used with care on this page:
 | **Not listed** | iOS applications on a Mac | Packages without an entry in the application menu | Apps from the Microsoft Store (MSIX), system components, updates |
 | **Leftovers that can be moved** | Eight places in `~/Library`, by the exact identifier. A place that cannot be read is named. Not offered while macOS knows a second copy of the application somewhere else, or cannot be asked. | `~/.var/app/<id>` of a Flatpak | The install folder a program left behind in `AppData\Local\Programs` of your profile, when its own entry named that folder, its uninstaller lay in it and no installed program has anything in it. Never chosen for you. |
 | **Leftovers that are only shown** | Entries with a similar name, and anything another application may own | The same | A folder in `AppData\Roaming` or `AppData\Local` that is named like the program or its publisher. A folder in `Program Files` or in another place is named with the reason and never touched. |
-| **Tested on a real system** | **Yes: on a test Mac hosted by GitHub, and once by hand on a Mac in daily use.** On 2026-12-25 the part that talks to macOS ran there for the first time, with dummy applications. The system moved them to the Trash with their content, from `~/Applications` and from `/Applications`. macOS answered whether it knows a second copy: yes while one existed, no after it was removed. A dummy that was running was refused and not closed. On 2026-12-25 and 26 the author tested the released 0.1.0 by hand on his own Mac in daily use, with the dmg downloaded in a browser and with applications he chose: Gatekeeper accepted the app and it started, an application was uninstalled and lay in the Trash, "Put Back" returned it, leftovers were moved to the recovery folder, "Restore" put one back, and "Delete for good" removed three items. It was one Mac and one person, not a series of tests. Not seen: the refusal for a missing App Management permission (macOS refused nothing in that test), Full Disk Access, an update on macOS, a full disk and VoiceOver. The list he used: [Testing on a Mac](testing-on-macos.md). | **Yes**, in throwaway containers of all three systems, with dummy packages and a dummy Flatpak, also through the app and its window. The removal of a package ran through the real `pkexec` and polkit there, with the rule file the package ships: allowed, refused, no prompt to show, and a prompt that was cancelled. A typed password was tried with polkit's prompt for a terminal, on Debian 13 and Ubuntu 24.04. Not seen: the password dialog of a desktop, a typed password on Ubuntu 26.04, and a system with snaps. The list of snaps is read by rules that were tested against recorded output of snap 2.78 from Ubuntu 24.04 and 26.04. | **Yes**, on a Windows 11 test machine, with dummy programs and one real NSIS installer, with and without administrator rights, also through the app and its window: uninstall, the leftover, the move into the recovery folder and the restore. One Windows Installer (MSI) product was removed as well: a dummy made for the test, installed for the current user. Not seen: a prompt for administrator rights (so no MSI product for all users), a vendor's real MSI, and a second drive. |
+| **Tested on a real system** | **Yes: on a test Mac hosted by GitHub, and once by hand on a Mac in daily use.** On 2026-12-25 the part that talks to macOS ran there for the first time, with dummy applications. The system moved them to the Trash with their content, from `~/Applications` and from `/Applications`. macOS answered whether it knows a second copy: yes while one existed, no after it was removed. A dummy that was running was refused and not closed. On 2026-12-25 and 26 the author tested the released 0.1.0 by hand on his own Mac in daily use, with the dmg downloaded in a browser and with applications he chose: Gatekeeper accepted the app and it started, an application was uninstalled and lay in the Trash, "Put Back" returned it, leftovers were moved to the recovery folder, "Restore" put one back, and "Delete for good" removed three items. It was one Mac and one person, not a series of tests. Not seen: the refusal for a missing App Management permission (macOS refused nothing in that test), Full Disk Access, a full disk and VoiceOver. An update was seen later, once (2026-12-27). The list he used: [Testing on a Mac](testing-on-macos.md). | **Yes**, in throwaway containers of all three systems, with dummy packages and a dummy Flatpak, also through the app and its window. The removal of a package ran through the real `pkexec` and polkit there, with the rule file the package ships: allowed, refused, no prompt to show, and a prompt that was cancelled. A typed password was tried with polkit's prompt for a terminal, on Debian 13 and Ubuntu 24.04. Not seen: the password dialog of a desktop, a typed password on Ubuntu 26.04, and a system with snaps. The list of snaps is read by rules that were tested against recorded output of snap 2.78 from Ubuntu 24.04 and 26.04. | **Yes**, on a Windows 11 test machine, with dummy programs and one real NSIS installer, with and without administrator rights, also through the app and its window: uninstall, the leftover, the move into the recovery folder and the restore. One Windows Installer (MSI) product was removed as well: a dummy made for the test, installed for the current user. Not seen: a prompt for administrator rights (so no MSI product for all users), a vendor's real MSI, and a second drive. |
 
 Never offered on any system: SpiderCleaner itself, the web view it runs on, parts of the system and security
 products. The lists that name such products are best effort and will miss some. The other barriers do not depend
@@ -39,13 +39,34 @@ offers none if it does. A copy that macOS itself has never seen is not found tha
 
 ## The list of apps
 
-- One list, sorted by name, with search and a filter by source.
+- One list with search, a filter by source, and a filter "Show": all applications, only those that can be
+  uninstalled, or only those that are listed and no more.
+- The list starts by name. A click on the column head Name or Size sorts by it, and a second click turns the
+  order around. The Sort menu offers the same orders, and the install date too. The order holds until the
+  window is closed.
+- An application whose size or date is not known stands at the end, in both directions. "More than 2 GB" is
+  sorted as 2 GB.
 - For each application its icon, its size, its version, where it came from, and a short reason when it cannot be
   uninstalled.
 - Open an application to see the whole reason in a sentence, where it is installed, and what an uninstall will
   do on this system.
 - When a part of the system could not be read, the screen says that the list may be incomplete. Then no removal
   is called verified.
+
+### The install date
+
+The details name a day under "Installed or updated". No system keeps a clean install date for every
+application, so the label says both:
+
+- **macOS:** the day the application was put into its Applications folder (Finder's "Date Added"). An update
+  that replaces the application sets it anew.
+- **Windows:** the day the installer wrote into the list of installed programs, when it wrote one in the usual
+  form. Many installers write none. Some write it again with every update.
+- **Linux:** for a package, the day dpkg last wrote the package's files, which is the install or the last
+  update. Flatpaks and snaps show no date in this version.
+
+A day that cannot be read is shown as "Not known". The date is for looking and sorting only. Nothing is
+offered, chosen or decided by it.
 
 ### Icons
 
@@ -276,6 +297,12 @@ was tested on Linux by mounting one volume through two devices.
   a test container (the `.deb` and the AppImage). The downloaded files had the checksums of the release.
   Not seen: the system's password prompt for the `.deb` update (a stand-in answered for it), and any update
   on macOS. After the restart Settings shows the time of the old version's check until the next check.
+- **The first update on macOS (2026-12-27).** The author's own Mac updated itself from the released 0.1.0
+  to 0.2.0. It was one Mac and one person. After the restart the Dock showed a second icon beside the one
+  kept in the Dock, until the app was closed and opened again: 0.2.0 and older start the new version while
+  the old one still runs. Later versions end first and are then opened by a small helper that waits for
+  that. This is tested by automatic tests and was not seen in a real update yet: the update to the fixed
+  version is still restarted by the old one, so it shows from the update after it.
 - No account, no advertising, no telemetry. This is a rule of the project, not a setting.
 
 ## What this version does not do
@@ -304,7 +331,7 @@ was tested on Linux by mounting one volume through two devices.
 - The author tested macOS by hand on his own Mac in daily use on 2026-12-25 and 26, with the released 0.1.0
   ([Testing on a Mac](testing-on-macos.md) is the list). The uninstall, "Put Back", the move of leftovers,
   "Restore" and "Delete for good" worked. Still not seen on macOS: an uninstall without the App Management
-  permission, a look for leftovers without Full Disk Access, an update, a full disk and VoiceOver. One test
+  permission, a look for leftovers without Full Disk Access, a full disk and VoiceOver. One test
   by hand on one Mac is not what the automatic tests on Linux and Windows are.
 - The icons of applications on macOS were read by a real test on a GitHub-hosted Mac, with a dummy
   application. Nobody has looked at them in a real window on macOS yet ([Icons](#icons) says what was tested).
@@ -313,8 +340,9 @@ was tested on Linux by mounting one volume through two devices.
   ([Sizes](#sizes) says what was tested).
 - The password dialog of a Linux desktop and a prompt for administrator rights on Windows have not been seen
   by a person.
-- An update on macOS has not been seen. On Windows and Linux the update from 0.1.0 to 0.2.0 was watched
-  (see above).
+- An update on macOS was seen once, on the author's Mac (0.1.0 to 0.2.0, 2026-12-27). The restart with one
+  icon in the Dock has not been seen in a real update. On Windows and Linux the update from 0.1.0 to 0.2.0
+  was watched (see above).
 
 ## Later, maybe
 

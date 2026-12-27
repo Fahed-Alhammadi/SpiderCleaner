@@ -6,7 +6,8 @@ use crate::info::{BundleInfo, MAX_INFO_PLIST_BYTES, MAX_NAME_CHARS, clean, parse
 use crate::ports::{AppFolder, BundlePlace, MacRoots, MacSystem};
 use crate::queries::is_bundle_name;
 use spidercleaner_core::{
-    AppKey, AppRecord, BlockReason, FileIdentity, InstallSource, ObjectKind, RelPath, Scope,
+    AppKey, AppRecord, BlockReason, FileIdentity, InstallSource, InstalledWhen, ObjectKind,
+    RelPath, Scope,
 };
 use spidercleaner_fsops::{FsError, FsRoot};
 use spidercleaner_platform::deny::{SELF_RULES, denied};
@@ -27,6 +28,8 @@ pub(crate) struct Found {
     /// Further bundles with exactly the same key. They are shown as one application, which is
     /// then never offered (`Duplicate`).
     pub copies: Vec<BundlePlace>,
+    /// When the system says the bundle was put into its folder. For showing only.
+    pub installed: Option<InstalledWhen>,
 }
 
 impl Found {
@@ -49,6 +52,7 @@ impl Found {
             publisher: None,
             blockers: self.blockers(),
             installed_for: None,
+            installed: self.installed,
         }
     }
 
@@ -192,6 +196,11 @@ pub(crate) fn read(
             Some(last) if last.key == app.key => last.copies.push(app.place),
             _ => apps.push(app),
         }
+    }
+    // When each one was put there, for showing. Asked for the row that is shown, after the
+    // copies were folded. No answer is "not known" and decides nothing.
+    for app in &mut apps {
+        app.installed = system.added_ms(&app.place).and_then(InstalledWhen::at_ms);
     }
     Reading { complete, apps }
 }
@@ -338,5 +347,6 @@ fn inspect(
         identity,
         reasons,
         copies: Vec::new(),
+        installed: None,
     }))
 }

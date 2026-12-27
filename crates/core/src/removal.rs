@@ -118,6 +118,7 @@ mod tests {
                     publisher: None,
                     blockers: vec![],
                     installed_for: None,
+                    installed: None,
                 })
                 .collect(),
         }

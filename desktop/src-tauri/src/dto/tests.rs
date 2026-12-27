@@ -6,8 +6,8 @@ use super::*;
 use serde_json::{Value, json};
 use spidercleaner_core::exact_id::OutsideReason;
 use spidercleaner_core::{
-    AppId, AppRecord, Contradiction, IdentityProof, InstallSource, InstalledFor, PlanState,
-    RootKind, Scope,
+    AppId, AppRecord, Contradiction, IdentityProof, InstallSource, InstalledFor, InstalledWhen,
+    PlanState, RootKind, Scope,
 };
 use spidercleaner_engine::DataPlace;
 use spidercleaner_platform::{CommandError, Elevation, QueryError};
@@ -716,30 +716,43 @@ fn applications_and_removals_have_the_shapes_of_the_contract() {
             publisher: publisher.map(String::from),
             blockers,
             installed_for: None,
+            installed: None,
         };
+    let installed = |record: AppRecord, installed| AppRecord {
+        installed,
+        ..record
+    };
     let apps = AppsView {
         generation: 3,
         taken_at_ms: T,
         complete: true,
         sample: true,
         apps: vec![
-            record(
-                notes(),
-                "Lumavane Notes",
-                Some("4.2.1"),
-                Some("Lumavane Labs"),
-                vec![],
-            ),
-            record(
-                key(
-                    InstallSource::PkgReceipt,
-                    Scope::Machine,
-                    "com.example.ironbriar.shield",
+            // A calendar day, as Windows records it.
+            installed(
+                record(
+                    notes(),
+                    "Lumavane Notes",
+                    Some("4.2.1"),
+                    Some("Lumavane Labs"),
+                    vec![],
                 ),
-                "Ironbriar Shield",
-                Some("11.4"),
-                Some("Ironbriar Security"),
-                vec![BlockReason::SecurityProduct, BlockReason::NeedsAdmin],
+                InstalledWhen::day(2026, 3, 12),
+            ),
+            // An instant, as macOS and dpkg give it.
+            installed(
+                record(
+                    key(
+                        InstallSource::PkgReceipt,
+                        Scope::Machine,
+                        "com.example.ironbriar.shield",
+                    ),
+                    "Ironbriar Shield",
+                    Some("11.4"),
+                    Some("Ironbriar Security"),
+                    vec![BlockReason::SecurityProduct, BlockReason::NeedsAdmin],
+                ),
+                InstalledWhen::at_ms(1_754_300_000_000),
             ),
             record(
                 key(
@@ -759,6 +772,7 @@ fn applications_and_removals_have_the_shapes_of_the_contract() {
     // has the first for all users, the second for this user, the third for neither.
     let product = |id: &str, name: &str, blockers, installed_for| AppRecord {
         installed_for,
+        installed: None,
         ..record(
             key(InstallSource::Msi, Scope::Machine, id),
             name,

@@ -22,6 +22,7 @@ import {
 } from '../ipc'
 import type {
   AboutInfo,
+  InstalledWhen,
   AccessGap,
   ActionResult,
   ActionsResult,
@@ -185,7 +186,9 @@ const OWN_IDS = new Set(
  * `app_size` and `app_data` for it (`contract/sizes.json`, which a test of the Rust side writes from the
  * sample system). The stand-ins for a real system have their own (`sample.ts`).
  */
-const SAMPLE_SIZES = (sizesCase as unknown as Record<Platform, Record<string, { size: AppSizeView; data: AppDataView } | undefined>>).macos
+const SAMPLE_SIZES = (
+  sizesCase as unknown as Record<Platform, Record<string, { size: AppSizeView; data: AppDataView; installed: InstalledWhen | null } | undefined>>
+).macos
 const SIZE_NOT_KNOWN: AppSizeView = { bytes: null, complete: true }
 const noData = (state: AppDataView['state']): AppDataView => ({ state, places: [], totalBytes: 0, complete: true })
 
@@ -203,8 +206,8 @@ const sameKey = (a: AppKey, b: AppKey) => a.source === b.source && a.scope === b
 
 /** An application as the list shows it: without what only the backend knows about it. */
 function entryOf(app: SampleApp): AppEntry {
-  const { key, name, version, publisher, blockers, installedFor } = app
-  return { key, name, version, publisher, blockers, installedFor }
+  const { key, name, version, publisher, blockers, installedFor, installed } = app
+  return { key, name, version, publisher, blockers, installedFor, installed }
 }
 
 /** One identifier in place of the template's, also where the template writes it with a capital letter. */
@@ -274,7 +277,8 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
       ? given.map((app) => ({ behaviour: 'succeeds' as Behaviour, ...copy<AppEntry>(app) }))
       : system
         ? systemApps(system)
-        : sampleApps()
+        : // The days are the ones the Rust side names for its sample system (`contract/sizes.json`).
+          sampleApps().map((app) => ({ ...app, installed: SAMPLE_SIZES[app.key.id]?.installed ?? null }))
     if (options.fails) for (const app of apps) if (app.key.id === options.fails) app.behaviour = 'fails'
     removals = []
     recovery = []
@@ -998,6 +1002,7 @@ export function createMockBackend(options: MockOptions = {}): MockBackend {
         publisher: null,
         blockers: [],
         installedFor: null,
+        installed: null,
         behaviour: 'succeeds',
       }
       return keep('cleanup', actions, subject)

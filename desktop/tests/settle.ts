@@ -22,6 +22,9 @@ import { act, configure, getConfig } from '@testing-library/react'
 const { asyncWrapper } = getConfig()
 
 configure({
+  // A text search never finds the entry of a menu (`<option>`): the Show menu of the list has entries with
+  // the words of a row ("Can be uninstalled", "Listed only"). A test that means a menu asks for it by role.
+  defaultIgnore: 'script, style, option',
   asyncWrapper: async (wait) => {
     await act(async () => {})
     return asyncWrapper(wait)

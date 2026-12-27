@@ -1474,6 +1474,17 @@ does update: that is how it gets one.
   slot itself for the install and keeps it until the process ends (`Slot::Restarting`), so no plan, run or
   reset can start while the app is being replaced. That state does not keep the app open: the exit of the
   restart goes through. A failed install frees the slot.
+- **One icon in the Dock (macOS, after 0.2.0).** `PluginBackend::restart` does not use Tauri's
+  `request_restart()` on a Mac: that starts the new copy while the old one still runs, and the Dock then shows
+  a second icon beside the kept one (seen on the owner's Mac on 2026-12-27, the first update on macOS).
+  `relaunch.rs`: `bundle_of(current_exe)` finds the `.app` folder, `start_after(pid, open_command(bundle))`
+  starts `/bin/sh` in a process group of its own with a fixed script. The script gets the process number and
+  `/usr/bin/open <bundle>` as arguments, waits at most 30 seconds for the process to end, then runs the
+  command, up to ten times when it fails. Then the app asks for `exit(0)`, which the event loop does not
+  refuse in `Slot::Restarting`. If the program is not in an `.app` folder or the shell does not start, it
+  falls back to `request_restart()`. Windows and Linux use `request_restart()` as before. Tests: the helper
+  on macOS and Linux (`relaunch::tests`). Not seen: a real update with it. The version that restarts is the
+  old one, so it shows from the update after the first fixed version.
 - The text of the release notes in `latest.json` is not shown. It is remote content. "What's new" shows the
   changelog that is bundled with the installed version.
 - In `unsupported` Settings says "Updates are off in a development build." once, as the detail of the switch,
@@ -1570,7 +1581,7 @@ Every screen has these states. Each has an icon, a heading and one or two senten
 - Header: the title, the count, Refresh. If `complete` is false: "The list may be incomplete. A part of the
   system could not be read."
 - Search over name, publisher and identifier. A filter by source: "All sources" and the sources that are in
-  the list.
+  the list. A filter "Show" (all, can be uninstalled, listed only) and a Sort menu: 13.29.
 - A table: Name with the publisher below it, Version, Source (with "All users" for the machine scope, or what
   `installedFor` says where it is set: nothing more for "This user", "Not this user" for the other: 13.18), Status.
   Status is empty or the first blocker as icon and text: "Running", "Needs administrator rights", "Security
@@ -1774,8 +1785,8 @@ added to `build.rs` and `capabilities/main.json` (the tests fail otherwise).
   "Light" also when the system is dark. "System" hands it back to the system.
 - **The name on About** is the constant `about::APP_NAME`, not the package name, so a development run does not say
   "SpiderCleaner Dev" there. The Mac menu of a development run does.
-- **The list of applications is sorted by name** in the window. The engine's order is the order of the system's
-  records. The filter keeps the sources in that order.
+- **The list of applications is sorted in the window**, by name at the start (13.29). The engine's order is the
+  order of the system's records. The filter keeps the sources in that order.
 - **A path on the screen** breaks after a slash. One name that is too long for a line breaks after a dot
   (`PathText`). The whole path is still one piece of text for a screen reader and for copying.
 - **After a "no" in the dialog** the focus goes to the button that opened it, or to the new button with the same
@@ -3712,7 +3723,8 @@ kept: this section is his report, not a measured run.
 - The refusal for a missing App Management permission, with its explanation and "Open Settings". macOS
   refused nothing in this test. The error number (513) is still from documentation.
 - Full Disk Access and the system's own question in front of `~/Library/Containers`: nothing was reported.
-- An update on macOS. That needs a second release.
+- An update on macOS. That needs a second release. (Seen on 2026-12-27, 0.1.0 to 0.2.0 on the owner's Mac,
+  with a second Dock icon after the restart: see the update section, "One icon in the Dock".)
 - A full disk on macOS, and VoiceOver.
 
 **What this is worth.** One Mac, one person, one version of macOS, the applications he chose. It shows that the
@@ -4182,3 +4194,36 @@ numbers in `src/mock/sample.ts`. The shapes are also in `contract/apps.json`, `c
 - Whether macOS asks for access when only the names in `~/Library/Containers` are listed.
 - How accurate the sizes are that installers record.
 - A real web view at 200 percent.
+
+### 13.29 Sort, the Show filter and the install date, as built (2026-12-27, in no release so far)
+
+The owner chose design B with the install date: column heads that sort, a Sort menu, the date in the details.
+
+**The date.** `AppRecord.installed: Option<InstalledWhen>` (`core/src/app.rs`). `InstalledWhen::Day { year, month,
+day }` is a calendar day without a zone, `InstalledWhen::At { ms }` an instant. The constructors answer `None`
+outside 1980 to 2199. It is read with the list, takes no permit and decides nothing: no offer, blocker or plan
+reads it.
+
+| System | Where it comes from | Not known |
+|---|---|---|
+| macOS | `MacSystem::added_ms`: `NSURL resourceValuesForKeys` with the key `NSURLAddedToDirectoryDateKey`, named by its text (reading the constant is not a safe call). Asked once per shown row after the copies were folded. | The system names none. |
+| Windows | `RawEntry.install_date`: the entry's `InstallDate` text, only as eight digits `YYYYMMDD` of a day that exists. | No value, another form, MSIX. |
+| Linux | One more question to dpkg-query: `-W -f '${binary:Package}\t${db-fsys:Last-Modified}\n'` (dpkg 1.19.3 and later), read leniently. | dpkg fails or prints nothing for the field (the list stays as complete as before), Flatpak, snap. |
+| Sample | Made-up days in `fixture/sample.rs` (`INSTALLED_ON`), one sample without. `contract/sizes.json` carries them to the stand-in of the window. | |
+
+**The window.** `src/sortApps.ts` holds the six orders and the rule: not known at the end in both directions,
+equal ones by name, "more than" as its number. `useAppSizes` (`AppSize.tsx`) asks for the sizes of the shown
+rows while the list is sorted by size and draws again when one arrives; the count line then says "Measuring
+sizes: 3 of 8". The order is kept per backend in memory (`keptOrder`), never stored. The heads of Name and
+Size are buttons inside the `th`, which carries `aria-sort`. A calendar day is shown as that day; an instant
+as its day in this computer's time (`formatInstalled`).
+
+**Tests.** `core` (days and instants at the limits), each adapter's logic (a date, no date, a bad date, and
+that a date changes nothing else), `tests/sort.test.tsx` (the rule and the window), the contract cases in
+`apps.json` (one day, one instant, one null), `window-measure.mjs` (it found the head buttons 22 points high;
+they are 24 now).
+
+**Not tested yet.** The read on a real macOS (it compiles only in a release build for macOS; the hosted runner
+runs it with the next push). The registry read on a real Windows and the dpkg question on the three
+distributions: see the changelog entry for what was run.
+

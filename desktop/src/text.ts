@@ -318,6 +318,21 @@ export const t = {
     searchLabel: 'Search by name, publisher or identifier',
     sourceFilter: 'Source',
     allSources: 'All sources',
+    show: { label: 'Show', all: 'All applications', offered: 'Can be uninstalled', listed: 'Listed only' },
+    sort: {
+      label: 'Sort',
+      by: (column: string) => `Sort by ${String(column).toLowerCase()}`,
+      order: {
+        'name-up': 'Name, A to Z',
+        'name-down': 'Name, Z to A',
+        'size-down': 'Size, largest first',
+        'size-up': 'Size, smallest first',
+        'installed-down': 'Installed, newest first',
+        'installed-up': 'Installed, oldest first',
+      } as Record<string, string>,
+    },
+    // Shown beside the count while the list is sorted by size and not every size is there yet.
+    measuring: (done: number, all: number) => `Measuring sizes: ${done} of ${all}`,
     col: { name: 'Name', version: 'Version', source: 'Source', size: 'Size', status: 'Status' },
     tableLabel: 'Installed applications',
     canUninstall: 'Can be uninstalled',
@@ -333,6 +348,8 @@ export const t = {
       scope: 'Installed for',
       location: 'Location',
       size: 'Size',
+      // No system keeps a clean install date: an update often sets it anew. So the label says both.
+      installed: 'Installed or updated',
       // What the application keeps on this computer under its exact identifier. Shown, never chosen here.
       data: {
         heading: 'Data it keeps',

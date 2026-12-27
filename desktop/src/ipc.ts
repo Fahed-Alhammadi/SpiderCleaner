@@ -481,7 +481,18 @@ export interface AppEntry {
   blockers: BlockReason[]
   /** Null: installed for whom `key.scope` says. Set where the system's own records name another owner. */
   installedFor: InstalledFor | null
+  /**
+   * When the system's records say the application was installed or last replaced by an update. Null: not
+   * known. For showing and for the order of the list only.
+   */
+  installed: InstalledWhen | null
 }
+
+/**
+ * A day without a time or a zone (what Windows records), or an instant in milliseconds since 1970 (macOS,
+ * dpkg). The window shows both as a day in this computer's time.
+ */
+export type InstalledWhen = { kind: 'day'; year: number; month: number; day: number } | { kind: 'at'; ms: number }
 
 export interface AppsView {
   generation: number

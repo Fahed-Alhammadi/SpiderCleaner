@@ -214,7 +214,8 @@ again.
 From version 0.1.0 on the address on GitHub answers. The first real update was watched on 2026-12-26: the
 released 0.1.0 updated itself to 0.2.0 on Windows and on Linux (`.deb`, AppImage). Before that it was tried with trial
 builds on Linux (`.deb`, AppImage) and on Windows (NSIS): 0.1.0 updated itself to 0.1.1, with a throwaway key
-and a feed on the test machine (`../docs/releasing.md`, "What was tried"). Not seen: an update on macOS, and the
-system's password prompt for the `.deb` update. `../scripts/tauri-update-key.mjs` turns the
+and a feed on the test machine (`../docs/releasing.md`, "What was tried"). Not seen: the
+system's password prompt for the `.deb` update, and on macOS a restart after an update that leaves one icon in
+the Dock (the first update on a Mac, on 2026-12-27, left two; `src-tauri/src/relaunch.rs` is the correction). `../scripts/tauri-update-key.mjs` turns the
 project's update key into the form Tauri's signer takes, and refuses a key that does not match the public key in
 `tauri.conf.json`.

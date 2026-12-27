@@ -336,6 +336,7 @@ fn entry(hive: Hive, name: &str, display: &str) -> RawEntry {
         other_paths: Vec::new(),
         display_icon: None,
         estimated_size_kib: None,
+        install_date: None,
     }
 }
 
@@ -2842,6 +2843,7 @@ mod sizes {
     fn notes_with(kib: Option<u32>) -> RawEntry {
         RawEntry {
             estimated_size_kib: kib,
+            install_date: None,
             ..notes()
         }
     }
@@ -2946,6 +2948,7 @@ mod sizes {
             windows_installer: true,
             uninstall_string: Some(format!("MsiExec.exe /X{CODE}")),
             estimated_size_kib: Some(51_200),
+            install_date: None,
             ..entry(Hive::LocalMachine64, CODE, "Example Product")
         }]);
         w.adapter.inventory().unwrap();
@@ -2997,6 +3000,7 @@ mod sizes {
         let both = |hive, kib| RawEntry {
             windows_installer: true,
             estimated_size_kib: Some(kib),
+            install_date: None,
             ..entry(hive, CODE, "Example Suite")
         };
         let w = world(vec![
@@ -3022,5 +3026,45 @@ mod sizes {
         w.adapter.size(&notes_key()).unwrap();
         assert!(w.launches().is_empty());
         assert_eq!(w.slept(), 0);
+    }
+}
+
+/// The install date of an entry, for showing only.
+mod install_dates {
+    use super::*;
+    use spidercleaner_core::InstalledWhen;
+
+    fn installed(written: Option<&str>) -> Option<InstalledWhen> {
+        let w = world(vec![RawEntry {
+            install_date: written.map(str::to_owned),
+            ..notes()
+        }]);
+        let inventory = w.adapter.inventory().unwrap();
+        let record = inventory.find(&notes_key()).unwrap();
+        // The date decides nothing: the entry is offered with or without one.
+        assert!(record.blockers.is_empty(), "{written:?}");
+        record.installed
+    }
+
+    #[test]
+    fn eight_digits_are_a_day() {
+        assert_eq!(installed(Some("20260312")), InstalledWhen::day(2026, 3, 12));
+        assert!(installed(Some("20260312")).is_some());
+    }
+
+    #[test]
+    fn anything_else_is_not_known() {
+        for written in [
+            None,
+            Some(""),
+            Some("2026-03-12"),
+            Some("12/03/2026"),
+            Some("20260230"),
+            Some("00000000"),
+            Some(" 20260312"),
+            Some("1798100000"),
+        ] {
+            assert_eq!(installed(written), None, "{written:?}");
+        }
     }
 }

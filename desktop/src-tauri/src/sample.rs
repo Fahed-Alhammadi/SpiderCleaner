@@ -556,7 +556,7 @@ mod tests {
                 // One identifier, one row: the stand-in looks both up by it.
                 let before = by_id.insert(
                     app.key.id.to_string(),
-                    serde_json::json!({ "size": size, "data": data }),
+                    serde_json::json!({ "size": size, "data": data, "installed": app.installed }),
                 );
                 assert!(before.is_none(), "{platform:?}: {} twice", app.key.id);
             }
@@ -609,6 +609,23 @@ mod tests {
         ] {
             let apps = actual[platform].as_object().unwrap();
             assert!(apps.len() >= 12, "{platform}");
+            // Made-up days of installing: most have one, at least one has none, and the day
+            // is the same on every system.
+            let dated = apps
+                .values()
+                .filter(|app| app["installed"]["kind"] == "day")
+                .count();
+            assert!(dated >= 10 && dated < apps.len(), "{platform}: {dated}");
+            assert!(
+                apps.values()
+                    .all(|app| { app["installed"].is_null() || app["installed"]["kind"] == "day" }),
+                "{platform}"
+            );
+            assert!(
+                apps.values().any(|app| app["installed"]
+                    == serde_json::json!({"kind": "day", "year": 2026, "month": 3, "day": 12})),
+                "{platform}"
+            );
             // One without a size, one that is "more than", a whole size for every other.
             let none: Vec<&String> = apps
                 .iter()

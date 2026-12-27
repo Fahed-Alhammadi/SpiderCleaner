@@ -5,7 +5,7 @@
 use super::*;
 use crate::info::tests::{binary, xml};
 use crate::ports::{AppFolder, RunningApp};
-use spidercleaner_core::{AppId, BuildSafety, DEV_IDENTIFIER, InstallSource, Scope};
+use spidercleaner_core::{AppId, BuildSafety, DEV_IDENTIFIER, InstallSource, InstalledWhen, Scope};
 use spidercleaner_platform::QueryError;
 use spidercleaner_platform::scripted::TestClock;
 use std::os::unix::fs::MetadataExt as _;
@@ -43,6 +43,8 @@ struct FakeSystem {
     /// The picture the made-up system has for every bundle, by the size that is asked for.
     icons: Mutex<HashMap<u32, Picture>>,
     icon_questions: Mutex<Vec<(BundlePlace, u32)>>,
+    /// When the made-up system says a bundle was put into its folder, by file name.
+    added: Mutex<HashMap<String, u64>>,
     system_apps: PathBuf,
     user_apps: PathBuf,
     trash_dir: PathBuf,
@@ -87,6 +89,11 @@ impl MacSystem for FakeSystem {
             .unwrap()
             .push(bundle_id.to_owned());
         self.registered.lock().unwrap().clone()
+    }
+
+    fn added_ms(&self, place: &BundlePlace) -> Option<u64> {
+        let name = place.path.file_name()?;
+        self.added.lock().unwrap().get(name).copied()
     }
 
     fn icon_rgba(&self, place: &BundlePlace, pixels: u32) -> Option<(u32, u32, Vec<u8>)> {
@@ -180,6 +187,7 @@ impl World {
             registered: Mutex::new(Ok(Vec::new())),
             register_questions: Mutex::new(Vec::new()),
             icons: Mutex::new(HashMap::new()),
+            added: Mutex::new(HashMap::new()),
             icon_questions: Mutex::new(Vec::new()),
             system_apps: tmp.path().join("Applications"),
             user_apps: tmp.path().join("UserApplications"),
@@ -290,6 +298,7 @@ fn clean_record(key: &AppKey) -> AppRecord {
         publisher: None,
         blockers: Vec::new(),
         installed_for: None,
+        installed: None,
     }
 }
 
@@ -2032,4 +2041,32 @@ fn a_size_is_read_while_the_adapter_answers_other_questions() {
             });
         }
     });
+}
+
+/// The day the system names for a bundle is carried into its record, for showing only.
+#[test]
+fn the_day_a_bundle_was_added_is_in_its_record_or_not_known() {
+    let world = World::new();
+    world.bundle(AppFolder::User, "Example Notes.app", "com.example.notes");
+    world.bundle(AppFolder::User, "Example Mail.app", "com.example.mail");
+    world.bundle(AppFolder::User, "Example Old.app", "com.example.old");
+    {
+        let mut added = world.fake.added.lock().unwrap();
+        added.insert("Example Notes.app".to_owned(), 1_798_100_000_000);
+        // Before 1980: no date.
+        added.insert("Example Old.app".to_owned(), 5);
+    }
+    let inventory = world.adapter.inventory().unwrap();
+    let installed = |id: &str| inventory.find(&user_key(id)).unwrap().installed;
+    assert_eq!(
+        installed("com.example.notes"),
+        InstalledWhen::at_ms(1_798_100_000_000)
+    );
+    assert!(installed("com.example.notes").is_some());
+    assert_eq!(installed("com.example.mail"), None);
+    assert_eq!(installed("com.example.old"), None);
+    // A date changes nothing else about the row: all three are offered alike.
+    for id in ["com.example.notes", "com.example.mail", "com.example.old"] {
+        assert!(inventory.find(&user_key(id)).unwrap().blockers.is_empty());
+    }
 }

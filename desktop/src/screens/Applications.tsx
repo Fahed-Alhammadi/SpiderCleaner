@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
   CircleAlert,
   CircleCheck,
   Copy,
@@ -15,9 +17,10 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { AppIcon, refreshIcons } from '../AppIcon'
-import { AppSizeCell, AppSizeFact, refreshSizes, sizeText } from '../AppSize'
+import { AppSizeCell, AppSizeFact, refreshSizes, sizeText, useAppSizes } from '../AppSize'
 import { blockedReason, failureText, toFailure, useLoad, useRunner, type Core, type Failure } from '../core'
-import { formatBytes } from '../format'
+import { formatBytes, formatInstalled } from '../format'
+import { SORT_ORDERS, afterClick, keepOrder, keptOrder, orderId, orderOf, sortApps, type SortKey, type SortOrder } from '../sortApps'
 import {
   ACCESS_GAPS,
   type AccessGap,
@@ -88,6 +91,41 @@ function sourceText(app: AppEntry): string {
   return own ? t.source[app.key.source] : `${t.source[app.key.source]}, ${installedForText(app)}`
 }
 
+/** What the list shows: everything, only what can be uninstalled, or only what is listed and no more. */
+type Show = 'all' | 'offered' | 'listed'
+const SHOWS: readonly Show[] = ['all', 'offered', 'listed']
+
+/** The head of a column the list can be sorted by. An arrow names the order while it is sorted by this one. */
+function SortHead({
+  label,
+  column,
+  order,
+  onSort,
+}: {
+  label: string
+  column: SortKey
+  order: SortOrder
+  onSort: (order: SortOrder) => void
+}) {
+  const on = order.key === column
+  const Arrow = order.descending ? ArrowDown : ArrowUp
+  return (
+    <button
+      type="button"
+      className={`sort-head${on ? ' sort-on' : ''}`}
+      title={t.apps.sort.by(label)}
+      onClick={() => onSort(afterClick(order, column))}
+    >
+      {label}
+      {on && <Arrow size={14} strokeWidth={2} aria-hidden="true" />}
+    </button>
+  )
+}
+
+/** For `aria-sort` of a column head. */
+const sortSaid = (order: SortOrder, column: SortKey) =>
+  order.key !== column ? 'none' : order.descending ? 'descending' : 'ascending'
+
 export function Applications({
   core,
   tick,
@@ -101,6 +139,13 @@ export function Applications({
   const { data, failure, loading, reload } = useLoad(() => ipc.listApps(), tick)
   const [query, setQuery] = useState('')
   const [source, setSource] = useState<InstallSource | 'all'>('all')
+  const [show, setShow] = useState<Show>('all')
+  // The order holds while the window lives, also when another page was open in between. It is not stored.
+  const [order, setOrderNow] = useState<SortOrder>(() => keptOrder(ipc))
+  const setOrder = (next: SortOrder) => {
+    keepOrder(ipc, next)
+    setOrderNow(next)
+  }
   const [openKey, setOpenKey] = useState<string | null>(null)
   const runner = useRunner(core)
   // The application of the plan that waits or has ended. It may be gone from the list by then.
@@ -129,17 +174,29 @@ export function Applications({
   )
   // The sources keep the order in which the system's records name them.
   const sources = useMemo(() => [...new Set((data?.apps ?? []).map((app) => app.key.source))], [data])
-  const shown = useMemo(() => {
+  const matching = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase()
     return apps.filter(
       (app) =>
         (source === 'all' || app.key.source === source) &&
+        (show === 'all' || (show === 'offered') === (app.blockers.length === 0)) &&
         (needle === '' ||
           app.name.toLocaleLowerCase().includes(needle) ||
           (app.publisher ?? '').toLocaleLowerCase().includes(needle) ||
           app.key.id.toLocaleLowerCase().includes(needle)),
     )
-  }, [apps, query, source])
+  }, [apps, query, source, show])
+  // The sizes arrive one by one after the list. Sorted by size, an application takes its place when its
+  // size is there, and one whose size is not there yet, or is not known, stands at the end.
+  const bySize = order.key === 'size'
+  const matchingKeys = useMemo(() => matching.map((app) => app.key), [matching])
+  const [sizeOf, sizesArrived] = useAppSizes(matchingKeys, bySize)
+  const shown = useMemo(
+    () => sortApps(matching, order, (app) => sizeOf(app.key)),
+    // `sizesArrived` stands for what `sizeOf` would answer now.
+    [matching, order, sizesArrived],
+  )
+  const measured = bySize ? matching.filter((app) => sizeOf(app.key) !== undefined).length : matching.length
   // A list that was read anew may hold an application that had no icon before, or one that was replaced and
   // has another picture now: the listed ones are asked again. A picture stays until its new answer is there.
   // The sizes too: Rust has forgotten them with the new list. A number stays until its new answer is there.
@@ -249,6 +306,7 @@ export function Applications({
   const clearFilters = () => {
     setQuery('')
     setSource('all')
+    setShow('all')
     searchRef.current?.focus()
   }
 
@@ -261,6 +319,7 @@ export function Applications({
             {data && (
               <p className="page-count">
                 {shown.length === apps.length ? t.apps.count(apps.length) : t.apps.countOf(shown.length, apps.length)}
+                {measured < matching.length && <span className="page-count-note">{t.apps.measuring(measured, matching.length)}</span>}
               </p>
             )}
           </div>
@@ -300,6 +359,26 @@ export function Applications({
                 ))}
               </select>
             </label>
+            <label className="select">
+              <span className="visually-hidden">{t.apps.show.label}</span>
+              <select data-show value={show} onChange={(event) => setShow(SHOWS.find((s) => s === event.target.value) ?? 'all')}>
+                {SHOWS.map((s) => (
+                  <option key={s} value={s}>
+                    {t.apps.show[s]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="select">
+              <span className="visually-hidden">{t.apps.sort.label}</span>
+              <select data-sort value={orderId(order)} onChange={(event) => setOrder(orderOf(event.target.value))}>
+                {SORT_ORDERS.map((o) => (
+                  <option key={orderId(o)} value={orderId(o)}>
+                    {t.apps.sort.order[orderId(o)]}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
         )}
 
@@ -323,15 +402,17 @@ export function Applications({
             <table className="table" aria-label={t.apps.tableLabel}>
               <thead>
                 <tr>
-                  <th scope="col">{t.apps.col.name}</th>
+                  <th scope="col" aria-sort={sortSaid(order, 'name')}>
+                    <SortHead label={t.apps.col.name} column="name" order={order} onSort={setOrder} />
+                  </th>
                   <th scope="col" className="col-version">
                     {t.apps.col.version}
                   </th>
                   <th scope="col" className="col-source">
                     {t.apps.col.source}
                   </th>
-                  <th scope="col" className="col-size col-size-app">
-                    {t.apps.col.size}
+                  <th scope="col" className="col-size col-size-app" aria-sort={sortSaid(order, 'size')}>
+                    <SortHead label={t.apps.col.size} column="size" order={order} onSort={setOrder} />
                   </th>
                   <th scope="col" className="col-status">
                     {t.apps.col.status}
@@ -555,6 +636,10 @@ function Detail({
           <dd className="num fact-size">
             <AppSizeFact app={app.key} />
           </dd>
+        </div>
+        <div>
+          <dt>{t.apps.detail.installed}</dt>
+          <dd className="num">{formatInstalled(app.installed) ?? t.size.notKnown}</dd>
         </div>
         {keeps && keeps.places.length > 0 && (
           <div>

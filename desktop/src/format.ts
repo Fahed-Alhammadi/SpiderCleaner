@@ -1,4 +1,5 @@
 /** Sizes and dates as text, in the system's language. */
+import type { InstalledWhen } from './ipc'
 
 const UNITS = ['kB', 'MB', 'GB', 'TB', 'PB'] as const
 
@@ -34,6 +35,18 @@ export function formatDateTime(ms: number): string {
 
 export function formatDate(ms: number): string {
   return dateOnly.format(new Date(ms))
+}
+
+/** A calendar day as text, whatever the time zone: the day itself is what was recorded. */
+export function formatDay(year: number, month: number, day: number): string {
+  return dateOnly.format(new Date(year, month - 1, day))
+}
+
+/** The day an application was installed or last updated, as text. Null: not known. */
+export function formatInstalled(when: InstalledWhen | null | undefined): string | null {
+  if (!when) return null
+  if (when.kind === 'day') return formatDay(when.year, when.month, when.day)
+  return when.kind === 'at' && Number.isFinite(when.ms) ? formatDate(when.ms) : null
 }
 
 /** For `<time dateTime>`. */

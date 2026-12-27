@@ -59,7 +59,7 @@ function app(
   behaviour: Behaviour = 'succeeds',
   blockers: BlockReason[] = [],
 ): SampleApp {
-  return { key: { source, scope, id }, name, version, publisher, blockers, installedFor: null, behaviour }
+  return { key: { source, scope, id }, name, version, publisher, blockers, installedFor: null, installed: null, behaviour }
 }
 
 export function sampleApps(): SampleApp[] {
@@ -144,6 +144,7 @@ function real(
     // The blockers of the record follow from the reasons, as on the Rust side.
     blockers: [...new Set(readOnly.map(blockerOf))],
     installedFor,
+    installed: null,
     behaviour,
     readOnly,
     method: Array.isArray(offer) ? undefined : offer,
@@ -169,6 +170,42 @@ function keeping(app: SampleApp, places: [displayPath: string, bytes: number | n
  * reason it knows. The names are invented, as everywhere in this file.
  */
 export function systemApps(platform: Platform): SampleApp[] {
+  return listedOn(platform).map((app) => dated(platform, app))
+}
+
+/** Made-up days on which the stand-in applications were installed or last updated, by name. */
+const INSTALLED_ON: Record<string, [year: number, month: number, day: number]> = {
+  'Lumavane Notes': [2026, 3, 12],
+  'Brightmere Calendar': [2025, 1, 15],
+  'Tidewick Mail': [2025, 8, 4],
+  'Saffrowell Chat': [2026, 12, 19],
+  'Pixelgrove Paint': [2026, 6, 2],
+  'Maplewick Print Driver': [2026, 9, 27],
+  'Maplewick Files': [2026, 9, 27],
+  'Fennick Terminal': [2025, 12, 1],
+  'Ironbriar Shield': [2023, 10, 9],
+  'Ironbriar Firewall': [2023, 10, 9],
+  'Quillmoor Writer': [2026, 11, 30],
+  'Havenreef Sync': [2024, 5, 21],
+  'Cindervale Player': [2026, 2, 28],
+  SpiderCleaner: [2026, 12, 26],
+}
+
+/**
+ * With the date its system would name, as the adapters do: macOS and dpkg give an instant (noon in UTC here,
+ * so the day reads the same in most time zones), Windows a calendar day. A Flatpak and a snap have none, and
+ * neither has a Windows entry whose installer recorded no size: such an installer records no date here.
+ */
+function dated(platform: Platform, app: SampleApp): SampleApp {
+  const on = INSTALLED_ON[app.name]
+  if (!on) return app
+  const [year, month, day] = on
+  if (platform === 'windows') return app.size ? { ...app, installed: { kind: 'day', year, month, day } } : app
+  if (platform === 'linux' && app.key.source !== 'deb') return app
+  return { ...app, installed: { kind: 'at', ms: Date.UTC(year, month - 1, day, 12) } }
+}
+
+function listedOn(platform: Platform): SampleApp[] {
   if (platform === 'macos') {
     const at = (name: string) => `/Applications/${name}.app`
     const kept = (id: string, ...places: [place: string, bytes: number | null][]) =>

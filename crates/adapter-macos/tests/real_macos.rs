@@ -60,6 +60,28 @@ fn only_a_release_build_with_the_released_identifier_gets_this_far() {
     ));
 }
 
+/// The date of something that was put on this machine a moment ago: an instant of the last day,
+/// and not later than now (a minute is allowed for a clock that is read twice).
+fn assert_installed_just_now(installed: Option<spidercleaner_core::InstalledWhen>, what: &str) {
+    let Some(spidercleaner_core::InstalledWhen::At { ms }) = installed else {
+        panic!("{what}: no instant: {installed:?}");
+    };
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis();
+    let ms = u128::from(ms);
+    assert!(ms <= now + 60_000, "{what}: {ms} is after now, {now}");
+    assert!(
+        now - ms.min(now) < 86_400_000,
+        "{what}: {ms} is older than a day"
+    );
+    println!(
+        "{what}: put there {} s ago, as the system says",
+        (now - ms.min(now)) / 1000
+    );
+}
+
 #[test]
 fn a_dummy_application_of_the_user_goes_to_the_trash() {
     if !allowed("the move to the Trash in ~/Applications") {
@@ -92,6 +114,8 @@ fn a_dummy_application_of_the_user_goes_to_the_trash() {
     println!("second reading {} ms", started.elapsed().as_millis());
     assert_eq!(again.apps, before.apps);
     let record = before.find(&key).expect("the dummy is listed");
+    // The day the system says the bundle was put into the folder: just now.
+    assert_installed_just_now(record.installed, "the dummy bundle");
     assert_eq!(record.name, "Example");
     assert_eq!(record.version.as_deref(), Some("1.0"));
     // No blocker: this also says that the real `pkgutil` answered "no package" in a form the

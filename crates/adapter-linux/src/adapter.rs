@@ -26,8 +26,9 @@ use crate::icons;
 use crate::parse::{self, DpkgRow, FlatpakRow};
 use crate::ports::LinuxPorts;
 use spidercleaner_core::{
-    AppId, AppKey, AppRecord, BlockReason, CancelToken, Clock, InstallSource, Inventory,
-    MutationPermit, NativeOutcome, PLAN_TTL_MS, PermitScope, Platform, Preflight, RelPath, Scope,
+    AppId, AppKey, AppRecord, BlockReason, CancelToken, Clock, InstallSource, InstalledWhen,
+    Inventory, MutationPermit, NativeOutcome, PLAN_TTL_MS, PermitScope, Platform, Preflight,
+    RelPath, Scope,
 };
 use spidercleaner_fsops::{FsError, FsRoot, RootMode};
 use spidercleaner_platform::deny::{SELF_RULES, denied};
@@ -356,6 +357,11 @@ impl LinuxAdapter {
             }
         }
 
+        let dates = if names.is_empty() {
+            HashMap::new()
+        } else {
+            self.package_dates()
+        };
         for (package, (name, desktop_file, icon)) in names {
             let row = &rows[package];
             let Ok(id) = AppId::new(package) else {
@@ -395,6 +401,7 @@ impl LinuxAdapter {
                     publisher: row.maintainer.clone(),
                     blockers: blockers(&shown),
                     installed_for: None,
+                    installed: dates.get(package).copied(),
                 },
                 reasons,
                 kind: Kind::Deb {
@@ -487,6 +494,7 @@ impl LinuxAdapter {
                     publisher: None,
                     blockers: blockers(&reasons),
                     installed_for: None,
+                    installed: None,
                 },
                 reasons,
                 kind: Kind::Flatpak {
@@ -532,6 +540,7 @@ impl LinuxAdapter {
                     publisher: row.publisher,
                     blockers: blockers(&reasons),
                     installed_for: None,
+                    installed: None,
                 },
                 reasons,
                 kind: Kind::Snap,
@@ -656,6 +665,23 @@ impl LinuxAdapter {
             "--remove"
         };
         CommandSpec::new(&self.ports.tools.pkexec, [dpkg.as_str(), verb, package]).timeout_ms(None)
+    }
+
+    /// When dpkg last wrote the files of each package: the install or the last update. For
+    /// showing only. A dpkg that cannot be asked, fails or answers too much gives no dates, and
+    /// the list is as complete as without them.
+    fn package_dates(&self) -> HashMap<String, InstalledWhen> {
+        let asked = self.ask(&CommandSpec::new(
+            &self.ports.tools.dpkg_query,
+            ["-W", "-f", parse::DPKG_DATES_FORMAT],
+        ));
+        match asked {
+            Ok(answer) if answer.succeeded() => parse::dpkg_dates(&answer.stdout_text())
+                .into_iter()
+                .filter_map(|(package, ms)| Some((package, InstalledWhen::at_ms(ms)?)))
+                .collect(),
+            _ => HashMap::new(),
+        }
     }
 
     /// The names of every package that is on the system now.

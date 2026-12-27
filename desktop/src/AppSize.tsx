@@ -152,6 +152,34 @@ export function useAppSize(app: AppKey): AppSizeView | undefined {
   return shown
 }
 
+/**
+ * The sizes of several applications at once, for putting the list in order by size. While `wanted`, every
+ * one of them is asked for (in turn, as above) and the caller is drawn again when an answer arrives. The
+ * first value answers with what is known of one size now; the second counts the answers, so a list that
+ * was sorted can tell that it must be sorted again.
+ */
+export function useAppSizes(apps: readonly AppKey[], wanted: boolean): [(app: AppKey) => AppSizeView | undefined, number] {
+  const loader = useContext(SizeSource)
+  const [arrived, setArrived] = useState(0)
+  const keys = apps.map(keyOf).join('\n')
+
+  useEffect(() => {
+    if (!loader || !wanted) return
+    const draw = () => setArrived((count) => count + 1)
+    const all = apps.map((app) => keptFor(loader, app))
+    for (const kept of all) kept.watchers.add(draw)
+    // What arrived before this line.
+    draw()
+    return () => {
+      for (const kept of all) kept.watchers.delete(draw)
+    }
+    // `keys` names the applications. The list itself is a new one with every drawing.
+  }, [loader, wanted, keys])
+
+  const sizeOf = (app: AppKey) => (loader && sizes?.loader === loader ? sizes.kept.get(keyOf(app))?.known : undefined)
+  return [sizeOf, arrived]
+}
+
 /** A size in words: "184.3 MB", "more than 2.9 GB". Null: not known. */
 export function sizeText(size: { bytes: number | null; complete: boolean }): string | null {
   if (size.bytes === null) return null

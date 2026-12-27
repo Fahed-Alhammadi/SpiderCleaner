@@ -308,15 +308,16 @@ shot keys-04-menu-in-the-search-field
 xdotool key Escape
 sleep 1
 [ "$(windows)" -eq "$shown" ] || { echo "GUI: the menu of the search field did not close" >&2; exit 1; }
-# Back to the row, as before the checks.
-click 400 249
+# Back to the row, as before the checks. The panel is open, so the search has a line of its own and the
+# rows stand 40 points lower than in the list without a panel.
+click 400 289
 sleep 6
 shot keys-05-back-to-the-panel
 unchanged 02-application-detail keys-05-back-to-the-panel "after the checks"
 
 # ---- The uninstall, with the same keys while it runs ----
 slowly 25
-click 850 716
+click 850 732
 sleep 4
 shot 03-uninstall-confirmation
 confirm
@@ -371,8 +372,9 @@ search 'SpiderDummy'
 click 400 249
 sleep 5
 shot 05-flatpak-detail
-# Inside the button whether the path of the data folder takes one line or two (centre 661 or 679).
-click 846 670
+# The Uninstall button of the Flatpak's details. Its centre is at about 710 since the details name the
+# install date (one more row; before that it was at 661 or 679, by the lines of the data folder's path).
+click 846 710
 sleep 4
 shot 06-flatpak-confirmation
 confirm

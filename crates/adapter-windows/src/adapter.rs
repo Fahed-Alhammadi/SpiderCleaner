@@ -20,8 +20,8 @@ use crate::ports::{
 use spidercleaner_core::exact_id::{OutsideLeftover, OutsideReason};
 use spidercleaner_core::{
     AppId, AppKey, AppRecord, BlockReason, CancelToken, Clock, InstallSource, InstalledFor,
-    Inventory, MutationPermit, NativeOutcome, PLAN_TTL_MS, PermitScope, Platform, Preflight,
-    RelPath, Scope,
+    InstalledWhen, Inventory, MutationPermit, NativeOutcome, PLAN_TTL_MS, PermitScope, Platform,
+    Preflight, RelPath, Scope,
 };
 use spidercleaner_fsops::{FsRoot, RootMode};
 use spidercleaner_platform::deny::{SELF_RULES, denied};
@@ -449,6 +449,10 @@ fn listed_entry(entry: &RawEntry, context: &Context) -> Option<Result<Listed, ()
             publisher,
             blockers,
             installed_for: msi_owner.installed_for(),
+            installed: entry
+                .install_date
+                .as_deref()
+                .and_then(InstalledWhen::from_yyyymmdd),
         },
         entry: Some(entry.key.clone()),
         read_only,
@@ -511,6 +515,7 @@ fn listed_package(package: &MsixPackage) -> Option<Result<Listed, ()>> {
             publisher,
             blockers,
             installed_for: None,
+            installed: None,
         },
         entry: None,
         read_only,

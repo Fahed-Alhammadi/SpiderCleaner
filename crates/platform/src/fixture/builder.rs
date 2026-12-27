@@ -8,8 +8,8 @@ use super::{
 use crate::PlatformError;
 use spidercleaner_core::exact_id::{self, ExactIdPlace, NameForm};
 use spidercleaner_core::{
-    AppId, AppKey, AppRecord, BlockReason, Category, InstallSource, MutationPermit, ObjectKind,
-    PlaceId, Platform, RelPath, Scope,
+    AppId, AppKey, AppRecord, BlockReason, Category, InstallSource, InstalledWhen, MutationPermit,
+    ObjectKind, PlaceId, Platform, RelPath, Scope,
 };
 use spidercleaner_fsops::{FsError, FsRoot};
 use std::path::Path;
@@ -34,6 +34,7 @@ pub struct AppSpec {
     install_files: bool,
     standard_leftovers: bool,
     leftovers: Vec<(PlaceId, Option<String>)>,
+    installed: Option<InstalledWhen>,
 }
 
 impl AppSpec {
@@ -55,6 +56,7 @@ impl AppSpec {
             install_files: true,
             standard_leftovers: false,
             leftovers: Vec::new(),
+            installed: None,
         }
     }
 
@@ -70,6 +72,13 @@ impl AppSpec {
 
     pub fn publisher(mut self, publisher: &str) -> Self {
         self.publisher = Some(publisher.to_owned());
+        self
+    }
+
+    /// The day the made-up system says the application was installed. A day that does not
+    /// exist leaves it "not known".
+    pub fn installed_on(mut self, year: u16, month: u8, day: u8) -> Self {
+        self.installed = InstalledWhen::day(year, month, day);
         self
     }
 
@@ -361,6 +370,7 @@ impl FixtureBuilder {
                 publisher: spec.publisher.clone(),
                 blockers: spec.blockers.clone(),
                 installed_for: None,
+                installed: spec.installed,
             },
             behaviour: spec.behaviour,
             delay_ms: spec.delay_ms,

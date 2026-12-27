@@ -21,7 +21,7 @@ pub mod removal;
 pub mod safety;
 pub mod state;
 
-pub use app::{AppKey, AppRecord, BlockReason, Inventory, NativeOutcome, Preflight};
+pub use app::{AppKey, AppRecord, BlockReason, InstalledWhen, Inventory, NativeOutcome, Preflight};
 pub use candidate::{Candidate, Category, LeftoverScan, SkipReason};
 pub use classify::{Classification, Contradiction, Evidence, IdentityProof, RootKind, classify};
 pub use exact_id::{EXACT_ID_CLEANUP_ON_REAL_ROOTS, ExactIdPlace, NameForm, NameMatch, PlaceId};

@@ -1032,6 +1032,27 @@ fn a_listed_dummy_has_the_size_its_entry_states() {
     assert!(key.get_type("EstimatedSize").is_err());
     assert!(dummy.listed());
     assert_eq!(size(), Ok(None));
+    // The install date: only the eight digits of a day that exists are one. A dummy has none at first.
+    let installed = || {
+        let list = dummy.adapter.inventory().unwrap();
+        list.find(&dummy.app_key()).unwrap().installed
+    };
+    assert_eq!(installed(), None);
+    key.set_string("InstallDate", "20260312").unwrap();
+    assert_eq!(
+        installed(),
+        spidercleaner_core::InstalledWhen::day(2026, 3, 12)
+    );
+    assert!(installed().is_some());
+    for other in ["2026-03-12", "20260230", "", "12/03/2026"] {
+        key.set_string("InstallDate", other).unwrap();
+        assert_eq!(installed(), None, "{other:?}");
+    }
+    // A number is not a text, even when it reads like a day.
+    key.set_u32("InstallDate", 20_260_312).unwrap();
+    assert_eq!(installed(), None);
+    key.remove_value("InstallDate").unwrap();
+    assert_eq!(installed(), None);
     // And a number of 32 bits again.
     key.set_u32("EstimatedSize", DUMMY_SIZE_KIB).unwrap();
     assert!(dummy.listed());

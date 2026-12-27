@@ -160,6 +160,25 @@ pub(crate) fn installed_bytes(field: &str) -> Option<u64> {
         .filter(|bytes| *bytes > 0)
 }
 
+/// The format of the question about when each package's files were last written. dpkg keeps
+/// no install date. `db-fsys:Last-Modified` (dpkg 1.19.3 and later) is the time, in seconds
+/// since 1970, at which dpkg last wrote the package's list of files: the install or the last
+/// update. An older dpkg prints nothing for the field.
+pub(crate) const DPKG_DATES_FORMAT: &str = "${binary:Package}\\t${db-fsys:Last-Modified}\\n";
+
+/// The answer to [`DPKG_DATES_FORMAT`] as (package, milliseconds since 1970). This is for
+/// showing only, so it is read leniently: a row that is not a name, a tab and a plain number
+/// of seconds is left out, and never makes the answer an error.
+pub(crate) fn dpkg_dates(text: &str) -> Vec<(String, u64)> {
+    text.lines()
+        .filter_map(|line| {
+            let (package, seconds) = line.split_once('\t')?;
+            let ms = plain_number(seconds.trim_end(), 11)?.checked_mul(1000)?;
+            valid_package(package).then(|| (package.to_owned(), ms))
+        })
+        .collect()
+}
+
 /// The folder whose desktop files make a package an application.
 pub(crate) const DESKTOP_DIR: &str = "/usr/share/applications/";
 pub(crate) const DESKTOP_PATTERN: &str = "/usr/share/applications/*.desktop";
@@ -645,6 +664,21 @@ mod tests {
         ] {
             assert_eq!(installed_bytes(unknown), None, "{unknown:?}");
         }
+    }
+
+    #[test]
+    fn the_dates_of_packages_are_read_leniently() {
+        let text = "example-notes\t1798100000\nlibexample:amd64\t1700000000\nno-date\t\n\
+                    bad\tyesterday\nsigned\t-5\nzero\t0123\n-option\t1798100000\nalone\n\t1798100000\n\
+                    two\t1798100000\t7\n";
+        assert_eq!(
+            dpkg_dates(text),
+            vec![
+                ("example-notes".to_owned(), 1_798_100_000_000),
+                ("libexample:amd64".to_owned(), 1_700_000_000_000),
+            ]
+        );
+        assert!(dpkg_dates("").is_empty());
     }
 
     #[test]
