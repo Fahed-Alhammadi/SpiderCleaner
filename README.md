@@ -32,8 +32,8 @@ leftover with the reason, and moves what you choose into a recovery folder that 
 > **Status:** an early release (0.2.x). On Linux and on Windows a release build was tested on a real system, with
 > dummy applications that the tests installed themselves. **On macOS** its part ran on a test Mac hosted by
 > GitHub, with dummy applications, and the author tested the released 0.1.0 by hand on his own Mac: one Mac,
-> one person. Version 0.2.0 adds icons and sizes: they were tested in a real window on Linux and Windows, not
-> yet on macOS. [Features and limits](docs/features.md) says what was tested where.
+> one person. Icons and sizes (0.2.0), sorting and the install date (0.2.1) were tested in a real window on Linux and
+> Windows, not yet on macOS. [Features and limits](docs/features.md) says what was tested where.
 
 ## Contents
 
@@ -147,7 +147,7 @@ Not seen by anybody yet: the password dialog of a Linux desktop, a prompt for ad
 (so also the uninstall of an MSI product for all users), and a vendor's real MSI product. The update from the
 released 0.1.0 to 0.2.0 was watched on Windows and on Linux on the day of the release. On macOS an
 update was seen once: the author's Mac updated itself from 0.1.0 to 0.2.0 on 2026-12-27. The Dock then showed
-a second icon until the app was opened again, which the next version corrects.
+a second icon until the app was opened again. Version 0.2.1 corrects that; it shows from the update after 0.2.1.
 
 [**See the full list of features**](docs/features.md), with what was tested where and what this version does
 not do.
@@ -186,7 +186,7 @@ its update check is switched off. [How it works](docs/how-it-works.md) follows o
 
 ## Screenshots
 
-All pictures show version 0.2.0 with sample data. The applications in them are made up. The picture at the
+All pictures show version 0.2.1 with sample data. The applications in them are made up. The picture at the
 top is a drawing of the idea, not a picture of the app. The three pictures under Features are the app's own
 interface, drawn by a browser at double size so that they are sharp: they are not window screenshots
 ([how they are made](docs/development.md#the-pictures)). The window screenshots below come from a development

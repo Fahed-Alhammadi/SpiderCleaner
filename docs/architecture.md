@@ -9,7 +9,8 @@
 > of that release on a Mac in daily use: where an older section says that something on macOS stays for a test
 > by hand, 13.25 says whether it was seen. 13.26 is the change of CI of 2026-12-26: where an older section says
 > that CI runs every job on every push, or that the release counts only the run of a push, 13.26 is the later
-> word. 13.27 (icons) and 13.28 (sizes) are what version 0.2.0 added.
+> word. 13.27 (icons) and 13.28 (sizes) are what version 0.2.0 added, 13.29 (sort, install date) and
+> the restart on macOS what 0.2.1 added.
 
 The page is written for the people who work on the crates. Types and signatures in the code blocks are the contract
 between crates. Anything not shown is private to its crate. Where the code grew beyond the first design, the section
@@ -1474,7 +1475,7 @@ does update: that is how it gets one.
   slot itself for the install and keeps it until the process ends (`Slot::Restarting`), so no plan, run or
   reset can start while the app is being replaced. That state does not keep the app open: the exit of the
   restart goes through. A failed install frees the slot.
-- **One icon in the Dock (macOS, after 0.2.0).** `PluginBackend::restart` does not use Tauri's
+- **One icon in the Dock (macOS, since 0.2.1).** `PluginBackend::restart` does not use Tauri's
   `request_restart()` on a Mac: that starts the new copy while the old one still runs, and the Dock then shows
   a second icon beside the kept one (seen on the owner's Mac on 2026-12-27, the first update on macOS).
   `relaunch.rs`: `bundle_of(current_exe)` finds the `.app` folder, `start_after(pid, open_command(bundle))`
@@ -4195,7 +4196,7 @@ numbers in `src/mock/sample.ts`. The shapes are also in `contract/apps.json`, `c
 - How accurate the sizes are that installers record.
 - A real web view at 200 percent.
 
-### 13.29 Sort, the Show filter and the install date, as built (2026-12-27, in no release so far)
+### 13.29 Sort, the Show filter and the install date, as built (2026-12-27, released in 0.2.1)
 
 The owner chose design B with the install date: column heads that sort, a Sort menu, the date in the details.
 

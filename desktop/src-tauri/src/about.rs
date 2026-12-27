@@ -363,6 +363,10 @@ mod tests {
             "{second}"
         );
         assert!(!second.contains("The first version: "));
+        // 0.2.1: what the person must know before the update is part of it.
+        let third = whats_new(CHANGELOG, "0.2.1");
+        assert!(third.contains("Before you update (macOS)."), "{third}");
+        assert!(!third.contains("Every application shows its own icon and its size, "));
     }
 
     const CHANGES: &str = "# Changelog\n\nAll notable changes, newest first.\n\n\

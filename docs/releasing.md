@@ -8,7 +8,8 @@
 > [architecture.md](architecture.md), 13.15 to 13.24. The owner tested the released 0.1.0 by hand on his own
 > Mac afterwards: "What was tried" and 13.25. Since 2026-12-26 a push that changes only texts skips the
 > builds in CI (13.26). Version 0.2.0 (icons and sizes, 2026-12-26) is the second release and the first one
-> an installed app can update to: "After publishing" says what must be watched.
+> an installed app can update to: "After publishing" says what must be watched. Version 0.2.1 (sort, install
+> date, one Dock icon after an update on macOS, 2026-12-27) is the third.
 
 This page is the checklist for a release. Run it by hand before each tag. It is long on purpose: SpiderCleaner
 removes applications, and an update reaches every installed copy.

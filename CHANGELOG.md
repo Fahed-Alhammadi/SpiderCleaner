@@ -4,6 +4,10 @@ All notable changes to SpiderCleaner, newest first.
 
 ## Unreleased
 
+## 0.2.1 (2026-12-27)
+
+**The list of applications can be sorted and filtered, the details name the day an application was installed, and on macOS the Dock keeps one icon after an update.**
+
 **Before you update (macOS).** The update to this version still shows the fault described below, one last
 time: the restart is done by the version you have. If the Dock shows a second SpiderCleaner icon after
 "Restart to update", quit the app and open it again. From the update after this one it does not happen.
@@ -23,7 +27,15 @@ time: the restart is done by the version you have. If the Dock shows a second Sp
 - **The details name the day under "Installed or updated".** macOS gives the day the application was put into
   its Applications folder, Windows the day its installer recorded (many record none), Linux the day dpkg last
   wrote the package's files. Flatpaks and snaps show no date. The date is for looking and sorting only.
-
+- **What was tested.** The sorting, the filter and the date in a real window on Linux (Ubuntu 24.04) and on
+  Windows 11, with dummy applications. The date itself on a real system on all three: Ubuntu 24.04 and
+  26.04, Debian 13, Windows 11, and a Mac hosted by GitHub. **Not seen:** the sorting and the date in a real
+  window on macOS.
+- **The whole set of tests, on the sources of this version.** Linux: 1000 tests in a debug build and 1022 in
+  a release build. Windows: 884 and 927. macOS: 999 in a debug build. The tests of the window: 348 on Linux,
+  345 and 3 skipped on Windows. A trial build of the packages was installed, started and removed again on
+  Ubuntu 24.04 and 26.04, Debian 13 and Windows 11. With trial builds and a throwaway key, 0.2.1 updated
+  itself to a trial 0.2.2 from the `.deb`, the AppImage and the Windows installer.
 - **The first real update was watched (2026-12-26, no code changed).** The released 0.1.0 found 0.2.0 by
   itself from GitHub, downloaded it, showed "Restart to update" and was 0.2.0 after one press: on Windows 11
   (the installer) and on Ubuntu 24.04 in a test container (the `.deb` and the AppImage). Not seen: the

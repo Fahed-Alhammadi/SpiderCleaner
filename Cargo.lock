@@ -3350,7 +3350,7 @@ dependencies = [
 
 [[package]]
 name = "spidercleaner"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "gtk",
  "rfd",
@@ -3373,7 +3373,7 @@ dependencies = [
 
 [[package]]
 name = "spidercleaner-adapter-linux"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -3387,7 +3387,7 @@ dependencies = [
 
 [[package]]
 name = "spidercleaner-adapter-macos"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "objc2",
  "objc2-app-kit",
@@ -3406,7 +3406,7 @@ dependencies = [
 
 [[package]]
 name = "spidercleaner-adapter-windows"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "spidercleaner-core",
  "spidercleaner-engine",
@@ -3420,7 +3420,7 @@ dependencies = [
 
 [[package]]
 name = "spidercleaner-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -3430,7 +3430,7 @@ dependencies = [
 
 [[package]]
 name = "spidercleaner-engine"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "getrandom 0.4.4",
  "serde",
@@ -3446,7 +3446,7 @@ dependencies = [
 
 [[package]]
 name = "spidercleaner-fsops"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "cap-fs-ext",
  "cap-std",
@@ -3460,7 +3460,7 @@ dependencies = [
 
 [[package]]
 name = "spidercleaner-platform"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "png",
  "serde",
@@ -3473,7 +3473,7 @@ dependencies = [
 
 [[package]]
 name = "spidercleaner-recovery"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -3486,7 +3486,7 @@ dependencies = [
 
 [[package]]
 name = "spidercleaner-storage"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "rusqlite",
  "serde",
@@ -3498,7 +3498,7 @@ dependencies = [
 
 [[package]]
 name = "spidercleaner-winsys"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "spidercleaner-core",
  "tempfile",
