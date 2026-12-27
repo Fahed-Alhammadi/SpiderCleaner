@@ -1486,8 +1486,9 @@ does update: that is how it gets one.
   command, up to ten times when it fails. Then the app asks for `exit(0)`, which the event loop does not
   refuse in `Slot::Restarting`. If the program is not in an `.app` folder or the shell does not start, it
   falls back to `request_restart()`. Windows and Linux use `request_restart()` as before. Tests: the helper
-  on macOS and Linux (`relaunch::tests`). Not seen: a real update with it. The version that restarts is the
-  old one, so it shows from the update after the first fixed version.
+  on macOS and Linux (`relaunch::tests`). Seen in a real update on 2026-12-27: the author's Mac went from
+  0.2.1 to 0.2.2 and the Dock kept one icon. (The update to 0.2.1 still showed two: the version that
+  restarts is the old one.)
 - The text of the release notes in `latest.json` is not shown. It is remote content. "What's new" shows the
   changelog that is bundled with the installed version.
 - In `unsupported` Settings says "Updates are off in a development build." once, as the detail of the switch,
@@ -4000,7 +4001,8 @@ unknown application and a failed read are all "no icon". `ipc.ts` (`appIcon`) tu
 
 - (Until 0.2.2: an application with its own icon file on macOS. It failed on a real Mac, see the note at
   the top of this page.)
-- The corrected icons in a real window on macOS.
+- (Seen on 2026-12-27: the corrected icons in a real window on macOS, on the author's Mac with the
+  released 0.2.2.)
 - Dark mode and 200 percent scaling in a real web view.
 
 **The macOS binding ran on 2026-12-26**, with the push of the icons, in the "Real macOS" steps of the job

@@ -4,6 +4,10 @@ All notable changes to SpiderCleaner, newest first.
 
 ## Unreleased
 
+- **Seen on a real Mac (2026-12-27), no change to the app.** The author's Mac updated itself from 0.2.1 to
+  0.2.2. The Dock kept one icon after "Restart to update", and the applications show their own icons. Both
+  stood as "not seen yet" in the notes of 0.2.1 and 0.2.2. One Mac, one person.
+
 ## 0.2.2 (2026-12-27)
 
 **On macOS the applications show their own icons.**

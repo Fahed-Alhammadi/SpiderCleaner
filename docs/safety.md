@@ -315,8 +315,8 @@ text only.
 - **A fault found on a real Mac (2026-12-27):** 0.2.0 and 0.2.1 showed a letter for every application with
   its own icon file on macOS. 0.2.2 reads such an icon too. The part that asks macOS ran in a real
   test on a Mac hosted by GitHub (2026-12-26), with a dummy application that got the system's general icon;
-  the test now also makes a dummy with its own icon. **Not tested yet:** the corrected icons in a real
-  window on macOS.
+  the test now also makes a dummy with its own icon. **Seen on a real Mac (2026-12-27):** the author's Mac
+  showed the icons of its applications in the released 0.2.2.
   [Features](features.md#icons) says what was tested.
 
 ## Sizes are only read

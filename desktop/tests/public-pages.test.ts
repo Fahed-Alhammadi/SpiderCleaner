@@ -249,7 +249,9 @@ describe('what the pages say about the icons of applications', () => {
         expect(text, name).toMatch(/macOS: the applications show their own icons\./)
       } else {
         expect(text, name).toMatch(/A fault found on a real Mac \(2026-12-27\)[.:]\*{0,2} .{0,40}0\.2\.0 and 0\.2\.1 showed a letter for every application with its own icon file on macOS/)
-        expect(text, name).toMatch(/[Nn]ot tested yet[.:]\*{0,2} [Tt]he corrected icons in a real window on macOS/)
+        // The author saw the corrected icons on his own Mac: no guide says "not tested yet" for them any more.
+        expect(text, name).toMatch(/Seen on a real Mac \(2026-12-27\)[.:]\*{0,2} [Tt]he author's Mac showed the icons of its applications in the released 0\.2\.2/)
+        expect(text, name).not.toMatch(/[Nn]ot tested yet[.:]\*{0,2} [Tt]he corrected icons/)
         expect(text, name).not.toMatch(/[Nn]ot tested yet[.:]\*{0,2} [Aa]n application with its own icon file on macOS/)
       }
       expect(text, name).toMatch(/on a Mac hosted by GitHub \(2026-12-26\)/)

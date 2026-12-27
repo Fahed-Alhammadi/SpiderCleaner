@@ -34,7 +34,7 @@ leftover with the reason, and moves what you choose into a recovery folder that 
 > GitHub, with dummy applications, and the author tested the released 0.1.0 by hand on his own Mac: one Mac,
 > one person. Icons and sizes (0.2.0), sorting and the install date (0.2.1) were tested in a real window on Linux and
 > Windows. On the author's Mac the released 0.2.1 showed sizes, sorting and the filter, but a letter in place
-> of each application's icon. Version 0.2.2 corrects that; the icons were not yet seen in a real window on macOS. [Features and limits](docs/features.md) says what was tested where.
+> of each application's icon. Version 0.2.2 corrects that: the author saw the icons on that Mac after its update to 0.2.2. [Features and limits](docs/features.md) says what was tested where.
 
 ## Contents
 
@@ -148,8 +148,8 @@ Not seen by anybody yet: the password dialog of a Linux desktop, a prompt for ad
 (so also the uninstall of an MSI product for all users), and a vendor's real MSI product. The update from the
 released 0.1.0 to 0.2.0 and from 0.2.0 to 0.2.1 was watched on Windows and on Linux on the day of each release.
 On macOS the author's Mac updated itself to 0.2.0 and to 0.2.1 on 2026-12-27. Both times the Dock showed
-a second icon until the app was opened again. Version 0.2.1 corrects that; it shows from the update after 0.2.1,
-and nobody has seen that update yet.
+a second icon until the app was opened again. Version 0.2.1 corrects that from the update after it: the update from 0.2.1 to 0.2.2 on that Mac
+left one icon in the Dock (2026-12-27, one Mac, one person).
 
 [**See the full list of features**](docs/features.md), with what was tested where and what this version does
 not do.

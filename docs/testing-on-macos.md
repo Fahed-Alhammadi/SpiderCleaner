@@ -247,5 +247,6 @@ For each step: "as written", or what you saw instead. Please include:
   never restarts by itself. (On Linux and Windows the released 0.1.0 did update itself to 0.2.0 on
   2026-12-26. On macOS the author's Mac updated itself from 0.1.0 to 0.2.0 on 2026-12-27. The Dock then
   showed a second SpiderCleaner icon until the app was closed and opened again. Later versions end before the
-  new one is opened. To check it: after "Restart to update" the Dock must show one icon. The update to the
-  first fixed version still shows two, because the old version does that restart.)
+  new one is opened. To check it: after "Restart to update" the Dock must show one icon. The author saw
+  that on 2026-12-27 with the update from 0.2.1 to 0.2.2; the update to 0.2.1 still showed two, because
+  the old version did that restart.)

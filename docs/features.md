@@ -94,8 +94,9 @@ Recovery and History. The confirmation dialogs are the system's own and stay tex
 - **A fault found on a real Mac (2026-12-27).** The released 0.2.0 and 0.2.1 showed a letter for every
   application with its own icon file on macOS: the system hands such an icon out in another form than its
   general one. 0.2.2 reads both, and the real test now makes a dummy with its own icon.
-- **Not tested yet.** The corrected icons in a real window on macOS.
-  Dark mode and 200 percent scaling in a real web view.
+- **Seen on a real Mac (2026-12-27).** The author's Mac showed the icons of its applications in the
+  released 0.2.2: one Mac, one person.
+- **Not tested yet.** Dark mode and 200 percent scaling in a real web view.
 
 ### Sizes
 
@@ -304,8 +305,9 @@ was tested on Linux by mounting one volume through two devices.
   to 0.2.0. It was one Mac and one person. After the restart the Dock showed a second icon beside the one
   kept in the Dock, until the app was closed and opened again: 0.2.0 and older start the new version while
   the old one still runs. Later versions end first and are then opened by a small helper that waits for
-  that. This is tested by automatic tests and was not seen in a real update yet: the update to the fixed
-  version is still restarted by the old one, so it shows from the update after it.
+  that. This is tested by automatic tests, and the author saw it on that Mac on the same day: the update from
+  0.2.1 to 0.2.2 left one icon in the Dock. (The update to 0.2.1 itself still showed two, because the old
+  version did that restart.)
 - No account, no advertising, no telemetry. This is a rule of the project, not a setting.
 
 ## What this version does not do
@@ -337,8 +339,8 @@ was tested on Linux by mounting one volume through two devices.
   permission, a look for leftovers without Full Disk Access, a full disk and VoiceOver. One test
   by hand on one Mac is not what the automatic tests on Linux and Windows are.
 - The icons of applications on macOS are read by a real test on a GitHub-hosted Mac, with dummy
-  applications. In a real window on macOS they were missing in 0.2.0 and 0.2.1; nobody has looked at the
-  corrected ones of 0.2.2 there yet ([Icons](#icons) says what was tested).
+  applications. In a real window on macOS they were missing in 0.2.0 and 0.2.1; the author saw the
+  corrected ones of 0.2.2 on his own Mac ([Icons](#icons) says what was tested).
 - The sizes of applications on macOS have not been measured on a real system yet. In a real window sizes were
   seen on Linux and Windows only, and never a "more than" size or a "not measured" folder
   ([Sizes](#sizes) says what was tested).
