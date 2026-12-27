@@ -91,7 +91,10 @@ Recovery and History. The confirmation dialogs are the system's own and stay tex
   (the list and the details), and by real tests. macOS: by a real test on a Mac hosted by GitHub
   (2026-12-26). The system's general icon of a dummy application came back as a valid PNG (about 10 kB, in
   155 ms), asked from a thread that is not the main thread.
-- **Not tested yet.** An application with its own icon file on macOS. The icons in a real window on macOS.
+- **A fault found on a real Mac (2026-12-27).** The released 0.2.0 and 0.2.1 showed a letter for every
+  application with its own icon file on macOS: the system hands such an icon out in another form than its
+  general one. 0.2.2 reads both, and the real test now makes a dummy with its own icon.
+- **Not tested yet.** The corrected icons in a real window on macOS.
   Dark mode and 200 percent scaling in a real web view.
 
 ### Sizes
@@ -333,8 +336,9 @@ was tested on Linux by mounting one volume through two devices.
   "Restore" and "Delete for good" worked. Still not seen on macOS: an uninstall without the App Management
   permission, a look for leftovers without Full Disk Access, a full disk and VoiceOver. One test
   by hand on one Mac is not what the automatic tests on Linux and Windows are.
-- The icons of applications on macOS were read by a real test on a GitHub-hosted Mac, with a dummy
-  application. Nobody has looked at them in a real window on macOS yet ([Icons](#icons) says what was tested).
+- The icons of applications on macOS are read by a real test on a GitHub-hosted Mac, with dummy
+  applications. In a real window on macOS they were missing in 0.2.0 and 0.2.1; nobody has looked at the
+  corrected ones of 0.2.2 there yet ([Icons](#icons) says what was tested).
 - The sizes of applications on macOS have not been measured on a real system yet. In a real window sizes were
   seen on Linux and Windows only, and never a "more than" size or a "not measured" folder
   ([Sizes](#sizes) says what was tested).

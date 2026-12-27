@@ -367,6 +367,13 @@ mod tests {
         let third = whats_new(CHANGELOG, "0.2.1");
         assert!(third.contains("Before you update (macOS)."), "{third}");
         assert!(!third.contains("Every application shows its own icon and its size, "));
+        // 0.2.2: the entry of a correction stands alone.
+        let fourth = whats_new(CHANGELOG, "0.2.2");
+        assert!(
+            fourth.contains("On macOS the applications show their own icons."),
+            "{fourth}"
+        );
+        assert!(!fourth.contains("Before you update (macOS)."));
     }
 
     const CHANGES: &str = "# Changelog\n\nAll notable changes, newest first.\n\n\

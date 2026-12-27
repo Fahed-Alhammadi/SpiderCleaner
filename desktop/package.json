@@ -1,7 +1,7 @@
 {
   "name": "spidercleaner",
   "productName": "SpiderCleaner",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Uninstalls applications with the system's own method, then shows what they left behind",
   "license": "MIT",
   "author": "Fahed Alhammadi",

@@ -83,13 +83,16 @@ pub fn order(sizes: &[(u32, u32)], pixels: u32) -> Vec<usize> {
     usable.into_iter().map(|(index, _)| index).collect()
 }
 
-/// One page as RGBA with 8 bits. `None` for everything that is not RGB or RGBA with 8 bits.
+/// One page as RGBA with 8 bits. `None` for everything that is not RGB or RGBA with 8 bits
+/// or with floats of 16 bits.
 fn page(decoder: &mut Decoder<Cursor<&[u8]>>, index: usize) -> Option<(u32, u32, Vec<u8>)> {
     decoder.seek_to_image(index).ok()?;
     let (width, height) = decoder.dimensions().ok()?;
+    // 8 bits is what the system's general icon has. The icon of a real application comes
+    // with 16 bits; of those only floats are read (see below).
     let channels = match decoder.colortype().ok()? {
-        ColorType::RGBA(8) => 4,
-        ColorType::RGB(8) => 3,
+        ColorType::RGBA(8 | 16) => 4,
+        ColorType::RGB(8 | 16) => 3,
         _ => return None,
     };
     let planar = decoder
@@ -103,8 +106,15 @@ fn page(decoder: &mut Decoder<Cursor<&[u8]>>, index: usize) -> Option<(u32, u32,
             .find_tag_unsigned_vec::<u16>(Tag::ExtraSamples)
             .ok()?
             .is_some_and(|extra| extra.first() == Some(&ASSOCIATED_ALPHA));
-    let DecodingResult::U8(samples) = decoder.read_image().ok()? else {
-        return None;
+    let samples: Vec<u8> = match decoder.read_image().ok()? {
+        DecodingResult::U8(samples) => samples,
+        // Floats of 16 bits, 0 for nothing and 1 for full: what macOS writes for the icon
+        // of a real application. They become the nearest of 256 steps.
+        DecodingResult::F16(samples) => samples
+            .iter()
+            .map(|sample| step_of(sample.to_f32()))
+            .collect(),
+        _ => return None,
     };
     let count = usize::try_from(u64::from(width) * u64::from(height)).ok()?;
     if samples.len() != count.checked_mul(channels)? {
@@ -133,6 +143,19 @@ fn page(decoder: &mut Decoder<Cursor<&[u8]>>, index: usize) -> Option<(u32, u32,
         _ => samples,
     };
     Some((width, height, rgba))
+}
+
+/// A sample from 0 to 1 as one of 256 steps. What lies outside is taken as the nearest end,
+/// and what is no number as 0.
+fn step_of(sample: f32) -> u8 {
+    if sample.is_nan() {
+        return 0;
+    }
+    let step = (sample.clamp(0.0, 1.0) * 255.0).round();
+    // In 0 to 255 after the clamp, so the cast cannot cut anything off.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let step = step as u8;
+    step
 }
 
 /// The colour value before it was multiplied with `alpha`. Nothing shows through a pixel with
@@ -280,6 +303,76 @@ mod tests {
         let tiff = tiff_of(&[(64, Kind::Plain), (128, Kind::Deep)], 255);
         assert_eq!(side_of(&tiff, 128), Some(64));
         assert_eq!(side_of(&tiff_of(&[(128, Kind::Deep)], 255), 128), None);
+    }
+
+    /// A TIFF with one square page as macOS writes the icon of a real application: four
+    /// samples for each pixel, each a float of 16 bits, the colours multiplied with alpha,
+    /// not compressed, most significant byte first. Every pixel has the four `samples`.
+    fn float_tiff_of(side: u16, samples: [u16; 4]) -> Vec<u8> {
+        let pixels = usize::from(side) * usize::from(side);
+        let data_len = u32::try_from(pixels * 8).unwrap();
+        // Header (8), the four bit counts (8), the four sample formats (8), then the pixels.
+        let (bits_at, formats_at, data_at) = (8_u32, 16_u32, 24_u32);
+        let directory_at = data_at + data_len;
+        let mut out = Vec::new();
+        out.extend_from_slice(b"MM\0\x2a");
+        out.extend_from_slice(&directory_at.to_be_bytes());
+        for value in [16_u16, 16, 16, 16, 3, 3, 3, 3] {
+            out.extend_from_slice(&value.to_be_bytes());
+        }
+        for _ in 0..pixels {
+            for sample in samples {
+                out.extend_from_slice(&sample.to_be_bytes());
+            }
+        }
+        const SHORT: u16 = 3;
+        const LONG: u16 = 4;
+        let short = |value: u16| u32::from(value) << 16;
+        let entries: [(u16, u16, u32, u32); 12] = [
+            (256, SHORT, 1, short(side)), // ImageWidth
+            (257, SHORT, 1, short(side)), // ImageLength
+            (258, SHORT, 4, bits_at),     // BitsPerSample
+            (259, SHORT, 1, short(1)),    // Compression: none
+            (262, SHORT, 1, short(2)),    // PhotometricInterpretation: RGB
+            (273, LONG, 1, data_at),      // StripOffsets
+            (277, SHORT, 1, short(4)),    // SamplesPerPixel
+            (278, SHORT, 1, short(side)), // RowsPerStrip
+            (279, LONG, 1, data_len),     // StripByteCounts
+            (284, SHORT, 1, short(1)),    // PlanarConfiguration: chunky
+            (338, SHORT, 1, short(1)),    // ExtraSamples: associated alpha
+            (339, SHORT, 4, formats_at),  // SampleFormat: IEEE float
+        ];
+        out.extend_from_slice(&u16::try_from(entries.len()).unwrap().to_be_bytes());
+        for (tag, kind, count, value) in entries {
+            out.extend_from_slice(&tag.to_be_bytes());
+            out.extend_from_slice(&kind.to_be_bytes());
+            out.extend_from_slice(&count.to_be_bytes());
+            out.extend_from_slice(&value.to_be_bytes());
+        }
+        out.extend_from_slice(&0_u32.to_be_bytes());
+        out
+    }
+
+    /// The icon of a real application comes with floats of 16 bits (seen on macOS 27 for
+    /// every bundle with an icon of its own; the system's general icon has 8 bits).
+    #[test]
+    fn a_page_of_16_bit_floats_is_read() {
+        // Halves as bits: 0.0, 0.25, 0.5 and 1.0.
+        const ZERO: u16 = 0x0000;
+        const QUARTER: u16 = 0x3400;
+        const HALF: u16 = 0x3800;
+        const ONE: u16 = 0x3c00;
+        let (width, height, rgba) =
+            from_tiff(&float_tiff_of(4, [ONE, HALF, ZERO, ONE]), 128).unwrap();
+        assert_eq!((width, height), (4, 4));
+        assert_eq!(rgba, [255, 128, 0, 255].repeat(16));
+        // The colours are multiplied with alpha: a quarter of a half is a half.
+        let (_, _, rgba) = from_tiff(&float_tiff_of(2, [HALF, QUARTER, ZERO, HALF]), 128).unwrap();
+        assert_eq!(rgba, [255, 128, 0, 128].repeat(4));
+        // Values outside 0 to 1 and what is no number do not wrap around: 2.0, -1.0, NaN.
+        let (_, _, rgba) =
+            from_tiff(&float_tiff_of(1, [0x4000, 0xbc00, 0x7e00, ONE]), 128).unwrap();
+        assert_eq!(rgba, [255, 0, 0, 255]);
     }
 
     #[test]

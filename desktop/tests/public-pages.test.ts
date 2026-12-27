@@ -242,7 +242,16 @@ describe('what the pages say about the icons of applications', () => {
       expect(text, name).toMatch(/confirmation dialogs are the system's own and stay text only/)
       // What was not seen is said. The reader of macOS ran on a hosted Mac on 2026-12-26: no page says
       // any more that it was only compiled.
-      expect(text, name).toMatch(/[Nn]ot tested yet[.:]\*{0,2} [Aa]n application with its own icon file on macOS/)
+      // An application with its own icon file on macOS failed on a real Mac (0.2.0, 0.2.1). The changelog
+      // keeps what it said then; the guides say what was found, and what is still not seen.
+      if (name.startsWith('CHANGELOG')) {
+        expect(text, name).toMatch(/[Nn]ot tested yet[.:]\*{0,2} [Aa]n application with its own icon file on macOS/)
+        expect(text, name).toMatch(/macOS: the applications show their own icons\./)
+      } else {
+        expect(text, name).toMatch(/A fault found on a real Mac \(2026-12-27\)[.:]\*{0,2} .{0,40}0\.2\.0 and 0\.2\.1 showed a letter for every application with its own icon file on macOS/)
+        expect(text, name).toMatch(/[Nn]ot tested yet[.:]\*{0,2} [Tt]he corrected icons in a real window on macOS/)
+        expect(text, name).not.toMatch(/[Nn]ot tested yet[.:]\*{0,2} [Aa]n application with its own icon file on macOS/)
+      }
       expect(text, name).toMatch(/on a Mac hosted by GitHub \(2026-12-26\)/)
       expect(text, name).toMatch(/[Tt]he system's general icon/)
       expect(text, name).not.toMatch(/has only been compiled/)

@@ -4,6 +4,34 @@ All notable changes to SpiderCleaner, newest first.
 
 ## Unreleased
 
+## 0.2.2 (2026-12-27)
+
+**On macOS the applications show their own icons.**
+
+- **macOS: the applications show their own icons.** In 0.2.0 and 0.2.1 the list on a Mac showed a letter
+  for almost every application. macOS hands the icon of a real application out in another form (16-bit
+  floats) than its general picture, and only the general one was read. Both are read now. Found by the
+  author on his own Mac with the released 0.2.1. The test on GitHub's Mac used an application without an
+  icon of its own, so it passed; it now also makes one that brings its own icon. The corrected reader was
+  run over the pictures macOS gives for two real applications. **Not seen yet:** the icons in a real
+  window on macOS.
+- **macOS: the first update with the new restart.** The update from 0.2.1 to this version is the first one
+  that 0.2.1 restarts, so the first one where the Dock should keep one icon. Nobody has seen that yet. If
+  the Dock shows a second SpiderCleaner icon after "Restart to update", quit the app, open it again, and
+  please report it.
+- **Updates seen (2026-12-27).** The released 0.2.0 updated itself to 0.2.1 on Windows 11 and on Ubuntu
+  24.04 (`.deb` and AppImage). The author's Mac updated itself to 0.2.1 too, with the second Dock icon
+  that the notes of 0.2.1 announced. On that Mac the released 0.2.1 showed sizes, the sort menu and the
+  filter in a real window.
+- **macOS: no publisher.** Every application on a Mac says "Publisher not known". The app does not read a
+  publisher on macOS. That is a gap, not a fault of your Mac.
+- Windows and Linux are unchanged.
+- **Tested.** The whole set of tests on the three systems: Linux 1001 and 1023 in a release build,
+  Windows 885 and 928, macOS 1000 in a debug build, and the 348 tests of the window. The packages were
+  installed, started and removed on Ubuntu 24.04 and 26.04, Debian 13 and Windows 11, and a trial build
+  updated itself to a trial 0.2.3 on Linux (`.deb`, AppImage) and Windows. The real tests on Linux and
+  Windows ran again.
+
 ## 0.2.1 (2026-12-27)
 
 **The list of applications can be sorted and filtered, the details name the day an application was installed, and on macOS the Dock keeps one icon after an update.**

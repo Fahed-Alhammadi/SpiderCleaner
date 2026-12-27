@@ -10,7 +10,9 @@
 > by hand, 13.25 says whether it was seen. 13.26 is the change of CI of 2026-12-26: where an older section says
 > that CI runs every job on every push, or that the release counts only the run of a push, 13.26 is the later
 > word. 13.27 (icons) and 13.28 (sizes) are what version 0.2.0 added, 13.29 (sort, install date) and
-> the restart on macOS what 0.2.1 added.
+> the restart on macOS what 0.2.1 added. 0.2.2 corrected the icon reader on macOS: the icon of a bundle with
+> its own `.icns` comes as a TIFF with 16-bit floats (macOS 27), which `adapter-macos/src/icon.rs` now reads
+> next to 8 bits. The real test makes a dummy with its own icon for it (`support::give_icon`).
 
 The page is written for the people who work on the crates. Types and signatures in the code blocks are the contract
 between crates. Anything not shown is private to its crate. Where the code grew beyond the first design, the section
@@ -3996,8 +3998,9 @@ unknown application and a failed read are all "no icon". `ipc.ts` (`appIcon`) tu
 
 **Not tested yet.**
 
-- An application with its own icon file on macOS.
-- The icons in a real window on macOS.
+- (Until 0.2.2: an application with its own icon file on macOS. It failed on a real Mac, see the note at
+  the top of this page.)
+- The corrected icons in a real window on macOS.
 - Dark mode and 200 percent scaling in a real web view.
 
 **The macOS binding ran on 2026-12-26**, with the push of the icons, in the "Real macOS" steps of the job

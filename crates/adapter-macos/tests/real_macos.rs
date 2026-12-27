@@ -197,6 +197,56 @@ fn a_dummy_application_of_the_user_goes_to_the_trash() {
     find_in_trash_and_remove(name);
 }
 
+/// A real application brings its own icon, and the system hands that one out in another form
+/// than its general picture (floats of 16 bits on macOS 27). Release 0.2.0 and 0.2.1 read
+/// only the general one: on a Mac in use every application stood there without its icon.
+#[test]
+fn a_dummy_with_an_icon_of_its_own_shows_that_icon() {
+    if !allowed("the icon a bundle brings itself") {
+        return;
+    }
+    let folder = home_dir().join("Applications");
+    let plain_id = format!("{ID_PREFIX}plain");
+    let lantern_id = format!("{ID_PREFIX}lantern");
+    let plain = make_bundle(&folder, "Example Plain.app", &plain_id).unwrap();
+    let lantern = make_bundle(&folder, "Example Lantern.app", &lantern_id).unwrap();
+    give_icon(&lantern, &lantern_id).unwrap();
+    let permit = permit();
+    let adapter = adapter(&permit);
+    let list = adapter.inventory().unwrap();
+    let plain_key = key(Scope::CurrentUser, &plain_id);
+    let lantern_key = key(Scope::CurrentUser, &lantern_id);
+    assert!(list.find(&plain_key).is_some(), "the plain dummy is listed");
+    assert!(
+        list.find(&lantern_key).is_some(),
+        "the dummy with an icon is listed"
+    );
+
+    let general = adapter
+        .icon(&plain_key)
+        .unwrap()
+        .expect("the system has a picture for a bundle without an icon");
+    let own = adapter
+        .icon(&lantern_key)
+        .unwrap()
+        .expect("the icon the bundle brings itself is read");
+    println!(
+        "general icon: {} bytes, own icon: {} bytes",
+        general.bytes().len(),
+        own.bytes().len()
+    );
+    assert_eq!(own.format(), IconFormat::Png);
+    assert_eq!(AppIcon::from_bytes(own.bytes().to_vec()), Some(own.clone()));
+    assert_ne!(
+        own, general,
+        "the bundle's own icon, not the general picture"
+    );
+
+    // Only what this test made, by its full path.
+    std::fs::remove_dir_all(&plain).unwrap();
+    std::fs::remove_dir_all(&lantern).unwrap();
+}
+
 #[test]
 fn a_dummy_application_in_applications_goes_to_the_trash_or_names_the_permission() {
     if !allowed("the move to the Trash in /Applications") {

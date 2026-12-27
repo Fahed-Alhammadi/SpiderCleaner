@@ -312,8 +312,11 @@ text only.
   window.
 - **Icons are kept in memory only:** at most 512, at most 32 MiB. They are never stored and never sent
   anywhere. After a restart, items of applications that are gone show the letter tile.
-- **Not tested yet:** an application with its own icon file on macOS. The part that asks macOS ran in a real
-  test on a Mac hosted by GitHub (2026-12-26), with a dummy application that got the system's general icon.
+- **A fault found on a real Mac (2026-12-27):** 0.2.0 and 0.2.1 showed a letter for every application with
+  its own icon file on macOS. 0.2.2 reads such an icon too. The part that asks macOS ran in a real
+  test on a Mac hosted by GitHub (2026-12-26), with a dummy application that got the system's general icon;
+  the test now also makes a dummy with its own icon. **Not tested yet:** the corrected icons in a real
+  window on macOS.
   [Features](features.md#icons) says what was tested.
 
 ## Sizes are only read

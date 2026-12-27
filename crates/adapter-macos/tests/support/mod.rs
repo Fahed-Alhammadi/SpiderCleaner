@@ -77,6 +77,37 @@ pub fn make_bundle(folder: &Path, name: &str, id: &str) -> std::io::Result<PathB
     Ok(bundle)
 }
 
+/// The name of the icon file a dummy with an icon of its own carries, without its ending.
+pub const DUMMY_ICON: &str = "Example";
+
+/// Gives a dummy an icon of its own: one plain colour, 128 pixels, as an `.icns` file with the
+/// one entry `ic07` (a PNG), and the line in `Info.plist` that names it. The system then
+/// hands the icon out as it does for a real application: with floats of 16 bits (macOS 27).
+pub fn give_icon(bundle: &Path, id: &str) -> std::io::Result<()> {
+    let side = 128_u32;
+    let rgba = [30_u8, 120, 200, 255].repeat(usize::try_from(side * side).expect("fits"));
+    let png = spidercleaner_platform::AppIcon::from_rgba(side, side, &rgba).expect("a PNG");
+    let png = png.bytes();
+    let entry_len = u32::try_from(8 + png.len()).expect("fits");
+    let mut icns = Vec::new();
+    icns.extend_from_slice(b"icns");
+    icns.extend_from_slice(&(8 + entry_len).to_be_bytes());
+    icns.extend_from_slice(b"ic07");
+    icns.extend_from_slice(&entry_len.to_be_bytes());
+    icns.extend_from_slice(png);
+    std::fs::create_dir(bundle.join("Contents/Resources"))?;
+    std::fs::write(
+        bundle.join(format!("Contents/Resources/{DUMMY_ICON}.icns")),
+        icns,
+    )?;
+    let plist = info_plist(id).replace(
+        "\t<key>CFBundleName</key>",
+        &format!("\t<key>CFBundleIconFile</key>\n\t<string>{DUMMY_ICON}</string>\n\t<key>CFBundleName</key>"),
+    );
+    assert!(plist.contains("CFBundleIconFile"));
+    std::fs::write(bundle.join("Contents/Info.plist"), plist)
+}
+
 /// The name of the program inside a dummy that can be started.
 pub const DUMMY_PROGRAM: &str = "example-runner";
 
