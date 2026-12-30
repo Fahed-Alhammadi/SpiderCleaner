@@ -7,6 +7,9 @@ All notable changes to SpiderCleaner, newest first.
 - **Seen on a real Mac (2026-12-27), no change to the app.** The author's Mac updated itself from 0.2.1 to
   0.2.2. The Dock kept one icon after "Restart to update", and the applications show their own icons. Both
   stood as "not seen yet" in the notes of 0.2.1 and 0.2.2. One Mac, one person.
+- **Linux: three known advisories in two libraries are fixed** (RUSTSEC-2026-0724 and RUSTSEC-2026-0740 in
+  `zbus`, RUSTSEC-2026-0741 in `zvariant`). A program of the same user could cut the app off from the
+  desktop's message bus, make it use a lot of memory, or make it stop.
 
 ## 0.2.2 (2026-12-27)
 

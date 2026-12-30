@@ -48,14 +48,13 @@ Please give us a reasonable chance to release a fix before disclosing the proble
 
 ## Known advisories
 
-One advisory for a library the app uses is known and not fixed yet:
+Fixed in the source code, and not in a release yet:
 
-- **RUSTSEC-2026-0724, `zbus` (Linux only, since 2026-12-26).** A program of the same user can send a message
-  that cuts SpiderCleaner off from the desktop's message bus. Opening links and the check for a second copy
-  of the app then stop working until the app is started again. Nothing is read, changed or deleted by it.
-  The fix is in `zbus` 6.9.0, and the two Tauri plugins that bring `zbus` in still ask for version 5, so
-  there is no version to update to yet. The audit in CI lets this one advisory pass (`.cargo/audit.toml`
-  says why) until the plugins are updated. Versions 0.2.0 to 0.2.2 are affected.
+- **RUSTSEC-2026-0724, RUSTSEC-2026-0740 (`zbus`) and RUSTSEC-2026-0741 (`zvariant`), Linux only.** A program of the
+  same user can send a message that cuts SpiderCleaner off from the desktop's message bus, makes it use a lot
+  of memory, or makes it stop. Opening links and the check for a second copy of the app can then stop working
+  until the app is started again. Versions up to 0.2.2 are affected. The next release has `zbus` 5.19.2 and
+  `zvariant` 5.15.2, which fix all three.
 
 ## Scope
 

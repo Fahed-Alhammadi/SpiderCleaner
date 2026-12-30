@@ -2,16 +2,5 @@
 # which it is taken out again. Keep this list as short as it can be: an entry here turns a check off.
 
 [advisories]
-ignore = [
-    # zbus 5.19.0, "A message with an unknown header field can cut a program off from D-Bus".
-    # Allowed by the owner on 2026-12-27, for the release of 0.2.2.
-    # Why: zbus comes in only through tauri-plugin-opener 2.7.3 and tauri-plugin-single-instance 2.5.5
-    # (Linux only). The fix is in zbus 6.9.0, and the newest versions of both plugins still ask for
-    # zbus 5, so there is no version to update to. What can happen: a program of the same user on the
-    # session bus cuts SpiderCleaner off from it. Opening links and the check for a second copy then stop
-    # working until the app is started again. Nothing is read, changed or deleted by it, and the engine's
-    # own lock still lets only one copy change anything.
-    # Take this out when both plugins use zbus 6.9.0 or later (look at their newest versions before
-    # every release). SECURITY.md names it under "Known advisories".
-    "RUSTSEC-2026-0724",
-]
+# None today.
+ignore = []
