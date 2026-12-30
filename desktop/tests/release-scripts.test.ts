@@ -1049,7 +1049,7 @@ describe('the workflows, as far as they can be read without a run', () => {
   const jobNames = (text: string) => [...text.slice(text.indexOf('\njobs:\n')).matchAll(/^ {2}([a-z-]+):\n/gm)].map((m) => m[1]!)
 
   it('gives every job a time limit that fits what was measured', () => {
-    for (const [file, text] of [['ci.yml', ci], ['release.yml', release], ['pages.yml', workflow('pages.yml')]] as const) {
+    for (const [file, text] of [['ci.yml', ci], ['release.yml', release], ['pages.yml', workflow('pages.yml')], ['codeql.yml', workflow('codeql.yml')]] as const) {
       expect(jobNames(text).length, file).toBeGreaterThan(0)
       for (const name of jobNames(text)) expect(job(text, name), `${file} ${name}`).toMatch(/\n {4}timeout-minutes: \d+\n/)
     }
@@ -1381,7 +1381,7 @@ describe('the workflows, as far as they can be read without a run', () => {
   })
 
   it('pins every action to a commit', () => {
-    for (const text of [ci, release, workflow('pages.yml')]) {
+    for (const text of [ci, release, workflow('pages.yml'), workflow('codeql.yml')]) {
       const uses = [...text.matchAll(/^\s*(?:- )?uses: (\S+)(.*)$/gm)]
       expect(uses.length).toBeGreaterThan(0)
       for (const [, action, rest] of uses) {
@@ -1474,7 +1474,7 @@ describe('the workflows, as far as they can be read without a run', () => {
     expect(releasing).not.toMatch(/Dependabot does not watch that file/)
     // Nothing merges by itself, and no workflow gets a write token for it.
     expect(dependabot).not.toMatch(/auto-?merge: true/i)
-    for (const text of [ci, release, workflow('pages.yml')]) expect(text).toMatch(/\npermissions:\n {2}contents: read\n/)
+    for (const text of [ci, release, workflow('pages.yml'), workflow('codeql.yml')]) expect(text).toMatch(/\npermissions:\n {2}contents: read\n/)
     expect(ci).not.toMatch(/contents: write/)
     // The check stays as strict as it is, for every branch.
     expect(ci).toMatch(/- name: Third-party notices are up to date\n\s+if: runner\.os == 'Linux'\n\s+run: \|\n\s+cargo fetch --locked\n\s+node scripts\/third-party-notices\.mjs --check\n/)

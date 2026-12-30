@@ -1,0 +1,49 @@
+# CodeQL looks for known kinds of security mistakes in this project's own code, once a week and by hand. It is not a
+# check of a push or a pull request and holds up nothing: the results are under Security, Code scanning.
+# All languages GitHub finds here are read, none of them needs a build. Shell and PowerShell are not languages CodeQL
+# reads (shellcheck looks at the shell scripts in ci.yml).
+# GitHub's own "default setup" must stay off: the two cannot run together.
+name: CodeQL
+
+on:
+  schedule:
+    - cron: '43 4 * * 2'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      # Hands in the results. Nothing else is written.
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, javascript-typescript, python, rust]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          # Tests are left out: they never ship, and their made-up names, paths and keys would hide a real result.
+          config: |
+            paths-ignore:
+              - '**/tests/**'
+              - '**/tests.rs'
+              - '**/*_tests.rs'
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}
