@@ -75,9 +75,11 @@ commit the tag points to.
 compares the commit with the nearest earlier commit that CI tested in full. When only `docs/`, `Website/`,
 `screenshots/`, the issue forms, pictures below `assets/` or Markdown files outside `crates/`, `desktop/`,
 `scripts/` and `.github/workflows/` differ, the tests on three systems and the tests on real systems are
-skipped. The tests of the interface still run then, because some of them read the README, the guides and
-the website, and so do the lint and the audit. The website is measured when `Website/` changed. Everything
-else is code, also the workflows and `scripts/`.
+skipped. The tests of the interface still run then, because some of them read the README and the guides, and
+so do the lint and the audit. Everything else is code, also the workflows and `scripts/`.
+**The website has a workflow of its own** (`.github/workflows/pages.yml`). A change of `Website/` alone starts
+only that one: it runs `desktop/tests/website.test.ts`, measures every page and then publishes. CI leaves these
+two checks out, so nothing is tested twice. `npm test` on your computer runs all tests.
 `CHANGELOG.md` and `LICENSE` count as code: the app is built with both inside. When the script cannot tell,
 it runs everything. "Run workflow" on the page of the CI workflow (or `gh workflow run ci.yml --ref <branch>`)
 always runs everything. To try the rule on a list of paths:
@@ -179,7 +181,7 @@ in the Playwright image that `ci.yml` pins, and the release gate asks for that j
 | `desktop/` | The interface: React, TypeScript and Vite, with `package-lock.json` |
 | `desktop/src-tauri` | The Tauri crate: the window, the commands the interface may call, the native dialogs, settings, updates, the bundle settings |
 | `desktop/contract` | The JSON shapes that the window and the Rust side exchange. Both sides are tested against them. |
-| `desktop/tests` | The tests of the interface, the tests of the release scripts and of these guides (`public-pages.test.ts`), and `window-measure.mjs` |
+| `desktop/tests` | The tests of the interface, the tests of the release scripts and of these guides (`public-pages.test.ts`, `website.test.ts`), and `window-measure.mjs` |
 | `Website/` | The project website, published with GitHub Pages |
 | `docs/` | These guides, and `docs/assets/` with the README pictures |
 | `screenshots/` | Screenshots of the app by system, taken from a development run with sample data. `desktop/` is the light set, `desktop/dark/` a dark one. |

@@ -398,7 +398,7 @@ workflow or the Rust version does not touch the notices and needs none of this.
       see: the Node version in `.node-version`, which every workflow job that sets Node up reads (the
       newest release of that major: `https://nodejs.org/dist/index.json`), `ACTIONLINT_VERSION` with its
       checksum in `.github/workflows/ci.yml`, `rust-version` in
-      `Cargo.toml`, and the Playwright image of the job `window-layout` (the tag, its digest and
+      `Cargo.toml`, and the Playwright image of the job `window-layout` and of the job `layout` in `pages.yml` (the tag, its digest and
       `PLAYWRIGHT_VERSION` in `ci.yml`, all three the newest stable `playwright-core`: `npm view
       playwright-core version`, then `docker buildx imagetools inspect mcr.microsoft.com/playwright:vX.Y.Z-noble`
       for the digest). After a change of dependencies run `node scripts/third-party-notices.mjs` and commit the
@@ -416,8 +416,8 @@ workflow or the Rust version does not touch the notices and needs none of this.
       picture in it opens, it holds no secret and no private detail, and it ends with the copyright line.
 - [ ] **The website** says the same as the README, and its download links fit the file names above.
 - [ ] **When `Website/` changed: measure its pages** from 320 to 1440 px, before the push
-      (`scripts/website-measure.mjs` has the two commands at its top; CI runs it as the step "Measure the
-      website" of `window-layout`). It ends with "Nothing found from 320 to 1440 px". Chromium only.
+      (`scripts/website-measure.mjs` has the two commands at its top; the workflow `Website` runs it as
+      its job `layout` and publishes only when it passed). It ends with "Nothing found from 320 to 1440 px". Chromium only.
 - [ ] **No secrets** in what will be pushed: `gitleaks detect` is clean. `.gitleaksignore` names the public
       update key by its line in `tauri.conf.json`: the line number must fit.
 - [ ] **The updater settings did not change by accident.** `plugins.updater.pubkey` and `endpoints` in

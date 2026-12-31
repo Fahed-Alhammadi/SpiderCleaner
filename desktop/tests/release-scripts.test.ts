@@ -65,7 +65,7 @@ type FullRun = {
   parseJobs(text: string): { conclusion: string; name: string }[]
   fullRunProblems(text: string): string[]
 }
-type Answer = { code: boolean; website: boolean; reason: string; base?: string }
+type Answer = { code: boolean; reason: string; base?: string }
 type Changes = {
   BUILT_IN: string[]
   isText(path: string): boolean
@@ -786,7 +786,7 @@ describe('the gate "CI passed for this commit" in the release workflow', () => {
 describe('what a CI run tests: code, or only texts', () => {
   const ci = readFileSync(join(ROOT, '.github', 'workflows', 'ci.yml'), 'utf8')
   const job = (name: string) => new RegExp(`\\n  ${name}:\\n([^]*?)(?=\\n  [a-z-]+:\\n|$)`).exec(ci)?.[1] ?? ''
-  const HEAVY = ['test', 'real-linux', 'real-linux-app', 'real-windows']
+  const HEAVY = ['test', 'real-linux', 'real-linux-app', 'real-windows', 'window-layout']
   const FULL = 'success\tWhat changed (code or only texts)\nsuccess\tTest (ubuntu-latest)\nsuccess\tTest (macos-26)\nsuccess\tTest (windows-latest)\nsuccess\tReal Linux (ubuntu:26.04)\nsuccess\tReal Linux (ubuntu:24.04)\nsuccess\tReal Linux (debian:13)\nsuccess\tReal Linux (apt flow through the app, container)\nsuccess\tReal Windows (dummy applications)\nsuccess\tWindow layout (small window and 200 percent)\nsuccess\tTexts and pages (the tests that read them)\nsuccess\tLint workflows\nsuccess\taudit\n'
   const TEXTS = FULL.replace(/^success\t(Test|Real|Window)/gm, 'skipped\t$1')
   const sha = (letter: string) => letter.repeat(40)
@@ -853,9 +853,10 @@ describe('what a CI run tests: code, or only texts', () => {
     ]) {
       expect(isText(path), path).toBe(false)
     }
-    expect(classify(['README.md'])).toMatchObject({ code: false, website: false })
-    expect(classify(['README.md', 'Website/index.html', 'screenshots/x.png'])).toMatchObject({ code: false, website: true })
-    expect(classify(['docs/a.md', 'crates/core/src/lib.rs'])).toMatchObject({ code: true, website: false })
+    expect(classify(['README.md'])).toMatchObject({ code: false })
+    // The website in a mixed push: it is no code. Alone it starts no run of CI at all.
+    expect(classify(['README.md', 'Website/index.html', 'screenshots/x.png'])).toMatchObject({ code: false })
+    expect(classify(['docs/a.md', 'crates/core/src/lib.rs'])).toMatchObject({ code: true })
     expect(classify(['.github/workflows/ci.yml']).code).toBe(true)
     expect(classify(['scripts/x.sh']).code).toBe(true)
     // A file moved from docs/ into crates/ is in the list under both names, a deleted file under its old one.
@@ -908,14 +909,14 @@ describe('what a CI run tests: code, or only texts', () => {
     // The texts are compared with a, so the code of b is seen and tested.
     expect(decide(input)).toMatchObject({ code: true, base: sha('a') })
     // With nothing but texts since a, the heavy jobs are skipped.
-    expect(decide({ ...input, changed: () => ['README.md', 'Website/index.html'] })).toMatchObject({ code: false, website: true, base: sha('a') })
+    expect(decide({ ...input, changed: () => ['README.md', 'Website/index.html'] })).toMatchObject({ code: false, base: sha('a') })
     // A run for a pull request and the weekly run are no base, nor is a commit that is no ancestor.
     const other = { ...input, changed: () => ['README.md'] }
     expect(decide({ ...other, runs: () => [{ databaseId: 10, headSha: sha('a'), event: 'pull_request' }] }).code).toBe(true)
     expect(decide({ ...other, runs: () => [{ databaseId: 10, headSha: sha('a'), event: 'schedule' }] }).code).toBe(true)
     expect(decide({ ...other, distance: () => undefined }).code).toBe(true)
     // A run by hand of the full workflow is a base like a push run.
-    expect(decide({ ...other, runs: () => [{ databaseId: 10, headSha: sha('a'), event: 'workflow_dispatch' }] })).toMatchObject({ code: false, website: false })
+    expect(decide({ ...other, runs: () => [{ databaseId: 10, headSha: sha('a'), event: 'workflow_dispatch' }] })).toMatchObject({ code: false })
     // The same for a pull request.
     expect(decide({ ...other, event: 'pull_request' }).code).toBe(false)
   })
@@ -934,7 +935,7 @@ describe('what a CI run tests: code, or only texts', () => {
       throw new Error('must not be asked')
     }
     // A run by hand tests everything and asks nothing.
-    expect(decide({ event: 'workflow_dispatch', runs: never, distance: never, jobsOf: never, changed: never })).toMatchObject({ code: true, website: true })
+    expect(decide({ event: 'workflow_dispatch', runs: never, distance: never, jobsOf: never, changed: never })).toMatchObject({ code: true })
     expect(decide({ ...sure, event: 'schedule' }).code).toBe(true)
     expect(decide({ ...sure, event: '' }).code).toBe(true)
     // No run yet, no full run among them, only runs of texts, an empty list of paths.
@@ -949,7 +950,7 @@ describe('what a CI run tests: code, or only texts', () => {
     }
     for (const part of ['runs', 'distance', 'jobsOf', 'changed'] as const) {
       const answer = decide({ ...sure, [part]: broken })
-      expect(answer, part).toMatchObject({ code: true, website: true })
+      expect(answer, part).toMatchObject({ code: true })
       expect(answer.reason, part).toContain('HTTP 502')
     }
     // It asks only so many runs for their jobs, then stops looking.
@@ -962,10 +963,10 @@ describe('what a CI run tests: code, or only texts', () => {
 
   it('prints the answer for a list of paths, as the workflow reads it', () => {
     const ask = (paths: string[]) => execFileSync(process.execPath, [join(ROOT, 'scripts', 'ci-changes.mjs'), '--paths'], { input: paths.join('\n'), encoding: 'utf8', env: { PATH: process.env.PATH ?? '' } })
-    expect(ask(['README.md'])).toMatch(/\ncode=false\nwebsite=false\n$/)
-    expect(ask(['README.md', 'Website/index.html'])).toMatch(/\ncode=false\nwebsite=true\n$/)
-    expect(ask(['docs/a.md', 'crates/core/src/lib.rs'])).toMatch(/\ncode=true\nwebsite=false\n$/)
-    expect(ask([])).toMatch(/\ncode=true\nwebsite=false\n$/)
+    expect(ask(['README.md'])).toMatch(/\ncode=false\n$/)
+    expect(ask(['README.md', 'Website/index.html'])).toMatch(/\ncode=false\n$/)
+    expect(ask(['docs/a.md', 'crates/core/src/lib.rs'])).toMatch(/\ncode=true\n$/)
+    expect(ask([])).toMatch(/\ncode=true\n$/)
   })
 
   it('prints no file name the runner could read as a command', async () => {
@@ -995,20 +996,12 @@ describe('what a CI run tests: code, or only texts', () => {
     expect(first).toContain('uses: actions/checkout@')
     expect(first).toMatch(/\n {8}id: changes\n {8}env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n {8}run: node scripts\/ci-changes\.mjs\n/)
     expect(first).toContain('code: ${{ steps.changes.outputs.code }}')
-    expect(first).toContain('website: ${{ steps.changes.outputs.website }}')
     expect(first).toContain("if: github.event_name != 'schedule'")
     expect(first).not.toContain('continue-on-error')
     // Skipped unless the answer is exactly "true": a failed or skipped first job starts none of them.
     for (const name of HEAVY) {
       expect(job(name), name).toMatch(/\n {4}needs: changes\n {4}if: needs\.changes\.outputs\.code == 'true'\n/)
     }
-    // The window is measured for code, the website also when only the website changed.
-    const layout = job('window-layout')
-    expect(layout).toMatch(/\n {4}needs: changes\n {4}if: needs\.changes\.outputs\.code == 'true' \|\| needs\.changes\.outputs\.website == 'true'\n/)
-    for (const step of ['- run: npm ci', '- name: The interface with the sample backend', '- name: Measure the window']) {
-      expect(layout, step).toContain(`${step}\n        if: needs.changes.outputs.code == 'true'\n`)
-    }
-    expect(layout).toMatch(/- name: playwright-core, the version of the image\n {8}id: playwright\n {8}run: /)
     // These never wait and are never skipped for a push: the tests that read the pages, the lint, the audit.
     for (const name of ['texts', 'lint']) {
       expect(job(name), name).not.toContain('needs')
@@ -1016,12 +1009,38 @@ describe('what a CI run tests: code, or only texts', () => {
     }
     expect(job('audit')).not.toMatch(/\n {4}(?:needs|if): /)
     const texts = job('texts')
-    expect(texts).toMatch(/- run: npm ci\n {8}working-directory: desktop\n {6}- run: npm test\n {8}working-directory: desktop\n/)
+    expect(texts).toMatch(/- run: npm ci\n {8}working-directory: desktop\n {6}- run: npm test -- --exclude tests\/website\.test\.ts\n {8}working-directory: desktop\n/)
     expect(texts).not.toMatch(/cargo|rustup/)
     // A run by hand is a full run: the event has its own answer in the script, and the workflow can be started so.
     expect(ci).toMatch(/\n {2}workflow_dispatch:\n/)
-    // The website is published by its own workflow, which does not wait for any of this.
-    expect(existsSync(join(ROOT, '.github', 'workflows', 'pages.yml'))).toBe(true)
+  })
+
+  it('tests nothing in two workflows or in two jobs', () => {
+    const pages = readFileSync(join(ROOT, '.github', 'workflows', 'pages.yml'), 'utf8')
+    const release = readFileSync(join(ROOT, '.github', 'workflows', 'release.yml'), 'utf8')
+    const commands = (text: string) => text.split('\n').filter((line) => !line.trim().startsWith('#')).join('\n')
+    // The website: its tests and its measurement run in its own workflow only, and a change of it alone
+    // starts no run of CI.
+    expect(commands(pages)).toContain('npx vitest run tests/website.test.ts\n')
+    expect(commands(pages).match(/vitest/g)).toHaveLength(1)
+    expect(commands(ci)).not.toMatch(/website-measure/)
+    // The interface: on Ubuntu in the job texts, on macOS and Windows in the job test, without the website's tests.
+    expect(commands(ci).match(/npm test[^\n]*/g)).toEqual(['npm test -- --exclude tests/website.test.ts', 'npm test -- --exclude tests/website.test.ts'])
+    expect(job('test')).toMatch(/\n {6}- name: Tests of the interface\n {8}if: runner\.os != 'Linux'\n {8}run: npm test /)
+    // The type check is part of the build.
+    expect(commands(ci)).not.toContain('npm run typecheck')
+    expect(JSON.parse(readFileSync(join(ROOT, 'desktop', 'package.json'), 'utf8')).scripts.build).toMatch(/^tsc --noEmit -p tsconfig\.json && vite build$/)
+    // An adapter on its own system: the real tests build and test it, the release build of the job test does not.
+    const step = /- name: cargo test \(release build\)\n([^]*?)\n\n/.exec(job('test'))?.[1] ?? ''
+    expect(step).toContain('[ "$RUNNER_OS" = macOS ] || adapters+=(-p spidercleaner-adapter-macos)\n')
+    expect(step).toContain('[ "$RUNNER_OS" = Windows ] || adapters+=(-p spidercleaner-adapter-windows -p spidercleaner-winsys)\n')
+    expect(job('test')).toContain('cargo test --release --locked -p spidercleaner-adapter-macos \\\n')
+    expect(job('real-windows')).toMatch(/cargo test --release --locked -p spidercleaner-adapter-windows -p spidercleaner-winsys\n\s+-- --test-threads=1 --nocapture\n/)
+    // The real tests of Linux are the one test file, so the Linux adapter's other tests stay in the job test.
+    expect(readFileSync(join(ROOT, 'crates', 'adapter-linux', 'tests', 'real', 'run.sh'), 'utf8')).toMatch(/cargo test --release -p spidercleaner-adapter-linux --test real_linux --no-run/)
+    expect(step).toContain('adapters=(-p spidercleaner-adapter-linux)\n')
+    // The release builds and signs. It tests, lints and audits nothing: its gate asks CI.
+    expect(commands(release)).not.toMatch(/cargo (test|clippy|audit|fmt)|npm (test|audit)|vitest|actionlint/)
   })
 
   it('says in the guides what a push of texts runs, and how to get a full run before a tag', () => {
@@ -1171,6 +1190,10 @@ describe('the workflows, as far as they can be read without a run', () => {
     // Tag and digest: a tag alone can be moved.
     const image = /\n {6}image: mcr\.microsoft\.com\/playwright:v(\d+\.\d+\.\d+)-noble@sha256:[0-9a-f]{64}\n/.exec(layout)
     expect(image).not.toBeNull()
+    // The workflow of the website measures in the same image, with the same version of the library.
+    const site = job(workflow('pages.yml'), 'layout')
+    expect(site).toContain(image![0])
+    expect(site).toContain(`\n      PLAYWRIGHT_VERSION: ${image![1]}\n`)
     // The library must be the one the browser of the image was made for.
     expect(/\n {6}PLAYWRIGHT_VERSION: (\d+\.\d+\.\d+)\n/.exec(layout)?.[1]).toBe(image![1])
     expect(layout).toContain('"playwright-core@$PLAYWRIGHT_VERSION"')
@@ -1185,15 +1208,12 @@ describe('the workflows, as far as they can be read without a run', () => {
     expect(releasing).toContain('desktop/tests/window-measure.mjs')
   })
 
-  it('measures the website in the same job, so the release gate asks for it too', () => {
-    const layout = job(ci, 'window-layout')
-    // A step of the job the gate names, with the library the step before it installed.
+  it('measures the website in its own workflow, before it is published', () => {
+    const layout = job(workflow('pages.yml'), 'layout')
     expect(layout).toMatch(/\n {8}run: PLAYWRIGHT_CORE="\$RUNNER_TEMP\/playwright\/" node scripts\/website-measure\.mjs Website "\$RUNNER_TEMP\/website-measure"\n/)
-    // A finding in the window does not hide a finding in the website, and no finding is waved through.
-    expect(layout).toContain("if: ${{ !cancelled() && steps.playwright.outcome == 'success' }}")
-    expect(layout).toMatch(/\n {8}id: playwright\n/)
-    expect(layout).not.toContain('continue-on-error')
-    expect(readFileSync(join(ROOT, 'scripts', 'ci-full-run.mjs'), 'utf8')).toContain("[1, 'Window layout (']")
+    expect(layout).toContain('"playwright-core@$PLAYWRIGHT_VERSION"')
+    expect(layout).toContain('--ignore-scripts')
+    expect(layout).not.toMatch(/continue-on-error|\$\{\{\s*runner\.temp/)
     // The script measures the widths the checklist names and ends with an error on a finding.
     const script = readFileSync(join(ROOT, 'scripts', 'website-measure.mjs'), 'utf8')
     expect(script).toMatch(/\nconst MIN = 320\n/)
@@ -1237,12 +1257,15 @@ describe('the workflows, as far as they can be read without a run', () => {
   it('runs CI for a push to main and for a pull request, once each, and not once more for a tag', () => {
     // A push to another branch starts no run: its pull request does. With every branch here, a branch
     // that has a pull request (each one of Dependabot) would run the whole workflow twice.
-    expect(ci).toMatch(/\non:\n {2}push:\n {4}branches: \[main\]\n {2}pull_request:\n {2}schedule:\n {4}- cron: '17 5 \* \* 1'\n {2}workflow_dispatch:\n/)
-    expect(ci.slice(ci.indexOf('\non:\n'), ci.indexOf('\npermissions:\n'))).not.toMatch(/tags|paths/)
+    expect(ci).toMatch(/\non:\n {2}push:\n {4}branches: \[main\]\n {4}paths-ignore: \['Website\/\*\*'\]\n {2}pull_request:\n {4}paths-ignore: \['Website\/\*\*'\]\n {2}schedule:\n {4}- cron: '17 5 \* \* 1'\n {2}workflow_dispatch:\n/)
+    expect(ci.slice(ci.indexOf('\non:\n'), ci.indexOf('\npermissions:\n'))).not.toMatch(/tags|paths:/)
     // The release gate and the job "changes" look for runs of a push to main or runs by hand: both stay.
     // An older run of the same branch or pull request is cancelled, and the weekly run cancels no push run.
     expect(ci).toMatch(/\nconcurrency:\n {2}group: \$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}-\$\{\{ github\.event_name \}\}\n {2}cancel-in-progress: true\n/)
-    // No path filter on the workflow: a run always starts, and its first job decides what it tests.
+    // The one filter is the website, which is no part of the app and has its own workflow. For everything
+    // else a run starts, and its first job decides what it tests. A tag on a commit that changed only the
+    // website finds no run, and the gate refuses it with the command that starts one.
+    expect(release).toMatch(/A push that changed only the website starts none: start it by hand \(gh workflow run ci\.yml --ref main\)/)
     // The release workflow is the one a tag starts, and its gate asks for a full run of the commit.
     expect(release).toMatch(/\non:\n {2}push:\n {4}tags: \['v\*'\]\n {2}workflow_dispatch:\n/)
   })
@@ -1339,20 +1362,22 @@ describe('the workflows, as far as they can be read without a run', () => {
 
   it('runs the tests of the pages before the website is published, and publishes for the website only', () => {
     const pages = workflow('pages.yml')
-    expect(pages).toMatch(/\non:\n {2}push:\n {4}branches: \[main\]\n {4}paths: \['Website\/\*\*', 'desktop\/tests\/public-pages\.test\.ts', '\.github\/workflows\/pages\.yml'\]\n {2}workflow_dispatch:\n\npermissions:\n {2}contents: read\n/)
-    expect(existsSync(join(ROOT, 'desktop', 'tests', 'public-pages.test.ts'))).toBe(true)
+    const paths = `    paths: ['Website/**', 'desktop/tests/website.test.ts', 'desktop/tests/pageFacts.ts', 'scripts/website-measure.mjs', '.github/workflows/pages.yml']\n`
+    expect(pages).toContain(`\non:\n  push:\n    branches: [main]\n${paths}  pull_request:\n${paths}  workflow_dispatch:\n\npermissions:\n  contents: read\n`)
+    for (const [, path] of paths.matchAll(/'([^'*,]+)'/g)) expect(existsSync(join(ROOT, path!)), path).toBe(true)
     const build = job(pages, 'build')
-    const order = ['actions/checkout@', 'actions/setup-node@', 'run: npm ci --ignore-scripts\n', 'run: npx vitest run tests/public-pages.test.ts\n', 'actions/configure-pages@', 'actions/upload-pages-artifact@'].map((step) => build.indexOf(step))
+    const order = ['actions/checkout@', 'actions/setup-node@', 'run: npm ci --ignore-scripts\n', 'run: npx vitest run tests/website.test.ts\n', 'actions/configure-pages@', 'actions/upload-pages-artifact@'].map((step) => build.indexOf(step))
     expect(order.every((at) => at > -1)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
     expect(build).not.toMatch(/continue-on-error|permissions:/)
-    // Only the job that deploys may write to Pages, and it waits for the build job.
+    // Only the job that deploys may write to Pages. It waits for the tests and the measurement, and a pull
+    // request publishes nothing.
     const deploy = job(pages, 'deploy')
-    expect(deploy).toMatch(/^ {4}needs: build\n/)
+    expect(deploy).toMatch(/^ {4}if: github\.event_name != 'pull_request'\n {4}needs: \[build, layout\]\n/)
     expect(deploy).toMatch(/\n {4}permissions:\n {6}pages: write\n {6}id-token: write\n/)
     expect(pages.match(/: write\n/g)).toHaveLength(2)
     // A running deployment is never cancelled.
-    expect(pages).toMatch(/\nconcurrency:\n {2}group: pages\n {2}cancel-in-progress: false\n/)
+    expect(pages).toMatch(/\nconcurrency:\n {2}group: pages-\$\{\{ github\.ref \}\}\n {2}cancel-in-progress: false\n/)
   })
 
   it('stops a release run whose tag is already published, before anything is built', () => {
@@ -1462,7 +1487,7 @@ describe('the workflows, as far as they can be read without a run', () => {
     expect(releasing).toContain('gh workflow run pages.yml')
     expect(releasing).toMatch(/Auto-merge stays off/)
     // pages.yml cannot switch Pages on by itself: it only asks for the site.
-    expect(workflow('pages.yml')).toMatch(/uses: actions\/configure-pages@[0-9a-f]{40} # v[\d.]+\n {6}- uses/)
+    expect(workflow('pages.yml')).toMatch(/uses: actions\/configure-pages@[0-9a-f]{40} # v[\d.]+\n {8}if: github\.event_name != 'pull_request'\n {6}- uses/)
   })
 
   it('lets Dependabot watch the Rust version, and says what to do when its pull request fails the notices check', async () => {

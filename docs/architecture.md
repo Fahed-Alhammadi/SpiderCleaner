@@ -3750,6 +3750,13 @@ sentence started every build and every test on a real system. And the newest com
 twice, because GitHub had no free macOS runner. This section is what `.github/workflows/ci.yml` and
 `release.yml` do since then. Nothing of the app changed.
 
+**Changed on 2026-12-31: nothing is tested twice, and the website has its own workflow.** This part is newer
+than the rest of the section. A change of `Website/` alone starts no CI run. `pages.yml` runs the website's
+tests (`desktop/tests/website.test.ts`), measures its pages and publishes only when both passed. CI runs
+neither. The interface tests of Ubuntu run in the job `texts` only. The macOS adapter on macOS, and the Windows
+adapter with `winsys` on Windows, are built and tested as a release build once, with the real tests. The list
+of jobs the release gate asks for did not change.
+
 **A push of texts skips the builds.**
 
 - The first job, `changes` (`scripts/ci-changes.mjs`), answers one question: did code change. The jobs

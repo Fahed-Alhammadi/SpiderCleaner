@@ -1,10 +1,12 @@
 // @vitest-environment node
-// The public pages: README, changelog, guides and the website. Each test holds a fact that was wrong on one
-// of these pages once (the audit of 2026-12-25) and would be easy to get wrong again. They read files only.
+// The public pages of the repository: README, changelog and guides. Each test holds a fact that was wrong on
+// one of these pages once (the audit of 2026-12-25) and would be easy to get wrong again. They read files only.
+// The website has a file of its own, website.test.ts, which the workflow Website runs and CI does not.
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { BEFORE_THE_RELEASE, BEFORE_THE_TEST_BY_HAND, DOWNLOADS, IN_DEVELOPMENT, MAC_NEVER_RAN, MADE_UP_SYSTEMS_ONLY, MORE_THAN_IT_WAS, NOT_SEEN, PUT_BACK_OPEN, RELEASES, UPDATE_ON_MACOS_OPEN } from './pageFacts'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const read = (...p: string[]) => readFileSync(join(ROOT, ...p), 'utf8')
@@ -101,22 +103,16 @@ describe('what the pages say about decisions and the state of the project', () =
 })
 
 describe('what the pages say about the release', () => {
-  const RELEASES = 'https://github.com/Fahed-Alhammadi/SpiderCleaner/releases/latest'
-  // The files a person downloads, as the release workflow names them (docs/releasing.md, the table at the top).
-  const DOWNLOADS = ['SpiderCleaner_X.Y.Z_universal.dmg', 'SpiderCleaner_X.Y.Z_x64-setup.exe', 'SpiderCleaner_X.Y.Z_amd64.deb', 'SpiderCleaner_X.Y.Z_amd64.AppImage']
-  const WEBSITE = [['Website', 'index.html'], ['Website', 'privacy.html'], ['Website', '404.html']]
-
-  it('the README and the website name the release page and the file for each system', () => {
+  it('the README names the release page and the file for each system', () => {
     const releasing = read('docs', 'releasing.md')
     for (const file of DOWNLOADS) expect(releasing, file).toContain(`| \`${file}\` |`)
-    for (const page of [['README.md'], ['Website', 'index.html']]) {
-      const text = read(...page)
-      expect(text, page.join('/')).toContain(RELEASES)
-      for (const file of DOWNLOADS) expect(text, `${page.join('/')}: ${file}`).toContain(file)
-      // How to go on from the file, on Linux, as the release trial installs the package.
-      expect(text, page.join('/')).toContain('sudo apt install ./SpiderCleaner_X.Y.Z_amd64.deb')
-    }
     const readme = flat(read('README.md'))
+    expect(readme).toContain(RELEASES)
+    for (const file of DOWNLOADS) expect(readme, file).toContain(file)
+    // How to go on from the file, on Linux, as the release trial installs the package.
+    expect(readme).toContain('sudo apt install ./SpiderCleaner_X.Y.Z_amd64.deb')
+    // The website says the same about MSI (website.test.ts).
+    expect(readme).toMatch(/and MSI products/)
     expect(readme).toMatch(/## Quick start Download the file for your system/)
     expect(readme).toContain('`chmod +x SpiderCleaner_X.Y.Z_amd64.AppImage`')
     expect(readme).toMatch(/There is no build for ARM on Windows or Linux, and no MSI\./)
@@ -130,24 +126,23 @@ describe('what the pages say about the release', () => {
     expect(security).toMatch(/^\| 0\.2\.x, the latest release \| Yes \|$/m)
     expect(security).toMatch(/^\| 0\.1\.x \| No: update to the latest release \|$/m)
     expect(security).toContain('SHA256SUMS.txt')
-    for (const page of [...PAGES, ...WEBSITE]) {
+    for (const page of PAGES) {
       // The architecture keeps its dated records of the time before the first push (its status block says so).
       if (page.join('/') === 'docs/architecture.md') continue
       const text = flat(read(...page))
-      expect(text, page.join('/')).not.toMatch(/before the first release|until the first (one|release)|with the first upload|first release will|will be added with the first release/i)
-      expect(text, page.join('/')).not.toMatch(/in development[.,]/i)
+      expect(text, page.join('/')).not.toMatch(BEFORE_THE_RELEASE)
+      expect(text, page.join('/')).not.toMatch(IN_DEVELOPMENT)
     }
-    expect(flat(read('Website', 'index.html'))).not.toMatch(/will be a free|How it will work/)
   })
 
   it('says what the hosted Mac showed, what the test by hand on a real Mac showed, and what is still not seen', () => {
-    for (const page of [...PAGES, ...WEBSITE]) {
+    for (const page of PAGES) {
       const text = flat(read(...page))
       // What was true before 2026-12-25 and is not any more. The architecture keeps its dated records and
       // says so in its status block.
       if (page.join('/') === 'docs/architecture.md') continue
-      expect(text, page.join('/')).not.toMatch(/not run on a real Mac yet|never run on a real Mac|compiled and (has )?never run|has not run on a Mac yet/)
-      expect(text, page.join('/')).not.toMatch(/macOS was tested with made-up systems only|Tested with made-up systems only\.\*\*/)
+      expect(text, page.join('/')).not.toMatch(MAC_NEVER_RAN)
+      expect(text, page.join('/')).not.toMatch(MADE_UP_SYSTEMS_ONLY)
     }
     const architecture = flat(read('docs', 'architecture.md').replace(/^> /gm, ''))
     expect(architecture).toMatch(/where they say that there is no repository or that the macOS binding never ran, 13\.24 says what came after/)
@@ -168,21 +163,20 @@ describe('what the pages say about the release', () => {
 
     // What was true until the author's test of 2026-12-25 and 26 and is not any more. Only the two dated
     // records keep it: the changelog entry of 0.1.0 and the architecture (13.24).
-    const old = /least tested|tested less than|not yet (as the packaged app )?on a Mac in daily use|never as the packaged app|has not run (as the packaged app )?on a Mac in daily use|has never run on a Mac in daily use|test by hand follows|tests (that|the packaged app|macOS) by hand|not proven on a Mac/i
-    for (const page of [...PAGES, ...WEBSITE]) {
+    for (const page of PAGES) {
       const name = page.join('/')
       if (name === 'docs/architecture.md') continue
       const text = name === 'CHANGELOG.md' ? unreleased : flat(read(...page))
-      expect(text, name).not.toMatch(old)
+      expect(text, name).not.toMatch(BEFORE_THE_TEST_BY_HAND)
     }
     // And the other way round: one test by hand is not turned into more than it was.
-    for (const page of [...PAGES, ...WEBSITE]) {
-      expect(flat(read(...page)), page.join('/')).not.toMatch(/fully tested|thoroughly tested|as well tested as|tested as well as|well tested on macOS|proven on (a Mac|macOS)/i)
+    for (const page of PAGES) {
+      expect(flat(read(...page)), page.join('/')).not.toMatch(MORE_THAN_IT_WAS)
     }
 
     // Next to the download, and where the systems are compared: by hand, on a Mac in daily use, one Mac.
     const texts: [string, string][] = [['CHANGELOG.md (since 0.1.0)', unreleased]]
-    for (const page of [['README.md'], ['SUPPORT.md'], ['docs', 'features.md'], ['docs', 'releasing.md'], ['docs', 'testing-on-macos.md'], ['docs', 'architecture.md'], ['Website', 'index.html']]) {
+    for (const page of [['README.md'], ['SUPPORT.md'], ['docs', 'features.md'], ['docs', 'releasing.md'], ['docs', 'testing-on-macos.md'], ['docs', 'architecture.md']]) {
       texts.push([page.join('/'), flat(read(...page))])
     }
     for (const [name, text] of texts) {
@@ -202,13 +196,13 @@ describe('what the pages say about the release', () => {
     for (const [name, text] of texts) {
       if (name === 'SUPPORT.md') continue
       for (const seen of ['Put Back', 'Restore', 'Delete for good']) expect(text, `${name}: ${seen}`).toContain(seen)
-      expect(text, name).toMatch(/[Nn]ot seen.{0,400}App Management.{0,300}Full Disk Access/)
+      expect(text, name).toMatch(NOT_SEEN)
       // An update on macOS is not open any more: the author's Mac updated itself on 2026-12-27.
-      expect(text, name).not.toMatch(/No update has been seen on macOS|Full Disk Access,? and an update on macOS|Full Disk Access, an update on macOS\./)
-      expect(text, name).not.toMatch(/[Nn]ot (seen|shown)( yet| there)?:[^.]{0,300}Put Back/)
+      expect(text, name).not.toMatch(UPDATE_ON_MACOS_OPEN)
+      expect(text, name).not.toMatch(PUT_BACK_OPEN)
     }
     // Where the systems are compared, the difference is said: automatic tests there, one test by hand here.
-    for (const page of [['README.md'], ['docs', 'features.md'], ['docs', 'releasing.md'], ['docs', 'architecture.md'], ['Website', 'index.html']]) {
+    for (const page of [['README.md'], ['docs', 'features.md'], ['docs', 'releasing.md'], ['docs', 'architecture.md']]) {
       expect(flat(read(...page)), page.join('/')).toMatch(/automatic(ally)? tests?|tested automatically/)
     }
   })
@@ -381,84 +375,5 @@ describe('the icon script', () => {
     expect(head).toMatch(/Pillow \d+\.\d+\.\d+/)
     expect(head).toMatch(/NumPy \d+\.\d+\.\d+/)
     expect(head).toMatch(/SciPy \d+\.\d+\.\d+/)
-  })
-})
-
-describe('the website', () => {
-  const html = read('Website', 'index.html')
-  const css = read('Website', 'style.css')
-
-  it('says about Windows what the README says: MSI products too', () => {
-    expect(read('README.md')).toMatch(/and MSI products/)
-    const windows = /<h3>Windows<\/h3>\s*<p>([^<]+)<\/p>/.exec(html)?.[1] ?? ''
-    expect(windows).toMatch(/or Windows Installer for an MSI product/)
-  })
-
-  it('hides the extra links of the header before they can break into lines', () => {
-    // Measured in Chromium: the brand and the five links need about 720 px in one row.
-    const rule = /@media \(max-width: (\d+(?:\.\d+)?)rem\) \{\s*\.site-header nav a\.opt \{ display: none; \}/.exec(css)
-    expect(rule, 'the rule that hides a.opt').toBeTruthy()
-    expect(Number(rule?.[1]) * 16).toBeGreaterThanOrEqual(720)
-    // And a link or the brand never breaks inside itself.
-    expect(/\.site-header nav a \{[^}]*white-space: nowrap;/.test(css)).toBe(true)
-    expect(/\.brand \{[^}]*white-space: nowrap;/.test(css)).toBe(true)
-    for (const page of ['index.html', 'privacy.html', '404.html']) {
-      const nav = /<nav aria-label="Main">([\s\S]*?)<\/nav>/.exec(read('Website', page))?.[1] ?? ''
-      const links = [...nav.matchAll(/<a class="([a-z]+)"/g)].map((m) => m[1])
-      // Every link but the one to the repository can be hidden.
-      expect(links.filter((c) => c !== 'opt'), page).toEqual(['repo'])
-    }
-  })
-
-  it('the page for a wrong address works at any depth and leads back to the start page', () => {
-    // GitHub Pages serves Website/404.html for every wrong address below /SpiderCleaner/, also a deep one
-    // like /SpiderCleaner/a/b/c. A relative path would then point to a file that does not exist, and the
-    // page would come without its styles.
-    const page = read('Website', '404.html')
-    const policy = /<meta http-equiv="Content-Security-Policy" content="([^"]+)">/
-    expect(policy.exec(page)?.[1], 'the same policy as the start page').toBe(policy.exec(html)?.[1])
-    expect(policy.exec(page)?.[1]).toMatch(/^default-src 'none';/)
-    expect(page).toContain('<meta name="robots" content="noindex">')
-    expect(page).not.toMatch(/<script|style=|<style/)
-    const targets = [...page.matchAll(/(?:href|src)="([^"]+)"/g)].map((m) => m[1] ?? '')
-    expect(targets.length).toBeGreaterThan(8)
-    const local = targets.filter((t) => !t.startsWith('https://') && t !== '#main')
-    for (const target of local) {
-      expect(target, target).toMatch(/^\/SpiderCleaner\//)
-      // And the file is part of the site.
-      const file = target.slice('/SpiderCleaner/'.length).replace(/#.*$/, '') || 'index.html'
-      expect(() => readFileSync(join(ROOT, 'Website', file)), target).not.toThrow()
-    }
-    for (const target of targets.filter((t) => t.startsWith('https://'))) {
-      expect(target, target).toMatch(/^https:\/\/github\.com\/Fahed-Alhammadi\/SpiderCleaner(\/|$)/)
-    }
-    expect(page).toMatch(/<h1>Page not found<\/h1>/)
-    expect(page).toContain('<a href="/SpiderCleaner/">Go to the start page</a>')
-    // The anchors it names exist on the start page.
-    for (const anchor of local.filter((t) => t.includes('#')).map((t) => t.split('#')[1] ?? '')) {
-      expect(html, anchor).toContain(`id="${anchor}"`)
-    }
-  })
-
-  it('keeps the table a table for a screen reader when the rows become blocks', () => {
-    const table = /<table[\s\S]*?<\/table>/.exec(html)?.[0] ?? ''
-    expect(table).toMatch(/^<table role="table" /)
-    expect(table.match(/<thead role="rowgroup">|<tbody role="rowgroup">/g)).toHaveLength(2)
-    const rows = table.match(/<tr[^>]*>/g) ?? []
-    expect(rows.length).toBe(6)
-    for (const row of rows) expect(row).toBe('<tr role="row">')
-    const heads = [...table.matchAll(/<th scope="col" role="columnheader">([^<]+)<\/th>/g)].map((m) => m[1])
-    expect(heads).toEqual(['Group', 'What it is', 'In the review'])
-    expect(table.match(/<th scope="row" role="rowheader">/g)).toHaveLength(5)
-    expect(table.match(/<th /g)).toHaveLength(8)
-    // Every cell has its role and carries the name of its column, which the narrow layout shows.
-    const cells = [...table.matchAll(/<td([^>]*)>/g)].map((m) => m[1])
-    expect(cells).toHaveLength(10)
-    cells.forEach((attributes, i) => {
-      expect(attributes).toContain('role="cell"')
-      expect(attributes).toContain(`data-label="${heads[1 + (i % 2)]}"`)
-    })
-    expect(css).toMatch(/td\[data-label\]::before \{[^}]*content: attr\(data-label\);[^}]*content: attr\(data-label\) \/ "";/)
-    expect(css).not.toMatch(/the column names move into the cells\. \*\//)
   })
 })

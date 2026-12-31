@@ -1,23 +1,26 @@
 name: Website
 
-# Publishes the Website/ folder to GitHub Pages when it changes on main, or when this workflow or the test
-# it runs first changes, or by hand. A push that touches none of these starts no run.
-# Before anything is published, the build job runs the tests that hold the public pages to facts
-# (desktop/tests/public-pages.test.ts, about 20 seconds). When one fails, nothing is deployed and the site
-# stays as it was. The CI workflow runs the same tests, and measures the layout of the website, but it ends
-# minutes later: the site does not wait for it.
+# The workflow of the website, and the only one a change of Website/ starts. It tests and measures the pages
+# and then publishes the folder to GitHub Pages, on a push to main or by hand. A pull request is tested and
+# measured, and nothing is published. A push that touches none of the paths below starts no run
+# (keep the two lists the same).
+# - build: the tests that hold the website to facts (desktop/tests/website.test.ts), then the folder is packed.
+# - layout: every page at every width from 320 to 1440 px, in Chromium (scripts/website-measure.mjs).
+# - deploy: only when both passed. When one fails, the site stays as it was.
 on:
   push:
     branches: [main]
-    paths: ['Website/**', 'desktop/tests/public-pages.test.ts', '.github/workflows/pages.yml']
+    paths: ['Website/**', 'desktop/tests/website.test.ts', 'desktop/tests/pageFacts.ts', 'scripts/website-measure.mjs', '.github/workflows/pages.yml']
+  pull_request:
+    paths: ['Website/**', 'desktop/tests/website.test.ts', 'desktop/tests/pageFacts.ts', 'scripts/website-measure.mjs', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# One deployment at a time; never cancel one that is already running.
+# One deployment at a time; never cancel one that is already running. A pull request does not wait for main.
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -35,16 +38,47 @@ jobs:
       - name: Install the test runner
         working-directory: desktop
         run: npm ci --ignore-scripts
-      - name: The pages say nothing that is not true
+      - name: The website says nothing that is not true
         working-directory: desktop
-        run: npx vitest run tests/public-pages.test.ts
+        run: npx vitest run tests/website.test.ts
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+        if: github.event_name != 'pull_request'
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: github.event_name != 'pull_request'
         with:
           path: Website
 
+  # The Playwright container image brings Chromium and its fonts, so the result does not change with the runner
+  # image. It is the image of the job window-layout in ci.yml, pinned by tag and digest: raise both together by
+  # hand, Dependabot does not see them (docs/releasing.md). A test holds the two workflows to the same pin.
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container:
+      image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+      # The user of the runner, not root (Playwright's own advice for this image on GitHub).
+      options: --user 1001
+    env:
+      PLAYWRIGHT_VERSION: 1.66.1
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Only the library, exactly the version of the image. It downloads no browser and runs no script.
+      - name: playwright-core, the version of the image
+        run: >-
+          npm install --prefix "$RUNNER_TEMP/playwright" --no-save --no-audit --no-fund --ignore-scripts
+          "playwright-core@$PLAYWRIGHT_VERSION"
+      # RUNNER_TEMP from the shell: inside a container the runner.temp of an expression is the path outside.
+      - name: Measure the website
+        run: PLAYWRIGHT_CORE="$RUNNER_TEMP/playwright/" node scripts/website-measure.mjs Website "$RUNNER_TEMP/website-measure"
+
   deploy:
-    needs: build
+    if: github.event_name != 'pull_request'
+    needs: [build, layout]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

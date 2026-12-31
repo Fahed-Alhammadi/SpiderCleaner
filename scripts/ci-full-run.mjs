@@ -7,7 +7,7 @@
 // Exits 0 when every job of FULL_RUN_JOBS ran and passed, as often as its matrix makes it, and no job of
 // the run failed or was cancelled. Exits 1 and names every problem otherwise.
 //
-// A skipped job is not a pass. A push that changes only texts, the website or pictures skips the builds
+// A skipped job is not a pass. A push that changes only texts or pictures skips the builds
 // and the tests on real systems (scripts/ci-changes.mjs), and its run still ends green. Such a run is not
 // a full run. Two places ask this question:
 // - the release workflow, before it builds a tag (.github/workflows/release.yml, job "check");

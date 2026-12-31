@@ -7,8 +7,8 @@
 //   npm i --prefix /some/scratch/folder playwright-core
 //   PLAYWRIGHT_CORE=/some/scratch/folder/ node scripts/website-measure.mjs Website /some/scratch/out
 //
-// It starts the browser that Playwright brings (as in the Playwright container image, which CI uses in the
-// job `window-layout`). Set PLAYWRIGHT_CHANNEL to "chrome" for an installed Google Chrome.
+// It starts the browser that Playwright brings (as in the Playwright container image, which the
+// workflow Website uses in its job `layout`). Set PLAYWRIGHT_CHANNEL to "chrome" for an installed Google Chrome.
 //
 // Widths: 320 to 1440 px in steps of 8, and both sides of every width the style sheet names in a media
 // query. A page at 200 percent is a window with half as many points, so 640 px stands for 1280 px at 200.

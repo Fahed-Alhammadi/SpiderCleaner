@@ -4,15 +4,19 @@ name: CI
 # the pull request of that branch does, so a branch with a pull request (every branch of Dependabot) is
 # tested once and not twice. A tag starts no run: the release workflow asks for a full run of the tagged
 # commit.
+# This is the workflow of the app, the one product. The website has its own (pages.yml), and a change of
+# Website/ alone starts nothing here. No test runs in two workflows or in two jobs.
 # - changes: finds out whether code changed since the last commit that CI tested in full
-#   (scripts/ci-changes.mjs). When only texts, the website or pictures changed, the builds and the tests on
-#   real systems are skipped: test, real-linux, real-linux-app, real-windows, and the window
-#   measurement. These jobs always run then: changes, texts, lint, audit, and the website measurement when
-#   Website/ changed. Such a run is green, and it is not a full run: the release workflow does not accept it
-#   (scripts/ci-full-run.mjs). "Run workflow" (manual) always runs everything, for any commit.
-# - test (Ubuntu, macOS on Apple silicon, Windows): frontend type check, unit tests and build, then rustfmt
-#   (Ubuntu only), clippy and cargo test for the whole workspace (crates/ and desktop/src-tauri), and the
-#   crates that have code only a release build contains once more as a release build. On Windows some tests
+#   (scripts/ci-changes.mjs). When only texts or pictures changed, the builds and the tests on real systems
+#   are skipped: test, real-linux, real-linux-app, real-windows and window-layout. These jobs always run
+#   then: changes, texts, lint, audit. Such a run is green, and it is not a full run: the release workflow
+#   does not accept it (scripts/ci-full-run.mjs). "Run workflow" (manual) always runs everything, for any
+#   commit.
+# - test (Ubuntu, macOS on Apple silicon, Windows): the interface (type check and build; its unit tests on
+#   macOS and Windows, those of Ubuntu are the job texts), then rustfmt (Ubuntu only), clippy and cargo test
+#   for the whole workspace (crates/ and desktop/src-tauri), and the crates that have code only a release
+#   build contains once more as a release build. The macOS and the Windows adapter are left out of that
+#   release build on their own system: the real tests below build and test them there. On Windows some tests
 #   make symbolic links: a hosted runner may (it works as an administrator), a normal account needs
 #   Developer Mode.
 #   On Ubuntu it also checks that the third-party notices fit the lock files, and mounts a small volume and a
@@ -27,11 +31,10 @@ name: CI
 #   where the binding to a real system is executed, and they never run on a developer's own computer.
 # - window-layout: the interface in a small window and at 200 percent, drawn by Chromium in the Playwright
 #   container image with the sample backend (desktop/tests/window-measure.mjs). It measures a browser, not
-#   the web view of each system. The same job measures the website (Website/) at every width from 320 to
-#   1440 px (scripts/website-measure.mjs).
-# - texts: the tests of the interface, on Ubuntu only. Some of them read the README, the guides and the
-#   website and hold them to the facts (desktop/tests/public-pages.test.ts, release-scripts.test.ts), so
-#   they also run when only a text changed and the test job is skipped.
+#   the web view of each system.
+# - texts: the tests of the interface on Ubuntu, in every run. Some of them read the README, the guides and
+#   the workflows and hold them to the facts (desktop/tests/public-pages.test.ts, release-scripts.test.ts),
+#   so they also run when only a text changed and the test job is skipped.
 # - lint: actionlint over the workflow files, shellcheck over the scripts the real tests use.
 # - audit: cargo audit and npm audit (runtime dependencies) on every run and weekly, with the read-only token.
 # - audit-issue: only in the weekly run, and only when an audit found an advisory. It opens one issue. It is
@@ -41,7 +44,9 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore: ['Website/**']
   pull_request:
+    paths-ignore: ['Website/**']
   schedule:
     - cron: '17 5 * * 1'
   workflow_dispatch:
@@ -75,7 +80,6 @@ jobs:
       actions: read
     outputs:
       code: ${{ steps.changes.outputs.code }}
-      website: ${{ steps.changes.outputs.website }}
     steps:
       # The whole history: the commit to compare with may lie many commits back.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -160,11 +164,13 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: npm ci
         working-directory: desktop
-      - run: npm run typecheck
+      # On Ubuntu the job texts runs them. The tests of the website belong to the workflow Website.
+      - name: Tests of the interface
+        if: runner.os != 'Linux'
+        run: npm test -- --exclude tests/website.test.ts
         working-directory: desktop
-      - run: npm test
-        working-directory: desktop
-      # A release build of the Tauri crate embeds desktop/dist; the debug builds and tests below do not need it.
+      # The type check is the first half of this command. A release build of the Tauri crate embeds
+      # desktop/dist; the debug builds and tests below do not need it.
       - run: npm run build
         working-directory: desktop
       - name: cargo fmt
@@ -277,12 +283,17 @@ jobs:
       # folders and a consent that answers by itself. SPIDERCLEANER_REAL_TESTS is not set here, so every test
       # that would touch the real system of the runner prints "NOT RUN" and returns: those run in the steps
       # "Real macOS: ..." and in the jobs below.
+      # Those also run every other test of the adapter they build, in the same kind of build. So the macOS
+      # adapter is left out here on macOS, and the Windows adapter and winsys on Windows (real-windows).
+      # The Linux adapter stays: real-linux runs its real tests only.
       - name: cargo test (release build)
-        run: >-
-          cargo test --release --locked
-          -p spidercleaner-core -p spidercleaner-fsops -p spidercleaner-platform -p spidercleaner-engine
-          -p spidercleaner-adapter-macos -p spidercleaner-adapter-linux -p spidercleaner-adapter-windows
-          -p spidercleaner-winsys -p spidercleaner
+        run: |
+          adapters=(-p spidercleaner-adapter-linux)
+          [ "$RUNNER_OS" = macOS ] || adapters+=(-p spidercleaner-adapter-macos)
+          [ "$RUNNER_OS" = Windows ] || adapters+=(-p spidercleaner-adapter-windows -p spidercleaner-winsys)
+          cargo test --release --locked \
+            -p spidercleaner-core -p spidercleaner-fsops -p spidercleaner-platform -p spidercleaner-engine \
+            "${adapters[@]}" -p spidercleaner
 
       # The real macOS tests: the macOS adapter against the macOS of this runner. Only the macOS entry of
       # the matrix runs these four steps, after everything above passed. Until 2026-12-26 they were a job of
@@ -332,11 +343,9 @@ jobs:
           PLIST
           sudo chown -R root:wheel "$bundle"
           ls -ld "$bundle"
-      # A release test build of the adapter alone, as the job real-macos ran it: the logic tests, the test
-      # that this build can name the binding, and the real tests, one at a time. It is not the build of
-      # the step "cargo test (release build)": the app in that build turns on more features of crates the
-      # adapter uses too (objc2, serde, libc), so the adapter and the crates below it are compiled once
-      # more here. About one minute, as in the job of its own.
+      # A release test build of the adapter alone: the logic tests, the test that this build can name the
+      # binding, and the real tests, one at a time. On macOS this is the one place where the tests of this
+      # adapter run in a release build. About one minute.
       # The last lines prove that the real tests ran: a variable that is lost on the way would turn them
       # into tests that pass without testing.
       - name: 'Real macOS: cargo test (macOS adapter, release build, real tests)'
@@ -458,20 +467,11 @@ jobs:
   # pin: raise the tag, the digest and the version together by hand (docs/releasing.md).
   # The digest is the one of the image index: docker buildx imagetools inspect <image>:<tag>
   # What it does not show: the web view of each system (WebKitGTK, WKWebView, WebView2) and a screen reader.
-  # The website is measured in the same job, with the same browser and library
-  # (scripts/website-measure.mjs): every page at every width from 320 to 1440 px. No sideways scroll, a
-  # header in one row with nothing on top of another thing, no text cut, no table wider than the page.
-  # It is a step here and not a job of its own, so the release gate asks for it with this job. The job's
-  # name stays as it is: the gate in release.yml looks for the name.
-  # The workflow Website (pages.yml) publishes on a push to main without waiting for this job: it runs only
-  # the tests that hold the pages to facts before it publishes. A finding of the measurement here means the
-  # page that is already public has the fault: fix it with the next push.
-  # When only texts changed, the window is not measured (its three steps are skipped), and the job runs
-  # at all only when Website/ changed. In a full run both are measured.
+  # The website is measured by its own workflow (pages.yml), in the same image: raise both pins together.
   window-layout:
     name: Window layout (small window and 200 percent)
     needs: changes
-    if: needs.changes.outputs.code == 'true' || needs.changes.outputs.website == 'true'
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     # Measured on 2026-12-25: 232 to 244 seconds, most of it the download of the image.
     timeout-minutes: 10
@@ -490,32 +490,23 @@ jobs:
         with:
           persist-credentials: false
       - run: npm ci
-        if: needs.changes.outputs.code == 'true'
         working-directory: desktop
       - name: The interface with the sample backend
-        if: needs.changes.outputs.code == 'true'
         working-directory: desktop
         run: npx vite build --mode mock --outDir "$RUNNER_TEMP/mock"
       # Only the library, exactly the version of the image. It downloads no browser and runs no script.
       - name: playwright-core, the version of the image
-        id: playwright
         run: >-
           npm install --prefix "$RUNNER_TEMP/playwright" --no-save --no-audit --no-fund --ignore-scripts
           "playwright-core@$PLAYWRIGHT_VERSION"
       # RUNNER_TEMP from the shell: inside a container the runner.temp of an expression is the path outside.
       - name: Measure the window
-        if: needs.changes.outputs.code == 'true'
         working-directory: desktop
         run: PLAYWRIGHT_CORE="$RUNNER_TEMP/playwright/" node tests/window-measure.mjs "$RUNNER_TEMP/mock" "$RUNNER_TEMP/measure"
-      # It runs when the window had a finding too: the two measurements do not depend on each other.
-      - name: Measure the website
-        if: ${{ !cancelled() && steps.playwright.outcome == 'success' }}
-        run: PLAYWRIGHT_CORE="$RUNNER_TEMP/playwright/" node scripts/website-measure.mjs Website "$RUNNER_TEMP/website-measure"
 
-  # The tests of the interface once more, on Ubuntu only and with no build. It is the one place where the
-  # tests that read the README, the guides, the website and the workflows run when only a text changed.
-  # In a full run the test job runs the same tests on three systems. This job runs then too, so that
-  # every job of a full run is green and none is skipped.
+  # The tests of the interface on Ubuntu, with no build. A job of its own, because some of them read the
+  # README, the guides and the workflows and must run when only a text changed. The job test runs them on
+  # macOS and Windows and leaves them to this job on Ubuntu.
   texts:
     name: Texts and pages (the tests that read them)
     if: github.event_name != 'schedule'
@@ -532,7 +523,7 @@ jobs:
           cache-dependency-path: desktop/package-lock.json
       - run: npm ci
         working-directory: desktop
-      - run: npm test
+      - run: npm test -- --exclude tests/website.test.ts
         working-directory: desktop
 
   lint:

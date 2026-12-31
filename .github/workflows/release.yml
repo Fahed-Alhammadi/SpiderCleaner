@@ -136,7 +136,7 @@ jobs:
             --json databaseId,event \
             --jq '.[] | select(.event == "push" or .event == "workflow_dispatch") | .databaseId')"
           if [ -z "$runs" ]; then
-            echo "::error::No successful run of ci.yml for $GITHUB_SHA. Wait for CI on main, then run this again."
+            echo "::error::No successful run of ci.yml for $GITHUB_SHA. Wait for CI on main, then run this again. A push that changed only the website starts none: start it by hand (gh workflow run ci.yml --ref main)."
             exit 1
           fi
           # And in one of them every job must have run and passed. A skipped job is not a pass: the run

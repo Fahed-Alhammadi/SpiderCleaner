@@ -174,7 +174,7 @@ screen with the Tab key. It is not part of `npm test`: it needs a Chromium brows
 which the project does not install. It draws a build made with `npx vite build --mode mock` in four sizes and
 ends with an error when the page scrolls as a whole, a control cannot be reached or a text is cut. The three
 commands are at the top of the file. `tests/public-pages.test.ts` holds the public pages (README, changelog,
-guides, website) to a few facts that were wrong once.
+guides) to a few facts that were wrong once, and `tests/website.test.ts` does the same for the website.
 
 ## Security settings
 

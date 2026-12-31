@@ -3,9 +3,10 @@
 //   node scripts/ci-changes.mjs            in the job "changes" of .github/workflows/ci.yml
 //   node scripts/ci-changes.mjs --paths    reads paths from standard input, one per line, and prints the
 //                                          answer for that list (to try the rule by hand)
-// It writes two lines to the file GITHUB_OUTPUT names:
+// It writes one line to the file GITHUB_OUTPUT names:
 //   code=true|false      true: every job runs. false: the builds and the tests on real systems are skipped.
-//   website=true|false   true: something below Website/ changed, so the website is measured.
+// The website is not CI's business: a push that changes nothing but Website/ starts no CI run at all, and the
+// workflow Website (pages.yml) tests, measures and publishes it. In a mixed push its files count as texts.
 //
 // The rule. It compares the commit of this run with the nearest earlier commit for which CI ran in full
 // and passed (scripts/ci-full-run.mjs: every job, none skipped). Only when every path that differs is a
@@ -54,17 +55,16 @@ export function isText(path) {
  * The answer for a list of changed paths. A renamed file must be in the list under both names, and a
  * deleted file under its old one (git diff --no-renames prints them so).
  * @param {string[]} paths
- * @returns {{ code: boolean, website: boolean, reason: string }}
+ * @returns {{ code: boolean, reason: string }}
  */
 export function classify(paths) {
-  const website = paths.some((path) => path.startsWith('Website/'));
-  if (paths.length === 0) return { code: true, website, reason: 'No changed path was found, so nothing is taken for granted' };
+  if (paths.length === 0) return { code: true, reason: 'No changed path was found, so nothing is taken for granted' };
   const code = paths.filter((path) => !isText(path));
   if (code.length > 0) {
     const more = code.length > 5 ? ` and ${code.length - 5} more` : '';
-    return { code: true, website, reason: `Code changed: ${code.slice(0, 5).join(', ')}${more}` };
+    return { code: true, reason: `Code changed: ${code.slice(0, 5).join(', ')}${more}` };
   }
-  return { code: false, website, reason: `Only texts, pages or pictures changed (${paths.length} files)` };
+  return { code: false, reason: `Only texts, pages or pictures changed (${paths.length} files)` };
 }
 
 /**
@@ -78,11 +78,11 @@ export function classify(paths) {
  * @param {(run: number) => string} input.jobsOf the jobs of a run, as lines "conclusion<TAB>name"
  * @param {(base: string) => string[]} input.changed the paths that differ between that commit and this one
  * @param {number} [input.maxChecks] how many runs are asked for their jobs at most
- * @returns {{ code: boolean, website: boolean, reason: string, base?: string }}
+ * @returns {{ code: boolean, reason: string, base?: string }}
  */
 export function decide({ event, runs, distance, jobsOf, changed, maxChecks = 30 }) {
-  if (event === 'workflow_dispatch') return { code: true, website: true, reason: 'A run started by hand tests everything' };
-  if (event !== 'push' && event !== 'pull_request') return { code: true, website: true, reason: `Event "${event}": everything is tested` };
+  if (event === 'workflow_dispatch') return { code: true, reason: 'A run started by hand tests everything' };
+  if (event !== 'push' && event !== 'pull_request') return { code: true, reason: `Event "${event}": everything is tested` };
   try {
     const seen = new Set();
     const candidates = [];
@@ -97,12 +97,12 @@ export function decide({ event, runs, distance, jobsOf, changed, maxChecks = 30 
     candidates.sort((a, b) => a.far - b.far);
     const base = candidates.slice(0, maxChecks).find((run) => fullRunProblems(jobsOf(run.databaseId)).length === 0);
     if (base === undefined) {
-      return { code: true, website: true, reason: 'No earlier commit with a full CI run that passed was found' };
+      return { code: true, reason: 'No earlier commit with a full CI run that passed was found' };
     }
     const answer = classify(changed(base.headSha));
     return { ...answer, reason: `${answer.reason}, compared with ${base.headSha.slice(0, 12)} (CI run ${base.databaseId})`, base: base.headSha };
   } catch (error) {
-    return { code: true, website: true, reason: `Could not find out what changed (${String(error?.message ?? error).split('\n')[0]})` };
+    return { code: true, reason: `Could not find out what changed (${String(error?.message ?? error).split('\n')[0]})` };
   }
 }
 
@@ -116,12 +116,12 @@ export function printable(text) {
 }
 
 function main() {
-  const out = ({ code, website, reason: raw }) => {
+  const out = ({ code, reason: raw }) => {
     // The reason may name changed files, and a file name may hold any character, a line break included.
     // Printed as it is, a line of it that starts with "::" would be read by the runner as a command, and
-    // the summary would show it as HTML. The two answers below never contain a file name.
+    // the summary would show it as HTML. The answer below never contains a file name.
     const reason = printable(raw);
-    const lines = `code=${code}\nwebsite=${website}\n`;
+    const lines = `code=${code}\n`;
     console.log(reason);
     process.stdout.write(lines);
     if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, lines);
