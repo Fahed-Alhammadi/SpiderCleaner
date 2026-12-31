@@ -29,6 +29,9 @@ name: Release
 #   SHA256SUMS.txt. On a tag it runs in `desktop-release` with a key derived at run time from
 #   UPDATE_SIGNING_KEY (scripts/tauri-update-key.mjs, which refuses a key that does not match
 #   plugins.updater.pubkey in tauri.conf.json).
+# - files: installs and opens exactly those signed files on clean computers, over the version before, with its
+#   settings and data (release-files.yml, a workflow of its own that this one calls). It runs in a dry run too.
+#   When one system fails, no draft is made.
 # - draft (tags only): the one job with a write token. It makes the draft release, uploads the files, downloads
 #   them again and checks them once more. The text of the release says first which file is for which system,
 #   then what the changelog says about the version (scripts/release-notes.mjs).
@@ -602,12 +605,23 @@ jobs:
           retention-days: 7
           overwrite: true
 
+  # The files as users get them, on the three systems, before there is a draft. Nothing here is built again:
+  # the draft takes the same artifact, and both compare it with SHA256SUMS.txt.
+  files:
+    name: Check the files
+    needs: [check, sign]
+    uses: ./.github/workflows/release-files.yml
+    with:
+      version: ${{ needs.check.outputs.version }}
+      from-run: true
+      signed: ${{ github.event_name == 'push' }}
+
   # The release stays a draft. Publishing it is a person's step (docs/releasing.md): look at the draft, then
   # "Publish release" with "Set as the latest release". From that moment the installed apps find it.
   draft:
     name: Draft release
     if: github.event_name == 'push'
-    needs: [check, sign]
+    needs: [check, sign, files]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

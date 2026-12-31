@@ -1,0 +1,137 @@
+name: Release files
+
+# Installs and opens the files of a release on clean computers, before they are published: each package over the
+# version before, with that version's settings and data. No build happens here and no secret is used.
+#
+# - Called by the release workflow (release.yml, job `files`) between signing and the draft. It takes the files
+#   of the same run (artifact `release-signed`), the very ones the draft then gets: both jobs check them
+#   against SHA256SUMS.txt. When one system fails here, no draft is made.
+# - "Run workflow" (manual) takes the files of a published release: to try a change of the scripts, or to look
+#   at a release again.
+#
+# Each system is a job of its own. When one fails for the service (no free runner), only that one is started
+# again: gh run rerun <run id> --failed. The draft follows by itself.
+# What is done on each system stands in the script it runs:
+#   scripts/release-files-linux.sh, scripts/release-files-macos.sh, scripts/release-files-windows.ps1
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: The version of the files
+        type: string
+        required: true
+      from-run:
+        description: Always true here. The files are the artifact of the run that calls
+        type: boolean
+        required: true
+      signed:
+        description: Whether the Mac app has its Developer ID signature (a dry run has none)
+        type: boolean
+        required: true
+  workflow_dispatch:
+    inputs:
+      version:
+        description: A published version, for example 0.2.2
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ inputs.version }}
+  # True when the release workflow calls: the files are those of its run then.
+  CALLED: ${{ inputs.from-run && 'true' || 'false' }}
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  linux:
+    name: Linux (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['ubuntu:24.04', 'ubuntu:26.04', 'debian:13']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: env.CALLED == 'true'
+        with:
+          name: release-signed
+          path: files/new
+      - name: The files, and those of the version before
+        run: bash scripts/release-files-get.sh files 'SpiderCleaner_*_amd64.deb' 'SpiderCleaner_*_amd64.AppImage'
+      - name: Install and open
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: sh scripts/release-files-linux.sh files/new files/old
+      - name: The logs
+        if: failure()
+        run: tail -n 60 files/new/trial/*.log
+
+  macos:
+    name: macOS
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: env.CALLED == 'true'
+        with:
+          name: release-signed
+          path: files/new
+      - name: The files, and those of the version before
+        run: bash scripts/release-files-get.sh files 'SpiderCleaner_*_universal.dmg' 'SpiderCleaner_*_universal.app.tar.gz'
+      - name: Install and open
+        env:
+          SIGNED: ${{ (inputs.signed || !inputs.from-run) && 'signed' || 'unsigned' }}
+        run: bash scripts/release-files-macos.sh files/new files/old "$VERSION" "$SIGNED"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: pictures-macos
+          path: ${{ runner.temp }}/pictures
+          if-no-files-found: ignore
+          retention-days: 3
+          overwrite: true
+
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: env.CALLED == 'true'
+        with:
+          name: release-signed
+          path: files/new
+      - name: The files, and those of the version before
+        shell: bash
+        run: bash scripts/release-files-get.sh files 'SpiderCleaner_*_x64-setup.exe'
+      # The library that reads the window's page. It downloads no browser and runs no script. The same version
+      # as in ci.yml (a test holds them together).
+      - name: playwright-core
+        shell: bash
+        env:
+          PLAYWRIGHT_VERSION: 1.66.1
+        run: npm install --prefix "$RUNNER_TEMP/playwright" --no-save --no-audit --no-fund --ignore-scripts "playwright-core@$PLAYWRIGHT_VERSION"
+      - name: Install and open
+        shell: pwsh
+        run: ./scripts/release-files-windows.ps1 -New files/new -Old files/old -Version $env:VERSION -Playwright (Join-Path $env:RUNNER_TEMP playwright)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: pictures-windows
+          path: ${{ runner.temp }}/pictures
+          if-no-files-found: ignore
+          retention-days: 3
+          overwrite: true

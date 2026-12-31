@@ -18,7 +18,8 @@ removes applications, and an update reaches every installed copy.
 ## How a release works
 
 1. You push a tag `vX.Y.Z` that points at a commit on `main`.
-2. `.github/workflows/release.yml` builds the packages, signs them and makes a **draft** release.
+2. `.github/workflows/release.yml` builds the packages, signs them, **installs and opens exactly those files on
+   clean computers**, and makes a **draft** release of them. When one system fails, there is no draft.
 3. You look at the draft and publish it.
 4. From that moment the installed apps find it. They read
    `https://github.com/Fahed-Alhammadi/SpiderCleaner/releases/latest/download/latest.json`. They never call the
@@ -398,7 +399,7 @@ workflow or the Rust version does not touch the notices and needs none of this.
       see: the Node version in `.node-version`, which every workflow job that sets Node up reads (the
       newest release of that major: `https://nodejs.org/dist/index.json`), `ACTIONLINT_VERSION` with its
       checksum in `.github/workflows/ci.yml`, `rust-version` in
-      `Cargo.toml`, and the Playwright image of the job `window-layout` and of the job `layout` in `pages.yml` (the tag, its digest and
+      `Cargo.toml`, and the Playwright image of the job `window-layout` and of the job `layout` in `pages.yml`, with the library in `release-files.yml` (the tag, its digest and
       `PLAYWRIGHT_VERSION` in `ci.yml`, all three the newest stable `playwright-core`: `npm view
       playwright-core version`, then `docker buildx imagetools inspect mcr.microsoft.com/playwright:vX.Y.Z-noble`
       for the digest). After a change of dependencies run `node scripts/third-party-notices.mjs` and commit the
@@ -423,6 +424,10 @@ workflow or the Rust version does not touch the notices and needs none of this.
 - [ ] **The updater settings did not change by accident.** `plugins.updater.pubkey` and `endpoints` in
       `desktop/src-tauri/tauri.conf.json` are the same as in the last release. A changed public key cuts every
       installed app off from updates.
+
+Parts 2 and 3 are not run before every tag. The workflow builds the packages from nothing, and its job `files`
+installs and opens them on every system ("Tag", below). Run a part by hand when its check names a change of this
+release, or to look for the cause when `files` fails.
 
 ### 2. Linux, on the Linux test VM
 
@@ -527,9 +532,14 @@ The workflow, in order:
 | `macos` | Universal app on `macos-26`, not signed. npm, cargo and the Tauri CLI run here. | Read only, no secrets |
 | `macos-package` | Takes that app. Signs it (hardened runtime, no entitlement), notarizes and staples it, makes a plain dmg and signs, notarizes and staples that too. No checkout, no npm, no cargo: only tools of macOS run next to the certificate. | `desktop-release`: certificate and App Store Connect key |
 | `sign` | Signs the four packages for the updater, writes `latest.json`, checks it the way the app will, writes `SHA256SUMS.txt` | `desktop-release`: `UPDATE_SIGNING_KEY` |
+| `files` | Installs and opens the signed files (`.github/workflows/release-files.yml`), each system in a job of its own. Every one starts with the released version before, with settings that are not the defaults, and installs the new file over it: the window must open, and settings and data must be as they were. **Linux** (Ubuntu 24.04 and 26.04, Debian 13): apt installs and removes the `.deb`, a running polkitd knows its action, the AppImage opens, and through the window of the new version a leftover that the old one had moved is restored, a dummy package is uninstalled, a second start ends by itself and a link reaches the browser's opener. **macOS:** the app from the dmg, accepted by Gatekeeper, and the same app in the `.app.tar.gz`; its window is only looked at. **Windows:** the installer, the list, the details of an application, About with the new version, and the uninstaller. | Read only, no secrets |
 | `draft` | Makes the draft release, uploads seven files, downloads them again and checks them again. The text of the release says first which file is for which system, then what the changelog says about the version. | Write access to releases. No secrets. |
 
-Nothing is published when a job fails.
+Nothing is published when a job fails. When only the service failed (no free runner, the network), start that job
+alone: `gh run rerun <run id> --failed`. When `files` found a fault, fix it and use the next patch version.
+
+The check can also be run on a published release, to try a change of its scripts:
+`gh workflow run release-files.yml -f version=X.Y.Z`.
 
 ## Look at the draft, then publish
 
@@ -558,8 +568,8 @@ wrong, release a new version.
 
 - [ ] `curl -sL https://github.com/Fahed-Alhammadi/SpiderCleaner/releases/latest/download/latest.json` shows
       the new version.
-- [ ] Download each file from the release page once. On the Windows VM and in a Linux container, install what
-      you downloaded and start it.
+- [ ] The checksums on the release page are those of the run (`SHA256SUMS.txt`). The files were installed and
+      opened before publishing (job `files`): that is not done again.
 - [ ] **From the second release on:** an install of the previous version, on Windows and as a `.deb` and as an
       AppImage in a throwaway system, finds the update, downloads it in the background, shows "Restart to
       update" and is the new version after the restart. The first release cannot show this with the real key
@@ -597,7 +607,8 @@ wrong, release a new version.
 
 - It does not publish. A person does.
 - It does not sign the Windows installer (owner's decision: no Windows code signing).
-- It does not test the packages. The checks above do, and CI does for the code.
+- It does not press anything in the Mac app, and answers no password prompt. What only a person can see is on
+  [testing-on-macos.md](testing-on-macos.md) and in part 2 above.
 - It does not build for ARM on Windows or Linux.
 - It makes no build provenance attestation. `SHA256SUMS.txt` lets a person compare a download.
 - The AppImage tools are downloaded by Tauri during the build, from releases that are not pinned. They run in

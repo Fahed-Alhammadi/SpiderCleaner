@@ -1061,6 +1061,7 @@ describe('the workflows, as far as they can be read without a run', () => {
   const workflow = (name: string) => readFileSync(join(ROOT, '.github', 'workflows', name), 'utf8')
   const ci = workflow('ci.yml')
   const release = workflow('release.yml')
+  const files = workflow('release-files.yml')
   const releasing = readFileSync(join(ROOT, 'docs', 'releasing.md'), 'utf8')
   const dependabot = readFileSync(join(ROOT, '.github', 'dependabot.yml'), 'utf8')
   /** The text of one job: from its key to the next key at the same depth. */
@@ -1068,9 +1069,10 @@ describe('the workflows, as far as they can be read without a run', () => {
   const jobNames = (text: string) => [...text.slice(text.indexOf('\njobs:\n')).matchAll(/^ {2}([a-z-]+):\n/gm)].map((m) => m[1]!)
 
   it('gives every job a time limit that fits what was measured', () => {
-    for (const [file, text] of [['ci.yml', ci], ['release.yml', release], ['pages.yml', workflow('pages.yml')], ['codeql.yml', workflow('codeql.yml')]] as const) {
+    for (const [file, text] of [['ci.yml', ci], ['release.yml', release], ['release-files.yml', files], ['pages.yml', workflow('pages.yml')], ['codeql.yml', workflow('codeql.yml')]] as const) {
       expect(jobNames(text).length, file).toBeGreaterThan(0)
-      for (const name of jobNames(text)) expect(job(text, name), `${file} ${name}`).toMatch(/\n {4}timeout-minutes: \d+\n/)
+      // The job "files" of the release calls a workflow, whose jobs have limits of their own.
+      for (const name of jobNames(text).filter((n) => file !== 'release.yml' || n !== 'files')) expect(job(text, name), `${file} ${name}`).toMatch(/\n {4}timeout-minutes: \d+\n/)
     }
     const minutes = (text: string, name: string) => Number(/\n {4}timeout-minutes: (\d+)\n/.exec(job(text, name))?.[1])
     // The slowest time of each job in the three CI runs of 2026-12-25, in seconds (the test job: Windows
@@ -1098,7 +1100,7 @@ describe('the workflows, as far as they can be read without a run', () => {
     expect(ci).not.toMatch(/Not timed on a hosted runner yet|Nobody has measured/)
     // The release workflow: the dry run and the run of v0.1.0 took 5 to 7 minutes (build), 9 to 11 (macos)
     // and under one minute (check, sign, draft).
-    expect(Object.fromEntries(jobNames(release).map((name) => [name, minutes(release, name)]))).toEqual({
+    expect(Object.fromEntries(jobNames(release).filter((name) => name !== 'files').map((name) => [name, minutes(release, name)]))).toEqual({
       check: 5,
       build: 30,
       macos: 30,
@@ -1394,6 +1396,32 @@ describe('the workflows, as far as they can be read without a run', () => {
     expect(release).not.toMatch(/gh release view/)
   })
 
+  it('installs and opens the signed files on every system before there is a draft', () => {
+    // Between signing and the draft, with no condition: a system that fails holds the draft back.
+    expect(job(release, 'files')).toMatch(/\n {4}needs: \[check, sign\]\n {4}uses: \.\/\.github\/workflows\/release-files\.yml\n/)
+    expect(job(release, 'files')).not.toMatch(/\n {4}(?:if|secrets):/)
+    expect(job(release, 'draft')).toMatch(/\n {4}if: github\.event_name == 'push'\n {4}needs: \[check, sign, files\]\n/)
+    // The same artifact the draft is made from, no secret and no token that can write.
+    expect(jobNames(files)).toEqual(['linux', 'macos', 'windows'])
+    expect(files).toMatch(/\npermissions:\n {2}contents: read\n/)
+    expect(files).not.toMatch(/secrets\.|: write|environment:/)
+    for (const name of jobNames(files)) {
+      const text = job(files, name)
+      expect(text, name).toMatch(/if: env\.CALLED == 'true'\n {8}with:\n {10}name: release-signed\n {10}path: files\/new\n/)
+      expect(text, name).toContain('scripts/release-files-get.sh files ')
+      expect(text, name).toContain(`scripts/release-files-${name}.`)
+      // One system that fails is started again alone.
+      expect(text, name).not.toContain('needs:')
+    }
+    expect(job(files, 'linux')).toMatch(/fail-fast: false\n {6}matrix:\n {8}image: \['ubuntu:24\.04', 'ubuntu:26\.04', 'debian:13'\]\n/)
+    // The library that reads the window on Windows is the one CI uses.
+    const version = /PLAYWRIGHT_VERSION: (\S+)/
+    expect(version.exec(files)?.[1]).toBe(version.exec(ci)?.[1])
+    // The two scripts for a runner refuse every other computer: the app would open real data there.
+    expect(readFileSync(join(ROOT, 'scripts', 'release-files-macos.sh'), 'utf8')).toContain('[ "${RUNNER_ENVIRONMENT:-}" = github-hosted ]')
+    expect(readFileSync(join(ROOT, 'scripts', 'release-files-windows.ps1'), 'utf8')).toContain("$env:RUNNER_ENVIRONMENT -ne 'github-hosted'")
+  })
+
   it('keeps the artifacts of a release run for days, not for months, and lets a second attempt replace them', () => {
     const uploads = [...release.matchAll(/uses: actions\/upload-artifact@[0-9a-f]{40} # v[\d.]+\n {8}with:\n((?: {10}[^\n]*\n)+)/g)].map((m) => m[1]!)
     const kept = Object.fromEntries(uploads.map((block) => [/name: ([^\n]+)/.exec(block)![1]!, Number(/\n {10}retention-days: (\d+)\n/.exec(block)?.[1])]))
@@ -1405,10 +1433,11 @@ describe('the workflows, as far as they can be read without a run', () => {
   })
 
   it('pins every action to a commit', () => {
-    for (const text of [ci, release, workflow('pages.yml'), workflow('codeql.yml')]) {
+    for (const text of [ci, release, files, workflow('pages.yml'), workflow('codeql.yml')]) {
       const uses = [...text.matchAll(/^\s*(?:- )?uses: (\S+)(.*)$/gm)]
       expect(uses.length).toBeGreaterThan(0)
       for (const [, action, rest] of uses) {
+        if (action === './.github/workflows/release-files.yml') continue
         expect(action, action).toMatch(/^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/)
         expect(rest, action).toMatch(/^ # v\d+\.\d+\.\d+$/)
       }

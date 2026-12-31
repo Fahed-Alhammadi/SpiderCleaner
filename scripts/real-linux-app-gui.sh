@@ -11,6 +11,12 @@
 #      leftovers", choose its data folder ~/.var/app/<id>, move it to the recovery folder,
 #      open Recovery and restore it. After each step it looks at the folder itself.
 #
+# With OLD_DEB and NEW_DEB (scripts/release-files-linux.sh, the check of a release's own files) nothing is
+# built: the package of the version before is installed and does the first half of part 2, up to the move
+# into the recovery folder. Then the new package is installed over it, as an update does, and the new version
+# must keep the settings, show the item the old version moved and restore it. A second start must end by
+# itself, and a link in About must reach the program that opens links. Part 1 follows, with the new version.
+#
 # On the way it presses the keys a web view could reload or go back on (F5 alone, with Ctrl and
 # with Shift, Ctrl+Shift+R, Ctrl+R, Alt+Left) and clicks the right mouse button: once while the
 # panel of the dummy package is open, and once while its uninstall runs. A reload would empty the
@@ -45,7 +51,12 @@ LOG=/tmp/spidercleaner-pkexec.log
 
 export DEBIAN_FRONTEND=noninteractive
 # The font is the one of the Ubuntu desktop, so the pictures do not show a fallback font. Where the
-# package is missing (Debian) the letters are DejaVu's.
+# package is missing the letters are DejaVu's, and the places of the clicks do not fit. Debian has it in the
+# part "non-free" of its archive.
+if [ -f /etc/apt/sources.list.d/debian.sources ]; then
+    sed -i 's/^Components: main$/Components: main non-free/' /etc/apt/sources.list.d/debian.sources
+    apt-get update -qq >/dev/null
+fi
 apt-get install -y -qq --no-install-recommends xvfb xdotool imagemagick x11-utils x11-xserver-utils \
     fonts-dejavu-core dbus-x11 at-spi2-core libgl1-mesa-dri metacity >/dev/null
 apt-get install -y -qq --no-install-recommends fonts-ubuntu >/dev/null 2>&1 \
@@ -54,10 +65,33 @@ mkdir -p /home/tester/.config/gtk-3.0
 printf '[Settings]\ngtk-font-name=Ubuntu 11\n' > /home/tester/.config/gtk-3.0/settings.ini
 chown -R tester:tester /home/tester/.config
 
-# The app as a release is built: the Tauri CLI embeds the web UI. A plain "cargo build" would
-# leave it out, and the window would stay empty.
-( export PATH="/cargo/bin:/opt/node/bin:$PATH"; cd /work/desktop && npx tauri build --no-bundle >/tmp/tauri-build.log 2>&1 ) \
-    || { tail -20 /tmp/tauri-build.log; exit 1; }
+OLD_DEB=${OLD_DEB:-}
+NEW_DEB=${NEW_DEB:-}
+SETTINGS=/home/tester/.config/io.spidercleaner.desktop/settings.json
+version_of() { dpkg-deb -f "$1" Version; }
+installed_version() { dpkg-query -W -f '${Version}' spider-cleaner; }
+# Without what the package only recommends: that is the real pkexec, and it would take the place of the stand-in.
+install_package() {
+    apt-get install -y -qq --no-install-recommends "$1" >/tmp/install.log 2>&1 || { tail -20 /tmp/install.log >&2; exit 1; }
+    [ "$(installed_version)" = "$(version_of "$1")" ] || { echo "installed $(installed_version), expected $(version_of "$1")" >&2; exit 1; }
+    if dpkg -S /usr/bin/pkexec >/dev/null 2>&1; then echo "a real pkexec took the place of the stand-in" >&2; exit 1; fi
+    echo "installed spider-cleaner $(installed_version)"
+}
+if [ -n "$NEW_DEB" ]; then
+    PROGRAM=/usr/bin/spidercleaner
+    install_package "$OLD_DEB"
+    # Settings that are not the defaults, in the form the app writes them. Light keeps the pictures alike.
+    mkdir -p "$(dirname "$SETTINGS")"
+    printf '{"v":1,"automaticUpdates":false,"appearance":"light"}\n' > "$SETTINGS"
+    chown -R tester:tester "$(dirname "$SETTINGS")"
+    cp "$SETTINGS" /tmp/settings-before.json
+else
+    PROGRAM=/target/release/spidercleaner
+    # The app as a release is built: the Tauri CLI embeds the web UI. A plain "cargo build" would
+    # leave it out, and the window would stay empty.
+    ( export PATH="/cargo/bin:/opt/node/bin:$PATH"; cd /work/desktop && npx tauri build --no-bundle >/tmp/tauri-build.log 2>&1 ) \
+        || { tail -20 /tmp/tauri-build.log; exit 1; }
+fi
 
 state() { dpkg-query -W -f '${db:Status-Abbrev}' "$PACKAGE" 2>/dev/null || true; }
 case "$(state)" in ii*) ;; *) echo "$PACKAGE is not installed: nothing to drive" >&2; exit 1 ;; esac
@@ -152,15 +186,15 @@ xsetroot -solid '#d9dde4'
 # desktop gives them.
 su tester -c 'DISPLAY=:99 dbus-run-session -- metacity >/tmp/wm.log 2>&1' &
 sleep 3
-cat > /tmp/run-app.sh <<'RUN'
+cat > /tmp/run-app.sh <<RUN
 #!/bin/sh
-cd "$HOME"
+cd /home/tester
 # Software drawing: the container has no graphics card.
 export DISPLAY=:99 LC_ALL=C.UTF-8 LIBGL_ALWAYS_SOFTWARE=1 GDK_BACKEND=x11 WEBKIT_DISABLE_DMABUF_RENDERER=1
-exec dbus-run-session -- /target/release/spidercleaner >/tmp/app.log 2>&1
+# The address of its session bus, for a second start in the same session.
+exec dbus-run-session -- sh -c 'printf %s "\$DBUS_SESSION_BUS_ADDRESS" > /tmp/app-bus; exec $PROGRAM' >/tmp/app.log 2>&1
 RUN
 chmod 0755 /tmp/run-app.sh
-su tester -c /tmp/run-app.sh &
 finish() {
     at_once
     pkill -u tester -x spidercleaner 2>/dev/null || true
@@ -169,17 +203,56 @@ finish() {
 }
 trap finish EXIT
 
-# The window is there when its size is the one of tauri.conf.json.
-main=""
-for _ in $(seq 1 60); do
-    for id in $(xdotool search --name '^SpiderCleaner$' 2>/dev/null || true); do
-        if xwininfo -id "$id" | grep -q 'Width: 1120'; then main=$id; fi
+# Starts the app and waits for its window. It is there when its size is the one of tauri.conf.json.
+start_app() {
+    su tester -c /tmp/run-app.sh &
+    main=""
+    for _ in $(seq 1 60); do
+        for id in $(xdotool search --name '^SpiderCleaner$' 2>/dev/null || true); do
+            if xwininfo -id "$id" | grep -q 'Width: 1120'; then main=$id; fi
+        done
+        [ -n "$main" ] && break
+        sleep 1
     done
-    [ -n "$main" ] && break
-    sleep 1
-done
-[ -n "$main" ] || { echo "the window did not open" >&2; tail -5 /tmp/app.log >&2; exit 1; }
-sleep 6
+    [ -n "$main" ] || { echo "the window did not open" >&2; tail -5 /tmp/app.log >&2; exit 1; }
+    sleep 6
+}
+# A second start in the same session: it tells the running copy over the session bus and ends by itself.
+second_start() {
+    sed 's/^exec dbus-run-session.*//' /tmp/run-app.sh > /tmp/run-again.sh
+    # shellcheck disable=SC2016 # for the shell of the test user
+    printf 'DBUS_SESSION_BUS_ADDRESS="$(cat /tmp/app-bus)"; export DBUS_SESSION_BUS_ADDRESS\nexec %s\n' "$PROGRAM" >> /tmp/run-again.sh
+    chmod 0755 /tmp/run-again.sh
+    su tester -c 'timeout 20 /tmp/run-again.sh' >/tmp/again.log 2>&1 \
+        || { echo "GUI: a second start did not end by itself" >&2; tail -5 /tmp/again.log >&2; exit 1; }
+    [ "$(pgrep -u tester -x spidercleaner | wc -l)" = 1 ] || { echo "GUI: not one copy of the app after a second start" >&2; exit 1; }
+    echo "GUI: a second start reached the running copy and ended"
+}
+# "Official website" in About must reach the program that opens links. A stand-in for xdg-open writes down what it gets.
+open_link() {
+    printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> /tmp/opened-links\n' > /usr/local/bin/xdg-open
+    chmod 0755 /usr/local/bin/xdg-open
+    click 100 234
+    sleep 2
+    shot 15-settings
+    click 600 312
+    sleep 2
+    shot 16-about
+    click 600 563
+    sleep 3
+    [ "$(cat /tmp/opened-links 2>/dev/null)" = 'https://fahed-alhammadi.github.io/SpiderCleaner/' ] \
+        || { echo "GUI: the link to the website did not open: $(cat /tmp/opened-links 2>/dev/null)" >&2; exit 1; }
+    echo "GUI: the link to the website reached xdg-open"
+}
+stop_app() {
+    pkill -u tester -x spidercleaner 2>/dev/null || true
+    for _ in $(seq 1 20); do
+        pgrep -u tester -x spidercleaner >/dev/null || return 0
+        sleep 1
+    done
+    echo "the app did not end" >&2
+    exit 1
+}
 
 # One number of a window's place on the screen, as xwininfo names it.
 place() { xwininfo -id "$1" | sed -n "s/.*$2: *//p"; }
@@ -231,6 +304,8 @@ differ() {
     else
         count=$(compare -metric AE "/out/$1.png" "/out/$2.png" null: 2>&1) || true
     fi
+    # ImageMagick 7 (Ubuntu 26.04) writes a second number in brackets behind the first, version 6 does not.
+    count=${count%% *}
     case "$count" in '' | *[!0-9]*) echo 99999999 ;; *) echo "$count" ;; esac
 }
 # The window must look as it did in the first picture: nothing was loaded again.
@@ -257,6 +332,7 @@ press_reload_keys() {
 }
 
 # ---- 1. The dummy package ----
+drive_package() {
 before=$(wc -l < "$LOG" 2>/dev/null || echo 0)
 
 # What the system says about the sizes the window is about to show, for a person who compares
@@ -357,16 +433,11 @@ echo "pkexec was asked: $last"
 [ "$last" = "$want" ] || { echo "GUI: not the expected command" >&2; exit 1; }
 echo "GUI: the dummy package was uninstalled through the window and the native confirmation"
 echo "GUI: $RELOAD_KEYS and the right mouse button did not load the page again, before and during the uninstall"
+}
 
 # ---- 2. The dummy Flatpak, its leftover, the move and the restore ----
-if [ "$has_flatpak" != yes ]; then
-    echo "GUI: no dummy Flatpak here: leftovers, move and restore were not driven"
-    exit 0
-fi
-
-# "Done" closes the result of the package.
-click 980 180
-sleep 1
+drive_flatpak() {
+asked=$(wc -l < "$LOG" 2>/dev/null || echo 0)
 # Flatpak shows the name of the application as its metadata has it: the last part of the ID.
 search 'SpiderDummy'
 click 400 249
@@ -385,7 +456,7 @@ sleep 4
 shot 07-flatpak-removed
 if flatpak_installed; then echo "GUI: the Flatpak is still installed" >&2; exit 1; fi
 [ -d "$DATA" ] || { echo "GUI: the uninstall took the data folder away: nothing to look for" >&2; exit 1; }
-[ "$(wc -l < "$LOG" 2>/dev/null || echo 0)" -eq "$after" ] || { echo "GUI: a Flatpak of the user reached pkexec" >&2; exit 1; }
+[ "$(wc -l < "$LOG" 2>/dev/null || echo 0)" -eq "$asked" ] || { echo "GUI: a Flatpak of the user reached pkexec" >&2; exit 1; }
 
 # "Look for leftovers", then the one row, then "Move to recovery folder...".
 click 871 180
@@ -402,9 +473,10 @@ sleep 6
 shot 11-moved-to-recovery
 if [ -e "$DATA" ]; then echo "GUI: the data folder was not moved" >&2; exit 1; fi
 
-# "Open Recovery", the row, "Restore...".
-click 603 251
-sleep 4
+}
+
+# The screen Recovery is open: the row, "Restore...".
+drive_restore() {
 shot 12-recovery
 click 265 157
 sleep 1
@@ -419,3 +491,45 @@ for file in config/settings.ini data/notes.db cache/thumbnails.bin; do
 done
 [ "$(wc -c < "$DATA/data/notes.db")" -eq 24000 ] || { echo "GUI: a restored file has another size" >&2; exit 1; }
 echo "GUI: the dummy Flatpak was uninstalled, and its data folder was moved to the recovery folder and restored, all through the window"
+}
+
+if [ -z "$NEW_DEB" ]; then
+    start_app
+    drive_package
+    if [ "$has_flatpak" != yes ]; then
+        echo "GUI: no dummy Flatpak here: leftovers, move and restore were not driven"
+        exit 0
+    fi
+    # "Done" closes the result of the package.
+    click 980 180
+    sleep 1
+    drive_flatpak
+    # "Open Recovery"
+    click 603 251
+    sleep 4
+    drive_restore
+    exit 0
+fi
+
+# The stand-in for pkexec writes its log as the test user. It is read before the first line is in it.
+[ -e "$LOG" ] || install -o tester -g tester -m 0644 /dev/null "$LOG"
+
+# ---- The files of a release: the version before first, then the new one over it ----
+[ "$has_flatpak" = yes ] || { echo "GUI: no dummy Flatpak here: the update was not tried" >&2; exit 1; }
+start_app
+drive_flatpak
+stop_app
+install_package "$NEW_DEB"
+start_app
+cmp "$SETTINGS" /tmp/settings-before.json || { echo "GUI: the update changed the settings" >&2; exit 1; }
+# "Recovery" in the side bar: the item the version before moved.
+click 100 158
+sleep 4
+drive_restore
+echo "GUI: $(installed_version) restored what the version before had moved, and kept the settings"
+second_start
+open_link
+# "Applications" in the side bar.
+click 100 82
+sleep 6
+drive_package
