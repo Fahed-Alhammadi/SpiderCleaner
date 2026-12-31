@@ -92,8 +92,6 @@ await browser.close();
 '@ | Set-Content $driver -Encoding utf8
 
 function Open([string]$step, [string]$expected) {
-  # Test runs only: the port lets the driver above read the window's page.
-  $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=$Port"
   Start-Process $exe
   node $driver $Playwright $Port $step $expected (Join-Path $pictures "windows-$step.png")
   if ($LASTEXITCODE -ne 0) { Fail "the window of $expected" }
@@ -108,6 +106,13 @@ function Open([string]$step, [string]$expected) {
   Running | Stop-Process -Force
   Start-Sleep 3
 }
+
+# The port lets the driver above read the window's page. A hosted runner works elevated, and there WebView2
+# takes no notice of the environment variable WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS (seen on 2026-12-31 with
+# WebView2 159). It follows this policy of the machine, which names SpiderCleaner alone.
+$policy = 'HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+New-Item $policy -Force | Out-Null
+New-ItemProperty $policy -Name 'spidercleaner.exe' -Value "--remote-debugging-port=$Port" -PropertyType String -Force | Out-Null
 
 $before = Install $Old
 Ok "installed $before"
