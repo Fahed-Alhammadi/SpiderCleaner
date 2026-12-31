@@ -4,7 +4,8 @@
 //   node scripts/ci-changes.mjs --paths    reads paths from standard input, one per line, and prints the
 //                                          answer for that list (to try the rule by hand)
 // It writes one line to the file GITHUB_OUTPUT names:
-//   code=true|false      true: every job runs. false: the builds and the tests on real systems are skipped.
+//   code=true|false      true: every job runs. false: the builds and the tests on real systems are skipped,
+//                        because only texts changed or because a pull request already passed with this code.
 // The website is not CI's business: a push that changes nothing but Website/ starts no CI run at all, and the
 // workflow Website (pages.yml) tests, measures and publishes it. In a mixed push its files count as texts.
 //
@@ -14,6 +15,10 @@
 // failed or was cancelled, still tests that code. Whenever the answer is not certain, it is code=true:
 // no such earlier commit among the last runs, a question to GitHub or git that failed, an empty list.
 // A run by hand (workflow_dispatch) always answers code=true.
+//
+// After a merge. When code did change, a second question is asked (provenByPullRequest below): did a pull
+// request already pass with exactly this code? Then it is not tested a second time on main. "This code" is
+// every path that is not a text, so a text or a page that reached main in between changes nothing.
 //
 // What counts as a text (isText below): docs/, Website/, screenshots/, the issue forms, pictures below
 // assets/, and Markdown files outside the folders that hold code. Everything else is code, also the
@@ -68,6 +73,51 @@ export function classify(paths) {
 }
 
 /**
+ * The run of a pull request that already tested the code of HEAD, or undefined. All of this must hold:
+ * 1. The commit of the pull request and HEAD differ in nothing but texts.
+ * 2. No commit that main gained beside the pull request, before it was merged, touched code. GitHub tests a
+ *    pull request merged into the main of that moment, so such code may have been in the test and be gone
+ *    now. Every commit is looked at: a change that was taken back counts.
+ * 3. Every job of that run ran and passed, none skipped.
+ * A commit that cannot be had (its branch was deleted and GitHub does not hand it out) proves nothing.
+ *
+ * "Before it was merged" is read from the history: the newest commit on the line of main that changed code
+ * is the merge (or the squashed commit), and what lies before it is what main was. A pull request merged by
+ * "Rebase" with several commits of code is therefore not recognised, and its code is tested again.
+ * @param {object} input
+ * @param {(...args: string[]) => string} input.git runs git in the repository and returns what it printed
+ * @param {() => { databaseId: number, headSha: string }[]} input.runs the last runs of CI for a pull request
+ *   that ended as a success, newest first
+ * @param {(run: number) => string} input.jobsOf the jobs of a run, as lines "conclusion<TAB>name"
+ * @returns {{ databaseId: number, headSha: string } | undefined}
+ */
+export function provenByPullRequest({ git, runs, jobsOf }) {
+  const lines = (...args) => git(...args).split('\n').filter((line) => line !== '');
+  const onlyTexts = (from, to) => git('diff', '--name-only', '-z', '--no-renames', from, to).split('\0').every((path) => path === '' || isText(path));
+  const touchesCode = (commit) => !onlyTexts(`${commit}^1`, commit);
+
+  const landed = lines('rev-list', '--first-parent', '--max-count=200', 'HEAD').find(touchesCode);
+  if (landed === undefined) return undefined;
+  return runs().find(({ databaseId, headSha }) => {
+    if (!/^[0-9a-f]{40}$/.test(headSha)) return false;
+    try {
+      try {
+        git('cat-file', '-e', `${headSha}^{commit}`);
+      } catch {
+        git('fetch', '--quiet', '--no-tags', 'origin', headSha);
+      }
+      return (
+        onlyTexts(headSha, 'HEAD') &&
+        !lines('rev-list', `${landed}^1`, `^${headSha}`).some(touchesCode) &&
+        fullRunProblems(jobsOf(databaseId)).length === 0
+      );
+    } catch {
+      return false;
+    }
+  });
+}
+
+/**
  * The answer for one run of the workflow.
  * @param {object} input
  * @param {string} input.event the event that started the run
@@ -77,10 +127,12 @@ export function classify(paths) {
  *   the one of this run, or undefined when it is not an ancestor of it (or not known here)
  * @param {(run: number) => string} input.jobsOf the jobs of a run, as lines "conclusion<TAB>name"
  * @param {(base: string) => string[]} input.changed the paths that differ between that commit and this one
+ * @param {() => { databaseId: number, headSha: string } | undefined} [input.proven] the run of a pull
+ *   request that already tested this code; asked only when code changed
  * @param {number} [input.maxChecks] how many runs are asked for their jobs at most
  * @returns {{ code: boolean, reason: string, base?: string }}
  */
-export function decide({ event, runs, distance, jobsOf, changed, maxChecks = 30 }) {
+export function decide({ event, runs, distance, jobsOf, changed, proven = () => undefined, maxChecks = 30 }) {
   if (event === 'workflow_dispatch') return { code: true, reason: 'A run started by hand tests everything' };
   if (event !== 'push' && event !== 'pull_request') return { code: true, reason: `Event "${event}": everything is tested` };
   try {
@@ -96,11 +148,15 @@ export function decide({ event, runs, distance, jobsOf, changed, maxChecks = 30 
     }
     candidates.sort((a, b) => a.far - b.far);
     const base = candidates.slice(0, maxChecks).find((run) => fullRunProblems(jobsOf(run.databaseId)).length === 0);
-    if (base === undefined) {
-      return { code: true, reason: 'No earlier commit with a full CI run that passed was found' };
+    let answer = { code: true, reason: 'No earlier commit with a full CI run that passed was found' };
+    if (base !== undefined) {
+      const { code, reason } = classify(changed(base.headSha));
+      answer = { code, reason: `${reason}, compared with ${base.headSha.slice(0, 12)} (CI run ${base.databaseId})`, base: base.headSha };
     }
-    const answer = classify(changed(base.headSha));
-    return { ...answer, reason: `${answer.reason}, compared with ${base.headSha.slice(0, 12)} (CI run ${base.databaseId})`, base: base.headSha };
+    if (!answer.code) return answer;
+    const proof = proven();
+    if (proof === undefined) return answer;
+    return { code: false, reason: `A pull request already passed with exactly this code: ${proof.headSha.slice(0, 12)} (CI run ${proof.databaseId})` };
   } catch (error) {
     return { code: true, reason: `Could not find out what changed (${String(error?.message ?? error).split('\n')[0]})` };
   }
@@ -141,6 +197,7 @@ function main() {
   }
   const run = (program, list) => execFileSync(program, list, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
   const repository = process.env.GITHUB_REPOSITORY;
+  const jobsOf = (id) => run('gh', ['api', '--paginate', `repos/${repository}/actions/runs/${id}/jobs?per_page=100`, '--jq', '.jobs[] | "\\(.conclusion)\\t\\(.name)"']);
   out(
     decide({
       event: process.env.GITHUB_EVENT_NAME ?? '',
@@ -154,8 +211,14 @@ function main() {
         }
         return Number(run('git', ['rev-list', '--count', `${sha}..HEAD`]).trim());
       },
-      jobsOf: (id) => run('gh', ['api', '--paginate', `repos/${repository}/actions/runs/${id}/jobs?per_page=100`, '--jq', '.jobs[] | "\\(.conclusion)\\t\\(.name)"']),
+      jobsOf,
       changed: (base) => run('git', ['diff', '--name-only', '-z', '--no-renames', base, 'HEAD']).split('\0').filter((path) => path !== ''),
+      proven: () =>
+        provenByPullRequest({
+          git: (...list) => run('git', list),
+          runs: () => JSON.parse(run('gh', ['run', 'list', '--repo', repository, '--workflow', 'ci.yml', '--event', 'pull_request', '--status', 'success', '--limit', '30', '--json', 'databaseId,headSha'])),
+          jobsOf,
+        }),
     }),
   );
 }

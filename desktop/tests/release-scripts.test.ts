@@ -8,7 +8,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const script = (name: string) => pathToFileURL(join(ROOT, 'scripts', name)).href
@@ -66,6 +66,7 @@ type FullRun = {
   fullRunProblems(text: string): string[]
 }
 type Answer = { code: boolean; reason: string; base?: string }
+type PullRequestRun = { databaseId: number; headSha: string }
 type Changes = {
   BUILT_IN: string[]
   isText(path: string): boolean
@@ -77,8 +78,10 @@ type Changes = {
     distance: (sha: string) => number | undefined
     jobsOf: (run: number) => string
     changed: (base: string) => string[]
+    proven?: () => PullRequestRun | undefined
     maxChecks?: number
   }): Answer
+  provenByPullRequest(input: { git: (...args: string[]) => string; runs: () => PullRequestRun[]; jobsOf: (run: number) => string }): PullRequestRun | undefined
 }
 const fullRun = async () => (await import(script('ci-full-run.mjs'))) as FullRun
 const changes = async () => (await import(script('ci-changes.mjs'))) as Changes
@@ -963,6 +966,122 @@ describe('what a CI run tests: code, or only texts', () => {
     expect(asked).toBe(5)
   })
 
+  // Real repositories in a temp folder: what counts is how git reads the history.
+  // They start git many times, which is slow on Windows, hence the long limit.
+  describe('after the merge of a pull request that passed', { timeout: 120_000 }, () => {
+    const folders: string[] = []
+    afterAll(() => folders.forEach((folder) => rmSync(folder, { recursive: true, force: true, maxRetries: 5 })))
+    const folder = () => {
+      const path = mkdtempSync(join(tmpdir(), 'spidercleaner-ci-'))
+      folders.push(path)
+      return path
+    }
+    const gitIn =
+      (cwd: string) =>
+      (...args: string[]) =>
+        execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+
+    /** main with one commit of code and one page, and a pull request `pr` that changes code. */
+    function repository() {
+      const cwd = folder()
+      const git = gitIn(cwd)
+      const commit = (file: string, text: string) => {
+        writeFileSync(join(cwd, file), text)
+        git('add', '-A')
+        git('commit', '-q', '-m', `${file}: ${text}`)
+        return git('rev-parse', 'HEAD').trim()
+      }
+      git('init', '-q', '-b', 'main')
+      commit('README.md', 'one')
+      commit('Cargo.lock', 'one')
+      commit('app.rs', 'one')
+      git('checkout', '-q', '-b', 'pr')
+      const pr = commit('Cargo.lock', 'two')
+      git('checkout', '-q', 'main')
+      const merge = () => git('merge', '-q', '--no-ff', '-m', 'Merge', 'pr')
+      const squash = () => {
+        git('merge', '-q', '--squash', 'pr')
+        git('commit', '-q', '-m', 'Squashed')
+      }
+      const ask = async (jobs = FULL, sha = pr) => (await changes()).provenByPullRequest({ git, runs: () => [{ databaseId: 7, headSha: sha }], jobsOf: () => jobs })
+      return { cwd, git, commit, pr, merge, squash, ask }
+    }
+
+    it.each(['merge', 'squash'] as const)('does not test its code again, also when texts reached main in between (%s)', async (how) => {
+      const plain = repository()
+      plain[how]()
+      expect(await plain.ask()).toMatchObject({ headSha: plain.pr })
+      const between = repository()
+      between.commit('README.md', 'two')
+      between[how]()
+      expect(await between.ask()).toMatchObject({ headSha: between.pr })
+      // Nor with a push of texts after the merge, whose run finds no full run on main.
+      between.commit('README.md', 'three')
+      expect(await between.ask()).toMatchObject({ headSha: between.pr })
+      // Code after the merge is new code.
+      between.commit('app.rs', 'two')
+      expect(await between.ask()).toBeUndefined()
+    })
+
+    it.each(['merge', 'squash'] as const)('tests again when code reached main in between, also when it was taken back (%s)', async (how) => {
+      const other = repository()
+      other.commit('app.rs', 'two')
+      other[how]()
+      expect(await other.ask()).toBeUndefined()
+      const back = repository()
+      back.commit('app.rs', 'two')
+      back.commit('app.rs', 'one')
+      back[how]()
+      // The files are the same as in the pull request, and still it is no proof.
+      expect(back.git('diff', '--name-only', back.pr, 'HEAD')).toBe('')
+      expect(await back.ask()).toBeUndefined()
+    })
+
+    it('tests again when the run skipped a job, or its commit cannot be had', async () => {
+      const { merge, ask } = repository()
+      merge()
+      expect(await ask(TEXTS)).toBeUndefined()
+      expect(await ask('')).toBeUndefined()
+      // There is no "origin" here, so the commit cannot be fetched.
+      expect(await ask(FULL, sha('d'))).toBeUndefined()
+      expect(await ask(FULL, '--upload-pack=x')).toBeUndefined()
+    })
+
+    it('fetches the commit of a squashed pull request, which is not in the clone', async () => {
+      const { cwd, squash, pr } = repository()
+      squash()
+      const clone = folder()
+      gitIn(clone)('clone', '-q', '--single-branch', '--branch', 'main', pathToFileURL(cwd).href, '.')
+      const git = gitIn(clone)
+      expect(() => git('cat-file', '-e', pr)).toThrow()
+      const { provenByPullRequest } = await changes()
+      expect(provenByPullRequest({ git, runs: () => [{ databaseId: 7, headSha: pr }], jobsOf: () => FULL })).toMatchObject({ headSha: pr })
+    })
+
+    it('is asked only when code changed, and never for a run by hand', async () => {
+      const { decide } = await changes()
+      let asked = 0
+      const input = {
+        event: 'push',
+        runs: () => [{ databaseId: 10, headSha: sha('a'), event: 'push' }],
+        distance: () => 1,
+        jobsOf: () => FULL,
+        changed: () => ['Cargo.lock'],
+        proven: () => (asked++, { databaseId: 7, headSha: sha('b') }),
+      }
+      expect(decide({ ...input, event: 'workflow_dispatch' }).code).toBe(true)
+      expect(decide({ ...input, changed: () => ['README.md'] }).code).toBe(false)
+      expect(asked).toBe(0)
+      expect(decide(input)).toMatchObject({ code: false })
+      expect(decide({ ...input, runs: () => [] })).toMatchObject({ code: false })
+      expect(decide({ ...input, proven: () => undefined })).toMatchObject({ code: true })
+      const broken = () => {
+        throw new Error('HTTP 502')
+      }
+      expect(decide({ ...input, proven: broken })).toMatchObject({ code: true })
+    })
+  })
+
   it('prints the answer for a list of paths, as the workflow reads it', () => {
     const ask = (paths: string[]) => execFileSync(process.execPath, [join(ROOT, 'scripts', 'ci-changes.mjs'), '--paths'], { input: paths.join('\n'), encoding: 'utf8', env: { PATH: process.env.PATH ?? '' } })
     expect(ask(['README.md'])).toMatch(/\ncode=false\n$/)
@@ -1261,7 +1380,7 @@ describe('the workflows, as far as they can be read without a run', () => {
   it('runs CI for a push to main and for a pull request, once each, and not once more for a tag', () => {
     // A push to another branch starts no run: its pull request does. With every branch here, a branch
     // that has a pull request (each one of Dependabot) would run the whole workflow twice.
-    expect(ci).toMatch(/\non:\n {2}push:\n {4}branches: \[main\]\n {4}paths-ignore: \['Website\/\*\*'\]\n {2}pull_request:\n {4}paths-ignore: \['Website\/\*\*'\]\n {2}schedule:\n {4}- cron: '17 5 \* \* 1'\n {2}workflow_dispatch:\n/)
+    expect(ci).toMatch(/\non:\n {2}push:\n {4}branches: \[main\]\n {4}paths-ignore: \['Website\/\*\*'\]\n(?: {2}#[^\n]*\n)* {2}pull_request:\n {4}branches: \[main\]\n {4}paths-ignore: \['Website\/\*\*'\]\n {2}schedule:\n {4}- cron: '17 5 \* \* 1'\n {2}workflow_dispatch:\n/)
     expect(ci.slice(ci.indexOf('\non:\n'), ci.indexOf('\npermissions:\n'))).not.toMatch(/tags|paths:/)
     // The release gate and the job "changes" look for runs of a push to main or runs by hand: both stay.
     // An older run of the same branch or pull request is cancelled, and the weekly run cancels no push run.

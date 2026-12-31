@@ -3758,6 +3758,13 @@ neither. The interface tests of Ubuntu run in the job `texts` only. The macOS ad
 adapter with `winsys` on Windows, are built and tested as a release build once, with the real tests. The list
 of jobs the release gate asks for did not change.
 
+**Changed on 2027-01-01: a merge is not tested a second time.** Until then a merged pull request started every
+job again on `main`. `scripts/ci-changes.mjs` now also looks for a pull request that passed with exactly this
+code. Three things must hold: the commit of the pull request and the new commit differ in texts only, no commit
+that `main` gained beside it before the merge touched code (each commit is looked at, so a change that was taken
+back counts), and every job of that run ran and passed. Otherwise everything runs. The release gate did not
+change: it wants a full run of the tagged commit itself.
+
 **A push of texts skips the builds.**
 
 - The first job, `changes` (`scripts/ci-changes.mjs`), answers one question: did code change. The jobs

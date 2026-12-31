@@ -119,7 +119,8 @@ jobs:
           echo "Version $version" >> "$GITHUB_STEP_SUMMARY"
       # A release is cut from main, and only from a commit whose checks passed (ci.yml: tests on three
       # systems and the adapters against real systems). Push the commit, wait for CI, then push the tag.
-      # When that push changed only texts, CI skipped the builds: start it by hand for main first.
+      # When that push changed only texts, or merged a pull request that had passed, CI skipped the builds:
+      # start it by hand for main first.
       - name: The commit is on main and CI passed for it
         if: github.event_name == 'push'
         env:
@@ -158,7 +159,7 @@ jobs:
             echo "CI run $run is not a full run that passed."
           done
           if [ -z "$full" ]; then
-            echo "::error::No CI run of $GITHUB_SHA in which every job ran and passed. If the last push changed only texts, start CI by hand (gh workflow run ci.yml --ref main), wait for green, then run this again."
+            echo "::error::No CI run of $GITHUB_SHA in which every job ran and passed. If the last push changed only texts, or merged a pull request that had passed, start CI by hand (gh workflow run ci.yml --ref main), wait for green, then run this again."
             exit 1
           fi
           echo "CI run $full ran every job and all passed."

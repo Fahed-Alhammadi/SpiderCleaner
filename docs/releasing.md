@@ -365,10 +365,11 @@ workflow or the Rust version does not touch the notices and needs none of this.
 
 - [ ] `main` is what you want to release, and CI is green for its newest commit **with every job**. The
       release workflow checks this too and stops otherwise.
-- [ ] **If the last push changed only texts, start CI by hand first.** Such a push skips the builds and the
-      tests on real systems, and its run is green all the same. The release workflow does not accept that
-      run: it wants a run in which every job ran and passed, none skipped (`scripts/ci-full-run.mjs`). A
-      run started by hand always runs everything, and it counts like a run for a push:
+- [ ] **If the last push changed only texts, or merged a pull request that had passed, start CI by hand
+      first.** Such a push skips the builds and the tests on real systems, and its run is green all the same.
+      The release workflow does not accept that run: it wants a run in which every job ran and passed, none
+      skipped (`scripts/ci-full-run.mjs`). A run started by hand always runs everything, and it counts like a
+      run for a push:
 
       ```bash
       gh workflow run ci.yml --ref main
@@ -592,7 +593,7 @@ wrong, release a new version.
 | What happened | What to do |
 | --- | --- |
 | `check` says the sources are not ready (versions, changelog, About links, notices, repository) | A tag is final (the ruleset lets nobody move or delete one). Fix the sources on `main` and release the next patch version: nothing of the failed one was published. Run `node scripts/release-version.mjs --tag vX.Y.Z --repository Fahed-Alhammadi/SpiderCleaner` before tagging, so this does not happen. |
-| `check` says CI did not pass | Wait for CI on `main`, then `gh run rerun <id> --failed`. If it says that no run had every job, the last push changed only texts: `gh workflow run ci.yml --ref main`, wait for green, then `gh run rerun <id> --failed`. |
+| `check` says CI did not pass | Wait for CI on `main`, then `gh run rerun <id> --failed`. If it says that no run had every job, the last push changed only texts or merged a pull request that had passed: `gh workflow run ci.yml --ref main`, wait for green, then `gh run rerun <id> --failed`. |
 | The `.deb` check fails | Read its one line. Fix the sources and release the next patch version. |
 | A macOS job was cancelled after 15 minutes, with "The job was not acquired by Runner of type hosted" | GitHub had no free macOS runner. Nothing was published, and the tag stays. Run only the failed jobs again: `gh run rerun <id> --failed`. The packages of the jobs that passed are used again. Do it within 3 days: the packages of the build jobs are kept on the run for 3 days. Never use "Re-run all jobs" on the run of a release that is already published: the job `check` refuses it, and nothing must be signed a second time. |
 | Notarization or stapling fails | Apple's service is sometimes slow. `gh run rerun <id> --failed` runs the failed jobs again. |

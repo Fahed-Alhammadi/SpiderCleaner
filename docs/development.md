@@ -80,6 +80,13 @@ so do the lint and the audit. Everything else is code, also the workflows and `s
 **The website has a workflow of its own** (`.github/workflows/pages.yml`). A change of `Website/` alone starts
 only that one: it runs `desktop/tests/website.test.ts`, measures every page and then publishes. CI leaves these
 two checks out, so nothing is tested twice. `npm test` on your computer runs all tests.
+
+**A merge is not tested a second time.** When a pull request passed with every job and is merged, the run on
+`main` skips the same jobs, also when texts or pages reached `main` in between. It tests again when other code
+reached `main` since the pull request branched off, even if that was taken back, and when the script cannot get
+the commit of the pull request. Merge or squash: a pull request with several commits of code that is merged with
+"Rebase" is tested again.
+
 `CHANGELOG.md` and `LICENSE` count as code: the app is built with both inside. When the script cannot tell,
 it runs everything. "Run workflow" on the page of the CI workflow (or `gh workflow run ci.yml --ref <branch>`)
 always runs everything. To try the rule on a list of paths:

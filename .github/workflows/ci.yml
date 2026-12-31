@@ -7,9 +7,9 @@ name: CI
 # This is the workflow of the app, the one product. The website has its own (pages.yml), and a change of
 # Website/ alone starts nothing here. No test runs in two workflows or in two jobs.
 # - changes: finds out whether code changed since the last commit that CI tested in full
-#   (scripts/ci-changes.mjs). When only texts or pictures changed, the builds and the tests on real systems
-#   are skipped: test, real-linux, real-linux-app, real-windows and window-layout. These jobs always run
-#   then: changes, texts, lint, audit. Such a run is green, and it is not a full run: the release workflow
+#   (scripts/ci-changes.mjs). When only texts or pictures changed, or a pull request already passed with
+#   exactly this code and was merged, the builds and the tests on real systems are skipped: test, real-linux,
+#   real-linux-app, real-windows and window-layout. These jobs always run then: changes, texts, lint, audit. Such a run is green, and it is not a full run: the release workflow
 #   does not accept it (scripts/ci-full-run.mjs). "Run workflow" (manual) always runs everything, for any
 #   commit.
 # - test (Ubuntu, macOS on Apple silicon, Windows): the interface (type check and build; its unit tests on
@@ -45,7 +45,9 @@ on:
   push:
     branches: [main]
     paths-ignore: ['Website/**']
+  # Only against main: a run against another branch would be no proof for main (scripts/ci-changes.mjs).
   pull_request:
+    branches: [main]
     paths-ignore: ['Website/**']
   schedule:
     - cron: '17 5 * * 1'
@@ -66,9 +68,9 @@ env:
 jobs:
   # Code or only texts: the answer every heavy job below asks for. It compares this commit with the nearest
   # earlier commit that has a full CI run that passed, so code whose run failed or was cancelled is still
-  # tested when a push of texts follows it. When it cannot tell, the answer is "code". When this job fails,
-  # the jobs that need it are skipped and the run is red. The weekly run only audits: this job and all that
-  # need it are skipped then.
+  # tested when a push of texts follows it. Code that a pull request already passed with is not tested again
+  # after the merge. When it cannot tell, the answer is "code". When this job fails, the jobs that need it are
+  # skipped and the run is red. The weekly run only audits: this job and all that need it are skipped then.
   changes:
     name: What changed (code or only texts)
     if: github.event_name != 'schedule'
