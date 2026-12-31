@@ -66,7 +66,7 @@ type FullRun = {
   fullRunProblems(text: string): string[]
 }
 type Answer = { code: boolean; reason: string; base?: string }
-type PullRequestRun = { databaseId: number; headSha: string }
+type PullRequestRun = { databaseId: number; headSha: string; number: number }
 type Changes = {
   BUILT_IN: string[]
   isText(path: string): boolean
@@ -81,7 +81,7 @@ type Changes = {
     proven?: () => PullRequestRun | undefined
     maxChecks?: number
   }): Answer
-  provenByPullRequest(input: { git: (...args: string[]) => string; runs: () => PullRequestRun[]; jobsOf: (run: number) => string }): PullRequestRun | undefined
+  provenByPullRequest(input: { git: (...args: string[]) => string; runs: () => PullRequestRun[]; jobsOf: (run: number) => string; runNumber: number }): PullRequestRun | undefined
 }
 const fullRun = async () => (await import(script('ci-full-run.mjs'))) as FullRun
 const changes = async () => (await import(script('ci-changes.mjs'))) as Changes
@@ -1003,7 +1003,7 @@ describe('what a CI run tests: code, or only texts', () => {
         git('merge', '-q', '--squash', 'pr')
         git('commit', '-q', '-m', 'Squashed')
       }
-      const ask = async (jobs = FULL, sha = pr) => (await changes()).provenByPullRequest({ git, runs: () => [{ databaseId: 7, headSha: sha }], jobsOf: () => jobs })
+      const ask = async (jobs = FULL, sha = pr, number = 1) => (await changes()).provenByPullRequest({ git, runs: () => [{ databaseId: 7, headSha: sha, number }], jobsOf: () => jobs, runNumber: 2 })
       return { cwd, git, commit, pr, merge, squash, ask }
     }
 
@@ -1047,6 +1047,15 @@ describe('what a CI run tests: code, or only texts', () => {
       expect(await ask(FULL, '--upload-pack=x')).toBeUndefined()
     })
 
+    it('takes no run that is newer than this one, which was tested with a later main', async () => {
+      const { merge, pr, ask } = repository()
+      merge()
+      expect(await ask(FULL, pr, 1)).toMatchObject({ headSha: pr })
+      expect(await ask(FULL, pr, 3)).toBeUndefined()
+      // A number that is not known is no proof.
+      expect(await ask(FULL, pr, Number.NaN)).toBeUndefined()
+    })
+
     it('fetches the commit of a squashed pull request, which is not in the clone', async () => {
       const { cwd, squash, pr } = repository()
       squash()
@@ -1055,7 +1064,7 @@ describe('what a CI run tests: code, or only texts', () => {
       const git = gitIn(clone)
       expect(() => git('cat-file', '-e', pr)).toThrow()
       const { provenByPullRequest } = await changes()
-      expect(provenByPullRequest({ git, runs: () => [{ databaseId: 7, headSha: pr }], jobsOf: () => FULL })).toMatchObject({ headSha: pr })
+      expect(provenByPullRequest({ git, runs: () => [{ databaseId: 7, headSha: pr, number: 1 }], jobsOf: () => FULL, runNumber: 2 })).toMatchObject({ headSha: pr })
     })
 
     it('is asked only when code changed, and never for a run by hand', async () => {
@@ -1067,7 +1076,7 @@ describe('what a CI run tests: code, or only texts', () => {
         distance: () => 1,
         jobsOf: () => FULL,
         changed: () => ['Cargo.lock'],
-        proven: () => (asked++, { databaseId: 7, headSha: sha('b') }),
+        proven: () => (asked++, { databaseId: 7, headSha: sha('b'), number: 1 }),
       }
       expect(decide({ ...input, event: 'workflow_dispatch' }).code).toBe(true)
       expect(decide({ ...input, changed: () => ['README.md'] }).code).toBe(false)

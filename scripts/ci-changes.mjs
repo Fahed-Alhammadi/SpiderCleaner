@@ -79,6 +79,8 @@ export function classify(paths) {
  *    pull request merged into the main of that moment, so such code may have been in the test and be gone
  *    now. Every commit is looked at: a change that was taken back counts.
  * 3. Every job of that run ran and passed, none skipped.
+ * 4. That run is older than this one. A later one was tested merged into a later main, which may hold code
+ *    that HEAD lacks. It matters when an old run is started again: a run keeps its number then.
  * A commit that cannot be had (its branch was deleted and GitHub does not hand it out) proves nothing.
  *
  * "Before it was merged" is read from the history: the newest commit on the line of main that changed code
@@ -86,19 +88,21 @@ export function classify(paths) {
  * "Rebase" with several commits of code is therefore not recognised, and its code is tested again.
  * @param {object} input
  * @param {(...args: string[]) => string} input.git runs git in the repository and returns what it printed
- * @param {() => { databaseId: number, headSha: string }[]} input.runs the last runs of CI for a pull request
- *   that ended as a success, newest first
+ * @param {() => { databaseId: number, headSha: string, number: number }[]} input.runs the last runs of CI
+ *   for a pull request that ended as a success, newest first
  * @param {(run: number) => string} input.jobsOf the jobs of a run, as lines "conclusion<TAB>name"
+ * @param {number} input.runNumber the number of this run. GitHub counts the runs of a workflow upwards
  * @returns {{ databaseId: number, headSha: string } | undefined}
  */
-export function provenByPullRequest({ git, runs, jobsOf }) {
+export function provenByPullRequest({ git, runs, jobsOf, runNumber }) {
   const lines = (...args) => git(...args).split('\n').filter((line) => line !== '');
   const onlyTexts = (from, to) => git('diff', '--name-only', '-z', '--no-renames', from, to).split('\0').every((path) => path === '' || isText(path));
   const touchesCode = (commit) => !onlyTexts(`${commit}^1`, commit);
 
   const landed = lines('rev-list', '--first-parent', '--max-count=200', 'HEAD').find(touchesCode);
   if (landed === undefined) return undefined;
-  return runs().find(({ databaseId, headSha }) => {
+  return runs().find(({ databaseId, headSha, number }) => {
+    if (!(number < runNumber)) return false;
     if (!/^[0-9a-f]{40}$/.test(headSha)) return false;
     try {
       try {
@@ -216,8 +220,9 @@ function main() {
       proven: () =>
         provenByPullRequest({
           git: (...list) => run('git', list),
-          runs: () => JSON.parse(run('gh', ['run', 'list', '--repo', repository, '--workflow', 'ci.yml', '--event', 'pull_request', '--status', 'success', '--limit', '30', '--json', 'databaseId,headSha'])),
+          runs: () => JSON.parse(run('gh', ['run', 'list', '--repo', repository, '--workflow', 'ci.yml', '--event', 'pull_request', '--status', 'success', '--limit', '30', '--json', 'databaseId,headSha,number'])),
           jobsOf,
+          runNumber: Number(process.env.GITHUB_RUN_NUMBER),
         }),
     }),
   );

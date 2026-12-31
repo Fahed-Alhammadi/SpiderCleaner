@@ -3760,9 +3760,10 @@ of jobs the release gate asks for did not change.
 
 **Changed on 2027-01-01: a merge is not tested a second time.** Until then a merged pull request started every
 job again on `main`. `scripts/ci-changes.mjs` now also looks for a pull request that passed with exactly this
-code. Three things must hold: the commit of the pull request and the new commit differ in texts only, no commit
+code. Four things must hold: the commit of the pull request and the new commit differ in texts only, no commit
 that `main` gained beside it before the merge touched code (each commit is looked at, so a change that was taken
-back counts), and every job of that run ran and passed. Otherwise everything runs. The release gate did not
+back counts), every job of that run ran and passed, and that run is older than the one that asks (a later one
+was tested with a later `main`; it matters when an old run is started again). Otherwise everything runs. The release gate did not
 change: it wants a full run of the tagged commit itself.
 
 **A push of texts skips the builds.**
