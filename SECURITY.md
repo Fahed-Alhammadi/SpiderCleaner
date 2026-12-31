@@ -48,13 +48,13 @@ Please give us a reasonable chance to release a fix before disclosing the proble
 
 ## Known advisories
 
-Fixed in the source code, and not in a release yet:
+None in the latest release. Fixed in 0.2.3 (31 December 2026):
 
 - **RUSTSEC-2026-0724, RUSTSEC-2026-0740 (`zbus`) and RUSTSEC-2026-0741 (`zvariant`), Linux only.** A program of the
   same user can send a message that cuts SpiderCleaner off from the desktop's message bus, makes it use a lot
   of memory, or makes it stop. Opening links and the check for a second copy of the app can then stop working
-  until the app is started again. Versions up to 0.2.2 are affected. The next release has `zbus` 5.19.2 and
-  `zvariant` 5.15.2, which fix all three.
+  until the app is started again. Versions up to 0.2.2 are affected: update to the latest release. 0.2.3 has
+  `zbus` 5.19.2 and `zvariant` 5.15.2, which fix all three.
 
 ## Scope
 

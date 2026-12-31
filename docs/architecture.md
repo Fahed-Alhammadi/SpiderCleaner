@@ -12,7 +12,8 @@
 > word. 13.27 (icons) and 13.28 (sizes) are what version 0.2.0 added, 13.29 (sort, install date) and
 > the restart on macOS what 0.2.1 added. 0.2.2 corrected the icon reader on macOS: the icon of a bundle with
 > its own `.icns` comes as a TIFF with 16-bit floats (macOS 27), which `adapter-macos/src/icon.rs` now reads
-> next to 8 bits. The real test makes a dummy with its own icon for it (`support::give_icon`).
+> next to 8 bits. The real test makes a dummy with its own icon for it (`support::give_icon`). 0.2.3 changed no
+> code of the app: it brings `zbus` 5.19.2 and `zvariant` 5.15.2 (Linux).
 
 The page is written for the people who work on the crates. Types and signatures in the code blocks are the contract
 between crates. Anything not shown is private to its crate. Where the code grew beyond the first design, the section
@@ -4200,7 +4201,6 @@ numbers in `src/mock/sample.ts`. The shapes are also in `contract/apps.json`, `c
 **Not tested yet.**
 
 - A "more than" size and a "not measured" folder in a real window: the dummies do not produce them.
-- The window run on Ubuntu 26.04 and Debian.
 - A large bundle on a real macOS, and the sizes in a real window there. The walk itself ran on the GitHub
   runner with the push of this change (`real_macos.rs`, run 51958858792: the dummy measured 460 bytes,
   complete, and reading it changed nothing).

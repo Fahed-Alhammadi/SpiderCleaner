@@ -151,7 +151,7 @@ not be read completely.
 - **Not tested yet.** A large application bundle on macOS, and the sizes in a real window on macOS. Whether
   macOS asks for access when only the names in `~/Library/Containers` are listed. A "more than" size and a "not measured" folder in a real window: the
   dummies do not produce them. How accurate the sizes are that installers record. 200 percent scaling in a
-  real web view. The window run on Ubuntu 26.04 and Debian.
+  real web view.
 
 ## Uninstalling
 
