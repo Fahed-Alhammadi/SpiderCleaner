@@ -85,6 +85,13 @@ it runs everything. "Run workflow" on the page of the CI workflow (or `gh workfl
 always runs everything. To try the rule on a list of paths:
 `printf 'README.md\nWebsite/index.html\n' | node scripts/ci-changes.mjs --paths`.
 
+**When one system fails, only that system runs again.** macOS, Windows and Linux are jobs of their own, none
+waits for another, and a failure in one does not stop the others. When GitHub had no free runner or the network
+failed, start only the failed jobs again: `gh run rerun <run id> --failed` ("Re-run failed jobs"). Never use
+"Re-run all jobs", and never push again only to get a new run. What passed stays passed, and the release workflow
+accepts such a run once every job in it is green. Do this for the newest run of a branch only: starting an older
+one again cancels the newest. When the code is at fault, fix it: the push with the fix starts what it needs.
+
 ```bash
 cd desktop
 npm ci
