@@ -40,10 +40,10 @@ serde_json.workspace = true
 # The adapter for the system the app is built for. Named only in src/system_mode.rs, which is
 # compiled into release builds only. The module `real` of each crate does not exist in a debug build.
 [target.'cfg(target_os = "macos")'.dependencies]
-spidercleaner-adapter-macos = { path = "../../crates/adapter-macos", version = "0.2.2" }
+spidercleaner-adapter-macos = { path = "../../crates/adapter-macos", version = "0.2.3" }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-spidercleaner-adapter-windows = { path = "../../crates/adapter-windows", version = "0.2.2" }
+spidercleaner-adapter-windows = { path = "../../crates/adapter-windows", version = "0.2.3" }
 
 # The native confirmations are opened by the app itself, without a plugin: what a dialog that
 # ended without a button means must not depend on a layer in between (src/consent.rs).
@@ -54,7 +54,7 @@ rfd = { version = "0.18.0", default-features = false, features = ["common-contro
 # Linux: a GTK dialog that names its default button. The version Tauri itself uses.
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.19.0"
-spidercleaner-adapter-linux = { path = "../../crates/adapter-linux", version = "0.2.2" }
+spidercleaner-adapter-linux = { path = "../../crates/adapter-linux", version = "0.2.3" }
 
 [dev-dependencies]
 # The mock runtime: commands are tested against the real configuration without opening a window.

@@ -82,7 +82,7 @@ export function sampleApps(): SampleApp[] {
     app('Maplewick Print Driver', 'Maplewick Systems', '6.2', 'pkg-receipt', 'machine', 'com.example.maplewick.printdriver', 'succeeds', [
       'needs-admin',
     ]),
-    app('SpiderCleaner', 'Fahed Alhammadi', '0.2.2', 'app-bundle', 'current-user', 'io.spidercleaner.desktop', 'succeeds', [
+    app('SpiderCleaner', 'Fahed Alhammadi', '0.2.3', 'app-bundle', 'current-user', 'io.spidercleaner.desktop', 'succeeds', [
       'self-or-runtime',
     ]),
   ]
@@ -255,7 +255,7 @@ function listedOn(platform: Platform): SampleApp[] {
         ]),
         1273.8,
       ),
-      sized(real('SpiderCleaner', null, '0.2.2', 'app-bundle', 'machine', 'io.spidercleaner.desktop', at('SpiderCleaner'), [{ denied: 'self-or-runtime' }]), 31.7),
+      sized(real('SpiderCleaner', null, '0.2.3', 'app-bundle', 'machine', 'io.spidercleaner.desktop', at('SpiderCleaner'), [{ denied: 'self-or-runtime' }]), 31.7),
     ]
   }
   if (platform === 'linux') {
@@ -293,7 +293,7 @@ function listedOn(platform: Platform): SampleApp[] {
     real('Havenreef Sync', 'Havenreef Works', '7.14.3', 'uninstall-entry', 'machine', 'HavenreefSync', at('Havenreef Sync'), ['no-uninstaller']),
     sized(real('Pixelgrove Paint', 'Pixelgrove Studio', '2026.3', 'msi', 'machine', '{0A1B2C3D-4E5F-4061-8273-8495A6B7C8D9}', at('Pixelgrove Paint'), ['duplicate']), 2914.3),
     sized(real('Ironbriar Shield', 'Ironbriar Security', '11.4', 'uninstall-entry', 'machine', 'IronbriarShield', at('Ironbriar Shield'), [{ denied: 'security-product' }]), 1273.8),
-    sized(real('SpiderCleaner', 'Fahed Alhammadi', '0.2.2', 'uninstall-entry', 'current-user', 'SpiderCleaner', '~\\AppData\\Local\\SpiderCleaner', [{ denied: 'self-or-runtime' }]), 31.7),
+    sized(real('SpiderCleaner', 'Fahed Alhammadi', '0.2.3', 'uninstall-entry', 'current-user', 'SpiderCleaner', '~\\AppData\\Local\\SpiderCleaner', [{ denied: 'self-or-runtime' }]), 31.7),
     // Two MSI products whose entries lie in the machine's list, as Windows Installer writes them for a product of
     // one user too. Windows Installer has the first for this user and the second for nobody this user may ask about.
     sized(real(
