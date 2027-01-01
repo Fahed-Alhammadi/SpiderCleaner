@@ -3765,7 +3765,10 @@ code. Four things must hold: the commit of the pull request and the new commit d
 that `main` gained beside it before the merge touched code (each commit is looked at, so a change that was taken
 back counts), every job of that run ran and passed, and that run is older than the one that asks (a later one
 was tested with a later `main`; it matters when an old run is started again). Otherwise everything runs. The release gate did not
-change: it wants a full run of the tagged commit itself.
+change then: it wanted a full run of the tagged commit itself. Since later that day it asks the same question for
+the tagged commit (`scripts/ci-changes.mjs --tested`): its own run on `main` must be green, and when that run
+skipped the builds, an earlier full run must have tested exactly this code. When a run of the commit failed, or
+when the script is not certain, the tag is refused until a run started by hand is green.
 
 **Changed on 2027-01-01: `main` asks for one check before a merge.** Without a required check, auto-merge merges
 at once, tested or not. `main` cannot ask for the jobs by name: a change of `Website/` starts no CI run, and a
@@ -3805,7 +3808,8 @@ a pass. The list asks for the macOS test job by its own name too, because the re
 it: three test jobs of other systems would not do. The job `changes` asks the same script when it looks
 for its base, so the two cannot drift apart. A full run from the day before, in which the real macOS tests
 were still a job of their own, counts as a full run as before.
-When the commit to be tagged changed only texts, a full run is started by hand first
+When the run of the tagged commit skipped jobs, an earlier full run of the same code counts since 2027-01-01 (above
+in this section); without one, a full run is started by hand first
 ([releasing.md](releasing.md), "Before every tag").
 
 **A run asks for one macOS runner, and it is Apple silicon.** Measured on 2026-12-25: this repository asked

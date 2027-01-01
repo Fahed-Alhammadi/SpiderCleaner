@@ -380,24 +380,23 @@ workflow or the Rust version does not touch the notices and needs none of this.
 
 ### 1. The sources
 
-- [ ] `main` is what you want to release, and CI is green for its newest commit **with every job**. The
-      release workflow checks this too and stops otherwise.
+- [ ] `main` is what you want to release, and CI is green for its newest commit. The release workflow checks
+      this too and stops otherwise.
 - [ ] **The release commit** (version, changelog, notices) reaches `main` through a pull request like every
       other change, merged as one commit. No script commits or pushes to `main`. The tag is set on the merged
       commit, after `git pull`.
-- [ ] **Start CI by hand on `main` after that merge.** The run of a merge that a pull request already tested, or
-      that changed only texts, skips the builds and the tests on real systems, and is green all the same.
-      The release workflow does not accept that run: it wants a run in which every job ran and passed, none
-      skipped (`scripts/ci-full-run.mjs`). A run started by hand always runs everything, and it counts like a
-      run for a push:
+- [ ] **The code was tested in full once.** Usually the pull request did that, and the run on `main` after the
+      merge skips the builds and the tests on real systems. The release workflow accepts this when it can prove
+      it: an earlier run in which every job ran and passed, none skipped (`scripts/ci-full-run.mjs`), with exactly
+      the same code (`scripts/ci-changes.mjs --tested`; only texts may differ). It refuses the tag when it is not
+      certain, for example when other code reached `main` beside the pull request and the run on `main` failed. The
+      summary of the job "What changed" in the run on `main` names the earlier run. When it names none and that
+      run skipped jobs, or to be sure, start a full run before the tag:
 
       ```bash
       gh workflow run ci.yml --ref main
       gh run watch "$(gh run list --workflow ci.yml --event workflow_dispatch --limit 1 --json databaseId --jq '.[0].databaseId')"
       ```
-
-      The summary of the job "What changed" in each CI run says which of the two it was. The commit of a
-      release usually changes the version and the changelog, which are code, so this step is seldom needed.
 - [ ] **The versions are equal:** `[workspace.package] version` in `Cargo.toml`, `version` in
       `desktop/package.json`, `desktop/package-lock.json` and the entry of `spidercleaner` in `Cargo.lock`.
       Check with:
@@ -549,7 +548,7 @@ The workflow, in order:
 
 | Job | What it does | Token and secrets |
 | --- | --- | --- |
-| `check` | Tag equals the version in the sources, changelog entry there, About links on, third-party notices there, this repository is the one the app asks for updates, commit on `main`, the tag has no published release yet, and CI ran in full for it and passed: a run for a push or a run started by hand, every job passed and none skipped (the weekly run, which only audits, and the run of a push that changed only texts do not count) | Read only |
+| `check` | Tag equals the version in the sources, changelog entry there, About links on, third-party notices there, this repository is the one the app asks for updates, commit on `main`, the tag has no published release yet, CI is green for it (a run for a push or started by hand, not the weekly one), and a full run passed, every job and none skipped: that run, or an earlier one of exactly the same code | Read only |
 | `build` | Windows installer on `windows-latest`. `.deb` and AppImage on `ubuntu-24.04`. Checks the `.deb`. | Read only, no secrets |
 | `macos` | Universal app on `macos-26`, not signed. npm, cargo and the Tauri CLI run here. | Read only, no secrets |
 | `macos-package` | Takes that app. Signs it (hardened runtime, no entitlement), notarizes and staples it, makes a plain dmg and signs, notarizes and staples that too. No checkout, no npm, no cargo: only tools of macOS run next to the certificate. | `desktop-release`: certificate and App Store Connect key |
@@ -613,7 +612,7 @@ wrong, release a new version.
 | What happened | What to do |
 | --- | --- |
 | `check` says the sources are not ready (versions, changelog, About links, notices, repository) | A tag is final (the ruleset lets nobody move or delete one). Fix the sources on `main` and release the next patch version: nothing of the failed one was published. Run `node scripts/release-version.mjs --tag vX.Y.Z --repository Fahed-Alhammadi/SpiderCleaner` before tagging, so this does not happen. |
-| `check` says CI did not pass | Wait for CI on `main`, then `gh run rerun <id> --failed`. If it says that no run had every job, the last push changed only texts or merged a pull request that had passed: `gh workflow run ci.yml --ref main`, wait for green, then `gh run rerun <id> --failed`. |
+| `check` says CI did not pass | Wait for CI on `main`, then `gh run rerun <id> --failed`. If it says that no full run tested this code: `gh workflow run ci.yml --ref main`, wait for green, then `gh run rerun <id> --failed`. |
 | The `.deb` check fails | Read its one line. Fix the sources and release the next patch version. |
 | A macOS job was cancelled after 15 minutes, with "The job was not acquired by Runner of type hosted" | GitHub had no free macOS runner. Nothing was published, and the tag stays. Run only the failed jobs again: `gh run rerun <id> --failed`. The packages of the jobs that passed are used again. Do it within 3 days: the packages of the build jobs are kept on the run for 3 days. Never use "Re-run all jobs" on the run of a release that is already published: the job `check` refuses it, and nothing must be signed a second time. |
 | Notarization or stapling fails | Apple's service is sometimes slow. `gh run rerun <id> --failed` runs the failed jobs again. |

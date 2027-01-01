@@ -3,7 +3,11 @@
 //   node scripts/ci-changes.mjs            in the job "changes" of .github/workflows/ci.yml
 //   node scripts/ci-changes.mjs --paths    reads paths from standard input, one per line, and prints the
 //                                          answer for that list (to try the rule by hand)
-// It writes one line to the file GITHUB_OUTPUT names:
+//   node scripts/ci-changes.mjs --tested N in the gate of .github/workflows/release.yml, for the tagged commit,
+//                                          whose first run of CI on main has the number N. Ends with 0 when an
+//                                          earlier full run tested exactly this code, and with 1 when not, or
+//                                          when that is not certain.
+// Without an option it writes one line to the file GITHUB_OUTPUT names:
 //   code=true|false      true: every job runs. false: the builds and the tests on real systems are skipped,
 //                        because only texts changed or because a pull request already passed with this code.
 // The website is not CI's business: a push that changes nothing but Website/ starts no CI run at all, and the
@@ -176,6 +180,8 @@ export function printable(text) {
 }
 
 function main() {
+  const args = process.argv.slice(2);
+  const tested = args[0] === '--tested';
   const out = ({ code, reason: raw }) => {
     // The reason may name changed files, and a file name may hold any character, a line break included.
     // Printed as it is, a line of it that starts with "::" would be read by the runner as a command, and
@@ -183,6 +189,10 @@ function main() {
     const reason = printable(raw);
     const lines = `code=${code}\n`;
     console.log(reason);
+    if (tested) {
+      process.exitCode = code ? 1 : 0;
+      return;
+    }
     process.stdout.write(lines);
     if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, lines);
     if (process.env.GITHUB_STEP_SUMMARY) {
@@ -190,13 +200,12 @@ function main() {
       appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${what} ${reason}.\n`);
     }
   };
-  const args = process.argv.slice(2);
   if (args.length === 1 && args[0] === '--paths') {
     out(classify(readFileSync(0, 'utf8').split('\n').filter((line) => line !== '')));
     return;
   }
-  if (args.length !== 0) {
-    console.error('usage: ci-changes.mjs [--paths]');
+  if (tested ? args.length !== 2 || !/^[1-9][0-9]*$/.test(args[1]) : args.length !== 0) {
+    console.error('usage: ci-changes.mjs [--paths | --tested RUN_NUMBER]');
     process.exit(2);
   }
   const run = (program, list) => execFileSync(program, list, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -204,7 +213,8 @@ function main() {
   const jobsOf = (id) => run('gh', ['api', '--paginate', `repos/${repository}/actions/runs/${id}/jobs?per_page=100`, '--jq', '.jobs[] | "\\(.conclusion)\\t\\(.name)"']);
   out(
     decide({
-      event: process.env.GITHUB_EVENT_NAME ?? '',
+      // The gate asks what the run of the tagged commit asked after its push. The event there is the tag.
+      event: tested ? 'push' : (process.env.GITHUB_EVENT_NAME ?? ''),
       runs: () => JSON.parse(run('gh', ['run', 'list', '--repo', repository, '--workflow', 'ci.yml', '--status', 'success', '--limit', '100', '--json', 'databaseId,headSha,event'])),
       distance: (sha) => {
         if (!/^[0-9a-f]{40}$/.test(sha)) return undefined;
@@ -222,7 +232,7 @@ function main() {
           git: (...list) => run('git', list),
           runs: () => JSON.parse(run('gh', ['run', 'list', '--repo', repository, '--workflow', 'ci.yml', '--event', 'pull_request', '--status', 'success', '--limit', '30', '--json', 'databaseId,headSha,number'])),
           jobsOf,
-          runNumber: Number(process.env.GITHUB_RUN_NUMBER),
+          runNumber: Number(tested ? args[1] : process.env.GITHUB_RUN_NUMBER),
         }),
     }),
   );

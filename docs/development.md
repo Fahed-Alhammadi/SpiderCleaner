@@ -68,8 +68,8 @@ cargo test --workspace
 
 All checks that CI runs for a push to `main` and for a pull request (`.github/workflows/ci.yml`), on
 Ubuntu, macOS and Windows, when code changed. A push to another branch starts no run: open a pull request,
-or start one by hand. A tag starts no CI run of its own: the release workflow asks for a full run of the
-commit the tag points to.
+or start one by hand. A tag starts no CI run of its own: the release workflow asks for a full run that
+tested the code the tag points to.
 
 **A push or pull request that changes only texts skips the builds.** The first job of a run (`scripts/ci-changes.mjs`)
 compares the commit with the nearest earlier commit that CI tested in full. When only `docs/`, `Website/`,

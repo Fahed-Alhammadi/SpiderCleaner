@@ -8,9 +8,10 @@ name: Release
 #   CHANGELOG.md must have a part for it (scripts/release-version.mjs). The workflow never rewrites a version.
 #   On a tag it also asks that the About links are on and the third-party notices are there, that this
 #   repository is the one the app asks for updates, that the commit is on main, and that the CI workflow
-#   ran in full for it and passed: a run for a push or a run started by hand, with every job passed and
-#   none skipped (scripts/ci-full-run.mjs). The weekly run, which only audits, does not count, and neither
-#   does the run of a push that changed only texts, which skips the builds and the real tests.
+#   passed for it: a run for a push or a run started by hand, not the weekly run, which only audits. Every job
+#   must have run and passed, none skipped (scripts/ci-full-run.mjs), either in that run or in an earlier one
+#   that tested exactly the same code: the run of the pull request, or of a commit from which only texts
+#   differ (scripts/ci-changes.mjs --tested). Without such a proof nothing is built.
 #   Before all of that it asks whether the tag already has a published release, and stops if so
 #   (scripts/release-state.mjs): a run that is started again after the release must build and sign nothing.
 # - build: the Tauri app for Windows x64 (NSIS, for the current user, not code signed) and Linux x64 (AppImage
@@ -78,9 +79,11 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
+      # The whole history: the commit that was tested in full may lie many commits back.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
@@ -118,9 +121,8 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Version $version" >> "$GITHUB_STEP_SUMMARY"
       # A release is cut from main, and only from a commit whose checks passed (ci.yml: tests on three
-      # systems and the adapters against real systems). Push the commit, wait for CI, then push the tag.
-      # When that push changed only texts, or merged a pull request that had passed, CI skipped the builds:
-      # start it by hand for main first.
+      # systems and the adapters against real systems). Merge the pull request, wait for CI on main, then push
+      # the tag. What the pull request tested with exactly this code is not tested again (owner, 2027-01-01).
       - name: The commit is on main and CI passed for it
         if: github.event_name == 'push'
         env:
@@ -137,17 +139,18 @@ jobs:
           # has the newest commit of main as its commit too, runs nothing but the audit, and still ends as
           # a success. A run for a pull request tested another commit.
           runs="$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --status success --limit 50 \
-            --json databaseId,event \
-            --jq '.[] | select(.event == "push" or .event == "workflow_dispatch") | .databaseId')"
+            --json databaseId,event,number \
+            --jq 'map(select(.event == "push" or .event == "workflow_dispatch")) | sort_by(.number) | .[] | "\(.databaseId) \(.number)"')"
           if [ -z "$runs" ]; then
             echo "::error::No successful run of ci.yml for $GITHUB_SHA. Wait for CI on main, then run this again. A push that changed only the website starts none: start it by hand (gh workflow run ci.yml --ref main)."
             exit 1
           fi
-          # And in one of them every job must have run and passed. A skipped job is not a pass: the run
-          # of a push that changed only texts skips the builds and the real tests, and is green.
+          # And every job must have run and passed, in one of them or in an earlier run of the same code. A
+          # skipped job is not a pass: the run after a merge that was tested before skips the builds and the
+          # real tests, and is green.
           # scripts/ci-full-run.mjs has the list of the jobs and how often each must have passed.
           full=""
-          for run in $runs; do
+          while read -r run _; do
             gh api --paginate "repos/$GH_REPO/actions/runs/$run/jobs?per_page=100" \
               --jq '.jobs[] | "\(.conclusion)\t\(.name)"' > "$RUNNER_TEMP/ci-jobs-$run.txt"
             echo "CI run $run:"
@@ -157,12 +160,19 @@ jobs:
               break
             fi
             echo "CI run $run is not a full run that passed."
-          done
-          if [ -z "$full" ]; then
-            echo "::error::No CI run of $GITHUB_SHA in which every job ran and passed. If the last push changed only texts, or merged a pull request that had passed, start CI by hand (gh workflow run ci.yml --ref main), wait for green, then run this again."
+          done <<< "$runs"
+          if [ -n "$full" ]; then
+            echo "CI run $full ran every job and all passed."
+            exit 0
+          fi
+          # An earlier run is no proof when one of this commit itself failed.
+          failed="$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --status failure --limit 1 --json databaseId --jq '.[].databaseId')"
+          # The first run of this commit on main: a run of a pull request counts only when it is older.
+          first="${runs%%$'\n'*}"
+          if [ -n "$failed" ] || ! node scripts/ci-changes.mjs --tested "${first#* }"; then
+            echo "::error::No CI run in which every job ran and passed with the code of $GITHUB_SHA. Start CI by hand (gh workflow run ci.yml --ref main), wait for green, then run this again."
             exit 1
           fi
-          echo "CI run $full ran every job and all passed."
 
   build:
     name: Build ${{ matrix.name }}
