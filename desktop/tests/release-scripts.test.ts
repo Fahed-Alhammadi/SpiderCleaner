@@ -1434,6 +1434,10 @@ describe('the workflows, as far as they can be read without a run', () => {
     // An advisory is an audit step that ended with an error, not a failed install or fetch.
     expect(audit).toContain("advisory: ${{ steps.cargo.outcome == 'failure' || steps.npm.outcome == 'failure' }}")
     expect(audit).toMatch(/- name: cargo audit\n {8}id: cargo\n/)
+    // --no-fetch leaves the crates.io index alone too: without a fetch before it, no withdrawn version is
+    // found and the audit still passes. The output is kept, and a check that did not work fails the job.
+    expect(audit).toMatch(/run: cargo fetch --locked\n[^]*\n {8}shell: bash\n {8}run: cargo audit --no-fetch --file Cargo\.lock 2>&1 \| tee "\$RUNNER_TEMP\/cargo-audit\.txt"\n[^]*if grep "couldn't" "\$RUNNER_TEMP\/cargo-audit\.txt"; then\n[^\n]*\n\s+exit 1\n/)
+    expect(audit).not.toContain('--no-yanked')
     expect(audit).toMatch(/- name: npm audit \(runtime dependencies\)\n {8}id: npm\n {8}if: always\(\)\n/)
     const issue = job(ci, 'audit-issue')
     expect(issue).toMatch(/\n {4}needs: audit\n {4}if: always\(\) && github\.event_name == 'schedule' && needs\.audit\.outputs\.advisory == 'true'\n/)

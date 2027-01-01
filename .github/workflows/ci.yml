@@ -567,8 +567,8 @@ jobs:
       contents: read
     outputs:
       # "true" only when an audit itself ended with an error, which is how both report an advisory. When
-      # the tool could not be installed or the advisory database could not be fetched, the job fails and
-      # this stays "false": cargo audit did not run then (its outcome is "skipped").
+      # the tool could not be installed, or the advisory database or the crates.io index could not be fetched,
+      # the job fails and this stays "false": cargo audit did not run then (its outcome is "skipped").
       advisory: ${{ steps.cargo.outcome == 'failure' || steps.npm.outcome == 'failure' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -580,10 +580,23 @@ jobs:
       # The advisory database is fetched first, so a fetch failure does not count as an advisory below.
       - name: Fetch the advisory database
         run: git clone --depth 1 https://github.com/rustsec/advisory-db.git ~/.cargo/advisory-db
-      # Fails on vulnerabilities only; "unmaintained" warnings are printed but do not fail.
+      # --no-fetch below also keeps cargo audit from fetching the crates.io index. Without the index it cannot
+      # tell whether a version was withdrawn ("yanked"), and it only prints an error for each crate.
+      - name: Fetch the crates.io index
+        run: cargo fetch --locked
+      # Fails on vulnerabilities only; "unmaintained" and "yanked" warnings are printed but do not fail.
+      # "shell: bash" sets pipefail: the step ends as cargo audit does, not as tee.
       - name: cargo audit
         id: cargo
-        run: cargo audit --no-fetch --file Cargo.lock
+        shell: bash
+        run: cargo audit --no-fetch --file Cargo.lock 2>&1 | tee "$RUNNER_TEMP/cargo-audit.txt"
+      # A step of its own, so that a check that did not work is not reported as an advisory.
+      - name: Withdrawn versions could be checked
+        run: |
+          if grep "couldn't" "$RUNNER_TEMP/cargo-audit.txt"; then
+            echo "::error::cargo audit could not check for withdrawn (yanked) versions"
+            exit 1
+          fi
       # Runtime dependencies only (what package.json lists under "dependencies": the packages bundled into the
       # web UI). Build tools do not ship in the app. Fails from "moderate" up.
       - name: npm audit (runtime dependencies)
