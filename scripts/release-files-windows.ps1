@@ -13,7 +13,8 @@ needs that machine's helper for its desktop.
   2. Installs the new version over it and opens it: the version in About is the new one, both settings are as
      they were chosen, the list of applications is read, and the details of one application open. A second start
      makes no second copy. The files the version before had made are still there.
-  3. Removes it with its own uninstaller and looks whether program, entry and shortcut are gone.
+  3. Removes it with its own uninstaller and looks whether program, entry, shortcut and the installer's own key
+     are gone.
 It uninstalls nothing but SpiderCleaner itself.
 #>
 param(
@@ -29,6 +30,8 @@ $id = 'io.spidercleaner.desktop'
 $dir = Join-Path $env:LOCALAPPDATA 'SpiderCleaner'
 $exe = Join-Path $dir 'spidercleaner.exe'
 $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\SpiderCleaner'
+# The installer's own key (folder and language). Up to 0.2.4 the uninstaller left it behind.
+$vendorKey = 'HKCU:\Software\Fahed Alhammadi\SpiderCleaner'
 $dataDirs = @((Join-Path $env:APPDATA $id), (Join-Path $env:LOCALAPPDATA $id))
 $settingsFile = Join-Path $env:APPDATA "$id\settings.json"
 $pictures = Join-Path $env:RUNNER_TEMP 'pictures'
@@ -136,6 +139,8 @@ Start-Process (Join-Path $dir 'uninstall.exe') -ArgumentList '/S' -Wait
 foreach ($i in 1..60) { if (-not (Test-Path $dir)) { break }; Start-Sleep 1 }
 $shortcut = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\SpiderCleaner.lnk'
 $left = @($dir, $key, $shortcut | Where-Object { Test-Path $_ })
+# This script also runs by hand on a published version, which may be one from before the correction.
+if ((Test-Path $vendorKey) -and [version]($Version -replace '-.*') -gt [version]'0.2.4') { $left += $vendorKey }
 if ($left) { Fail "the uninstaller left: $($left -join ', ')" }
-Ok 'its own uninstaller removed the program, the entry and the shortcut'
+Ok 'its own uninstaller removed the program, the entry, the shortcut and the key of the installer'
 "RELEASE FILES Windows: passed ($before, then $now over it)"

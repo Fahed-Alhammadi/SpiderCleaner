@@ -29,6 +29,8 @@ $lock = 'C:\work\_gui.lock'
 $id = 'io.spidercleaner.desktop'
 $dir = Join-Path $env:LOCALAPPDATA 'SpiderCleaner'
 $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\SpiderCleaner'
+# The installer's own key (folder and language). Its uninstaller removes it (src-tauri/windows/hooks.nsh).
+$vendorKey = 'HKCU:\Software\Fahed Alhammadi\SpiderCleaner'
 $dataDirs = @((Join-Path $env:APPDATA $id), (Join-Path $env:LOCALAPPDATA $id))
 $shortcuts = @(
   (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\SpiderCleaner.lnk'),
@@ -113,8 +115,9 @@ finally {
     $left = @()
     if (Test-Path $dir) { $left += $dir }
     if (Test-Path $key) { $left += $key }
+    if (Test-Path $vendorKey) { $left += $vendorKey }
     $left += $shortcuts | Where-Object { Test-Path $_ }
-    if ($left) { "FAILED: the uninstaller left: $($left -join ', ')" } else { Ok 'its own uninstaller removed the program folder, the entry under HKCU and the shortcuts' }
+    if ($left) { "FAILED: the uninstaller left: $($left -join ', ')" } else { Ok 'its own uninstaller removed the program folder, the entry under HKCU, the shortcuts and the key of the installer' }
     # 5. The data of the app is kept by a silent uninstall (the installer's box "Delete the application data"
     # is not ticked). The test VM must be left clean, so it goes now.
     foreach ($d in $dataDirs) {
@@ -123,8 +126,7 @@ finally {
         Remove-Item $d -Recurse -Force
       }
     }
-    if (Test-Path 'HKCU:\Software\SpiderCleaner') { "note: kept by the uninstaller: HKCU:\Software\SpiderCleaner"; Remove-Item 'HKCU:\Software\SpiderCleaner' -Recurse -Force }
-    $still = @($dir, $key) + $dataDirs + $shortcuts | Where-Object { Test-Path $_ }
+    $still = @($dir, $key, $vendorKey) + $dataDirs + $shortcuts | Where-Object { Test-Path $_ }
     if ($still) { "FAILED: still there: $($still -join ', ')" } else { Ok 'nothing of SpiderCleaner is left on this machine' }
   }
   finally { Remove-Item $lock -Force -ErrorAction SilentlyContinue }

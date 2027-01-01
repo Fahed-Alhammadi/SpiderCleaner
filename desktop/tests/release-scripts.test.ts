@@ -628,6 +628,30 @@ describe('the bundle and updater settings the release relies on', () => {
     expect(config.bundle.windows.webviewInstallMode.type).toBe('downloadBootstrapper')
   })
 
+  it('leaves no key of the installer behind on Windows, and touches nobody else\'s', () => {
+    // Tauri's uninstaller keeps HKCU\\Software\\<publisher>\\<product> unless "Delete the application data" is ticked.
+    const hooks = readFileSync(join(dir, config.bundle.windows.nsis.installerHooks), 'utf8')
+    const lines = hooks.split('\n').map((line) => line.trim()).filter((line) => line && !line.startsWith(';'))
+    expect(lines).toEqual([
+      '!macro NSIS_HOOK_POSTUNINSTALL',
+      // Not in an update: the next version reads its folder there.
+      '${If} $UpdateMode <> 1',
+      'DeleteRegValue HKCU "${MANUPRODUCTKEY}" ""',
+      'DeleteRegValue HKCU "${MANUPRODUCTKEY}" "Installer Language"',
+      // Never without /ifempty: other programs of the same publisher have their keys there.
+      'DeleteRegKey /ifempty HKCU "${MANUPRODUCTKEY}"',
+      'DeleteRegKey /ifempty HKCU "${MANUKEY}"',
+      '${EndIf}',
+      '!macroend',
+    ])
+    // The finished installer is asked too, before every release and in both trials on the test machine.
+    for (const script of ['release-files-windows.ps1', 'release-trial-windows.ps1', 'update-trial-windows.ps1']) {
+      const text = readFileSync(join(ROOT, 'scripts', script), 'utf8')
+      expect(text, script).toContain("$vendorKey = 'HKCU:\\Software\\Fahed Alhammadi\\SpiderCleaner'")
+      expect(text, script).toMatch(/\$left \+= \$vendorKey/)
+    }
+  })
+
   it('puts the polkit action of the Linux adapter into the .deb, and nothing else', () => {
     const files = config.bundle.linux.deb.files as Record<string, string>
     expect(Object.keys(files)).toEqual(['/usr/share/polkit-1/actions/io.spidercleaner.desktop.policy'])

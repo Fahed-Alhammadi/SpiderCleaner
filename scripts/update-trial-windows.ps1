@@ -42,7 +42,7 @@ $lock = 'C:\work\_gui.lock'
 $id = 'io.spidercleaner.desktop'
 $dir = Join-Path $env:LOCALAPPDATA 'SpiderCleaner'
 $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\SpiderCleaner'
-# The installer's own key (folder and language). The silent uninstaller leaves it behind.
+# The installer's own key (folder and language). Its uninstaller removes it (src-tauri/windows/hooks.nsh).
 $vendorKey = 'HKCU:\Software\Fahed Alhammadi\SpiderCleaner'
 $dataDirs = @((Join-Path $env:APPDATA $id), (Join-Path $env:LOCALAPPDATA $id))
 $shortcuts = @(
@@ -250,13 +250,12 @@ finally {
       foreach ($i in 1..60) { if (-not (Test-Path $dir)) { break }; Start-Sleep 1 }
     }
     foreach ($d in $dataDirs) { if (Test-Path $d) { Remove-Item -Recurse -Force $d } }
-    if ((Test-Path $vendorKey) -and -not (Test-Path $dir)) { Remove-Item -Recurse -Force $vendorKey; "note: removed $vendorKey, which the uninstaller left" }
     $left = @()
     if (Test-Path $vendorKey) { $left += $vendorKey }
     if (Test-Path $dir) { $left += $dir }
     if (Test-Path $key) { $left += $key }
     $left += $shortcuts | Where-Object { Test-Path $_ }
-    if ($left) { "note: still there after the uninstall: $($left -join ', ')" } else { 'ok: nothing of SpiderCleaner is left on this machine' }
+    if ($left) { "FAILED: still there after the uninstall: $($left -join ', ')" } else { 'ok: nothing of SpiderCleaner is left on this machine' }
   }
   finally {
     # Only the lock this run made. A lock with another text belongs to another session and stays.

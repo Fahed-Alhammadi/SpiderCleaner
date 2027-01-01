@@ -4,6 +4,12 @@ All notable changes to SpiderCleaner, newest first.
 
 ## Unreleased
 
+- **Windows: removing SpiderCleaner no longer leaves a registry key.** Its installer notes its folder and
+  language under `HKCU\Software\Fahed Alhammadi\SpiderCleaner`. The uninstaller removed that key only when
+  "Delete the application data" was ticked. It goes with every uninstall now. Every version up to 0.2.4 has the
+  fault. The key held no data of yours and did nothing. If an older version is already removed, the key can
+  be deleted by hand.
+
 ## 0.2.4 (2027-01-01)
 
 **Linux: a security fix in a library.**
