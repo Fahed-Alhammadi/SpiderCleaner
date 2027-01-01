@@ -63,6 +63,8 @@ change: a maintainer starts the job again.
   neighbour that must stay: the folder with the similar name, the shared folder, the link.
 - **Say how you tried it**, not only that the tests pass. Never try it on your own apps: use test data.
 - **A line in [CHANGELOG.md](CHANGELOG.md)** under "Unreleased" when users notice the change.
+- **The check `CI passed` is green.** It sums up everything that was tested for your change, and a pull request is
+  merged only with it.
 - **No secrets**, real paths, real app lists or names of real people in code, tests or pictures.
 - **New dependencies:** use the newest stable version, and say why the project needs it. After a change of a
   crate the app links or of a runtime npm package, write the third-party notices again and commit them, or CI
