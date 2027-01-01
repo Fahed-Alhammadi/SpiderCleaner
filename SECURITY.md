@@ -48,12 +48,12 @@ Please give us a reasonable chance to release a fix before disclosing the proble
 
 ## Known advisories
 
-In the latest release, 0.2.3:
+None in the latest release. Fixed in 0.2.4 (1 January 2027):
 
 - **RUSTSEC-2026-0752 (`zbus`), Linux only.** A program that offers a service on the message bus can stop answering
   when it adds or removes objects while it answers a call. SpiderCleaner offers one service, the check for a second
   copy of the app. It adds its one object at the start and none later, so we know of no way to cause this in
-  SpiderCleaner. The source code already has `zbus` 5.19.3, which fixes it. The next release will have it too.
+  SpiderCleaner. Versions up to 0.2.3 have the library with the fault. 0.2.4 has `zbus` 5.19.3, which fixes it.
 
 Fixed in 0.2.3 (31 December 2026):
 

@@ -13,7 +13,8 @@
 > the restart on macOS what 0.2.1 added. 0.2.2 corrected the icon reader on macOS: the icon of a bundle with
 > its own `.icns` comes as a TIFF with 16-bit floats (macOS 27), which `adapter-macos/src/icon.rs` now reads
 > next to 8 bits. The real test makes a dummy with its own icon for it (`support::give_icon`). 0.2.3 changed no
-> code of the app: it brings `zbus` 5.19.2 and `zvariant` 5.15.2 (Linux).
+> code of the app: it brings `zbus` 5.19.2 and `zvariant` 5.15.2 (Linux). Nor did 0.2.4: `zbus` 5.19.3 and
+> `field-offset` 0.3.8 (Linux).
 
 The page is written for the people who work on the crates. Types and signatures in the code blocks are the contract
 between crates. Anything not shown is private to its crate. Where the code grew beyond the first design, the section

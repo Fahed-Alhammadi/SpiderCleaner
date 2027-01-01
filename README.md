@@ -35,7 +35,7 @@ leftover with the reason, and moves what you choose into a recovery folder that 
 > one person. Icons and sizes (0.2.0), sorting and the install date (0.2.1) were tested in a real window on Linux and
 > Windows. On the author's Mac the released 0.2.1 showed sizes, sorting and the filter, but a letter in place
 > of each application's icon. Version 0.2.2 corrects that: the author saw the icons on that Mac after its update to 0.2.2. Version 0.2.3 is a
-> security fix in two libraries on Linux. [Features and limits](docs/features.md) says what was tested where.
+> security fix in two libraries on Linux, and 0.2.4 one in a library there. [Features and limits](docs/features.md) says what was tested where.
 
 ## Contents
 
@@ -189,7 +189,7 @@ its update check is switched off. [How it works](docs/how-it-works.md) follows o
 
 ## Screenshots
 
-All pictures show version 0.2.1 with sample data; 0.2.2 and 0.2.3 look the same. The applications in them are made up. The picture at the
+All pictures show version 0.2.1 with sample data; 0.2.2 to 0.2.4 look the same. The applications in them are made up. The picture at the
 top is a drawing of the idea, not a picture of the app. The three pictures under Features are the app's own
 interface, drawn by a browser at double size so that they are sharp: they are not window screenshots
 ([how they are made](docs/development.md#the-pictures)). The window screenshots below come from a development
