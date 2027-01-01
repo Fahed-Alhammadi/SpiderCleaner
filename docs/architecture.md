@@ -3767,6 +3767,14 @@ back counts), every job of that run ran and passed, and that run is older than t
 was tested with a later `main`; it matters when an old run is started again). Otherwise everything runs. The release gate did not
 change: it wants a full run of the tagged commit itself.
 
+**Changed on 2027-01-01: `main` asks for one check before a merge.** Without a required check, auto-merge merges
+at once, tested or not. `main` cannot ask for the jobs by name: a change of `Website/` starts no CI run, and a
+required check that never reports blocks a merge for ever. So `ci-passed.yml` starts when CI or Website starts or
+ends for a pull request, and `scripts/ci-passed.mjs` writes one status, `CI passed`, on its commit. It is green when
+the newest run of every workflow that started has ended well. The workflow and the script come from `main`, and
+nothing of the pull request is run with its token, which can write statuses and nothing else. Both workflows start
+for pull requests against `main` only, so the status never stands for the website alone when code changed too.
+
 **A push of texts skips the builds.**
 
 - The first job, `changes` (`scripts/ci-changes.mjs`), answers one question: did code change. The jobs
