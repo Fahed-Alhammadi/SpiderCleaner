@@ -169,8 +169,8 @@ run on the Mac, in the project folder.
     -f 'security_and_analysis[secret_scanning_push_protection][status]=enabled'
   ```
 
-- [x] **Auto-merge stays off** (it is off in a new repository). `gh api repos/Fahed-Alhammadi/SpiderCleaner --jq .allow_auto_merge`
-      must print `false`.
+- [x] **Auto-merge stays off until `main` asks for `CI passed`** (part 6): without a required check it merges at
+      once. On since 2027-01-01: `gh api repos/Fahed-Alhammadi/SpiderCleaner --jq .allow_auto_merge` prints `true`.
 - [x] Wiki off, and the description, the website and the topics of the "About" box. The words are the
       owner's: take the first line of the README as the description.
 
@@ -235,14 +235,13 @@ jobs stop with "secret is not set". So make it first.
   ```
 
 - [x] **"Main asks for CI passed"** (2027-01-01): a pull request is merged only when its status `CI passed` is
-      green, and auto-merge waits for it. It is a ruleset of its own, because a bypass counts for a whole
-      ruleset: the owner (repository admin) may still push to `main` directly, and "Protect main" has no bypass.
+      green, and auto-merge waits for it. Nobody can go round it, the owner included (no bypass), so GitHub
+      refuses a push to `main`: every change goes through a pull request. Tried once: refused.
       Only GitHub Actions may give the status (integration 15368).
 
   ```bash
   gh api -X POST repos/Fahed-Alhammadi/SpiderCleaner/rulesets --input - <<'JSON'
   {"name": "Main asks for CI passed", "target": "branch", "enforcement": "active",
-   "bypass_actors": [{"actor_type": "RepositoryRole", "actor_id": 5, "bypass_mode": "always"}],
    "conditions": {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}},
    "rules": [{"type": "required_status_checks", "parameters": {
      "strict_required_status_checks_policy": false,
@@ -371,8 +370,8 @@ git switch main
 ```
 
 The push starts CI again for the pull request. Read the diff of the notices before the commit: a new license
-or a package with no license file shows there. Then merge by hand when CI is green. `desktop/node_modules` is
-not committed: remove it afterwards if it was not there before.
+or a package with no license file shows there. Then merge it, or switch on auto-merge,
+which waits for `CI passed`. `desktop/node_modules` is not committed: remove it afterwards if it was not there before.
 
 A pull request that only changes build tools (npm `devDependencies`, crates that only build or test), a
 workflow or the Rust version does not touch the notices and needs none of this.
@@ -383,8 +382,11 @@ workflow or the Rust version does not touch the notices and needs none of this.
 
 - [ ] `main` is what you want to release, and CI is green for its newest commit **with every job**. The
       release workflow checks this too and stops otherwise.
-- [ ] **If the last push changed only texts, or merged a pull request that had passed, start CI by hand
-      first.** Such a push skips the builds and the tests on real systems, and its run is green all the same.
+- [ ] **The release commit** (version, changelog, notices) reaches `main` through a pull request like every
+      other change, merged as one commit. No script commits or pushes to `main`. The tag is set on the merged
+      commit, after `git pull`.
+- [ ] **Start CI by hand on `main` after that merge.** The run of a merge that a pull request already tested, or
+      that changed only texts, skips the builds and the tests on real systems, and is green all the same.
       The release workflow does not accept that run: it wants a run in which every job ran and passed, none
       skipped (`scripts/ci-full-run.mjs`). A run started by hand always runs everything, and it counts like a
       run for a push:
