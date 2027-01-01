@@ -48,7 +48,14 @@ Please give us a reasonable chance to release a fix before disclosing the proble
 
 ## Known advisories
 
-None in the latest release. Fixed in 0.2.3 (31 December 2026):
+In the latest release, 0.2.3:
+
+- **RUSTSEC-2026-0752 (`zbus`), Linux only.** A program that offers a service on the message bus can stop answering
+  when it adds or removes objects while it answers a call. SpiderCleaner offers one service, the check for a second
+  copy of the app. It adds its one object at the start and none later, so we know of no way to cause this in
+  SpiderCleaner. The source code already has `zbus` 5.19.3, which fixes it. The next release will have it too.
+
+Fixed in 0.2.3 (31 December 2026):
 
 - **RUSTSEC-2026-0724, RUSTSEC-2026-0740 (`zbus`) and RUSTSEC-2026-0741 (`zvariant`), Linux only.** A program of the
   same user can send a message that cuts SpiderCleaner off from the desktop's message bus, makes it use a lot

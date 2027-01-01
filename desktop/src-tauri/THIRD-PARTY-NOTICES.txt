@@ -915,9 +915,9 @@ yoke 0.8.4  [Unicode-3.0]
     https://github.com/unicode-org/icu4x
 yoke-derive 0.8.4  [Unicode-3.0]
     https://github.com/unicode-org/icu4x
-zbus 5.19.2  [MIT]
+zbus 5.19.3  [MIT]
     https://github.com/z-galaxy/zbus/
-zbus_macros 5.19.2  [MIT]
+zbus_macros 5.19.3  [MIT]
     https://github.com/z-galaxy/zbus/
 zbus_names 4.3.5  [MIT]
     https://github.com/z-galaxy/zbus/
@@ -3499,7 +3499,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ====================================================================================================
-Carried by: zbus 5.19.2, zbus_macros 5.19.2, zbus_names 4.3.5, zvariant 5.15.2,
+Carried by: zbus 5.19.3, zbus_macros 5.19.3, zbus_names 4.3.5, zvariant 5.15.2,
     zvariant_derive 5.15.1
 ----------------------------------------------------------------------------------------------------
 
