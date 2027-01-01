@@ -11,7 +11,7 @@
 > an installed app can update to: "After publishing" says what must be watched. Version 0.2.1 (sort, install
 > date, one Dock icon after an update on macOS, 2026-12-27) is the third. Version 0.2.2 (the icons of
 > real applications on macOS, 2026-12-27) is the fourth. Version 0.2.3 (a security
-> fix in two libraries on Linux) is the fifth.
+> fix in two libraries on Linux) is the fifth. Version 0.2.4 (a security fix in a library on Linux) is the sixth.
 
 This page is the checklist for a release. Run it by hand before each tag. It is long on purpose: SpiderCleaner
 removes applications, and an update reaches every installed copy.

@@ -15,7 +15,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.2.3"
+version = "0.2.4"
 edition = "2024"
 rust-version = "1.100"
 authors = ["Fahed Alhammadi"]
@@ -23,15 +23,15 @@ license = "MIT"
 repository = "https://github.com/Fahed-Alhammadi/SpiderCleaner"
 
 [workspace.dependencies]
-spidercleaner-core = { path = "crates/core", version = "0.2.3" }
+spidercleaner-core = { path = "crates/core", version = "0.2.4" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 thiserror = "2.0.24"
-spidercleaner-fsops = { path = "crates/fsops", version = "0.2.3" }
-spidercleaner-recovery = { path = "crates/recovery", version = "0.2.3" }
-spidercleaner-storage = { path = "crates/storage", version = "0.2.3" }
-spidercleaner-platform = { path = "crates/platform", version = "0.2.3" }
-spidercleaner-engine = { path = "crates/engine", version = "0.2.3" }
+spidercleaner-fsops = { path = "crates/fsops", version = "0.2.4" }
+spidercleaner-recovery = { path = "crates/recovery", version = "0.2.4" }
+spidercleaner-storage = { path = "crates/storage", version = "0.2.4" }
+spidercleaner-platform = { path = "crates/platform", version = "0.2.4" }
+spidercleaner-engine = { path = "crates/engine", version = "0.2.4" }
 getrandom = "0.4.4"
 sha2 = "0.11.3"
 cap-std = "4.0.3"

@@ -22,7 +22,7 @@ thiserror.workspace = true
 # `unsafe` in this crate. `spidercleaner-winsys` is the one crate that calls Windows directly.
 # Versions looked up at crates.io on 2026-12-24.
 [target.'cfg(windows)'.dependencies]
-spidercleaner-winsys = { path = "../winsys", version = "0.2.3" }
+spidercleaner-winsys = { path = "../winsys", version = "0.2.4" }
 windows-registry = "0.101.0"
 
 [dev-dependencies]
@@ -30,7 +30,7 @@ windows-registry = "0.101.0"
 spidercleaner-engine.workspace = true
 spidercleaner-platform = { workspace = true, features = ["test-support"] }
 # For the test that a parsed command, written as a command line again, reads the same.
-spidercleaner-winsys = { path = "../winsys", version = "0.2.3" }
+spidercleaner-winsys = { path = "../winsys", version = "0.2.4" }
 tempfile.workspace = true
 
 [lints]

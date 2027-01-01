@@ -4,6 +4,20 @@ All notable changes to SpiderCleaner, newest first.
 
 ## Unreleased
 
+## 0.2.4 (2027-01-01)
+
+**Linux: a security fix in a library.**
+
+- **Linux: a known advisory in `zbus` is fixed** (RUSTSEC-2026-0752). A program that offers a service on the
+  desktop's message bus can stop answering when it adds or removes objects while it answers a call.
+  SpiderCleaner adds its one object at the start and none later, so we know of no way this could happen in
+  0.2.3. It has the corrected library now.
+- **Linux: a withdrawn library version is replaced** (`field-offset` 0.3.7, now 0.3.8). Its author withdrew it
+  for a rule that only matters while a program is built. Nothing changes in how the app runs.
+- **macOS and Windows:** nothing changed in the app. The version number is the same on all three systems.
+- **The security check of the sources** now also finds library versions that their author withdrew. It was
+  meant to do so before, but could not look them up.
+
 ## 0.2.3 (2026-12-31)
 
 **Linux: a security fix in two libraries.**
