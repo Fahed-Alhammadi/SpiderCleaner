@@ -234,6 +234,22 @@ jobs stop with "secret is not set". So make it first.
   JSON
   ```
 
+- [x] **"Main asks for CI passed"** (2027-01-01): a pull request is merged only when its status `CI passed` is
+      green, and auto-merge waits for it. It is a ruleset of its own, because a bypass counts for a whole
+      ruleset: the owner (repository admin) may still push to `main` directly, and "Protect main" has no bypass.
+      Only GitHub Actions may give the status (integration 15368).
+
+  ```bash
+  gh api -X POST repos/Fahed-Alhammadi/SpiderCleaner/rulesets --input - <<'JSON'
+  {"name": "Main asks for CI passed", "target": "branch", "enforcement": "active",
+   "bypass_actors": [{"actor_type": "RepositoryRole", "actor_id": 5, "bypass_mode": "always"}],
+   "conditions": {"ref_name": {"include": ["~DEFAULT_BRANCH"], "exclude": []}},
+   "rules": [{"type": "required_status_checks", "parameters": {
+     "strict_required_status_checks_policy": false,
+     "required_status_checks": [{"context": "CI passed", "integration_id": 15368}]}}]}
+  JSON
+  ```
+
 - [x] **"Release tags are final":** nobody can move or delete a `v*` tag, the owner included (no bypass).
 
   ```bash
@@ -256,7 +272,8 @@ repository is public, Pages builds from a workflow, the five security settings a
 wiki are off, the environment `desktop-release` lets only tags `v*` through and holds the six names, the
 repository itself holds no secret, and the two rulesets are active. That each secret holds the right value
 was shown by the first tagged run the same day: the import of the certificate, both notarizations and the
-signatures for the updater passed.
+signatures for the updater passed. Changed since: auto-merge may be used (2027-01-01), with the ruleset
+"Main asks for CI passed".
 
 ## The first runs on GitHub
 
