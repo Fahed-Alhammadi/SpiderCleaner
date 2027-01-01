@@ -570,6 +570,8 @@ jobs:
       # the tool could not be installed, or the advisory database or the crates.io index could not be fetched,
       # the job fails and this stays "false": cargo audit did not run then (its outcome is "skipped").
       advisory: ${{ steps.cargo.outcome == 'failure' || steps.npm.outcome == 'failure' }}
+      # "true" when a library version in Cargo.lock was withdrawn ("yanked") by its author. The run stays green.
+      withdrawn: ${{ steps.withdrawn.outputs.found }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -589,14 +591,23 @@ jobs:
       - name: cargo audit
         id: cargo
         shell: bash
-        run: cargo audit --no-fetch --file Cargo.lock 2>&1 | tee "$RUNNER_TEMP/cargo-audit.txt"
-      # A step of its own, so that a check that did not work is not reported as an advisory.
-      - name: Withdrawn versions could be checked
+        run: cargo audit --color never --no-fetch --file Cargo.lock 2>&1 | tee "$RUNNER_TEMP/cargo-audit.txt"
+      # A step of its own, so that a check that did not work is not reported as an advisory. Each withdrawn
+      # version becomes a warning on the page of the run. It is to be replaced at once, as its own change.
+      - name: Withdrawn versions
+        id: withdrawn
+        if: ${{ !cancelled() && steps.cargo.outcome != 'skipped' }}
         run: |
-          if grep "couldn't" "$RUNNER_TEMP/cargo-audit.txt"; then
+          report="$RUNNER_TEMP/cargo-audit.txt"
+          if grep "couldn't" "$report"; then
             echo "::error::cargo audit could not check for withdrawn (yanked) versions"
             exit 1
           fi
+          awk '/^Crate:/ { crate = $2 } /^Version:/ { version = $2 } /^Warning: +yanked$/ { print crate, version }' "$report" > "$report.yanked"
+          while read -r crate version; do
+            echo "::warning title=Withdrawn library version::$crate $version was withdrawn by its author. Move to the next version."
+          done < "$report.yanked"
+          if [ -s "$report.yanked" ]; then echo "found=true" >> "$GITHUB_OUTPUT"; fi
       # Runtime dependencies only (what package.json lists under "dependencies": the packages bundled into the
       # web UI). Build tools do not ship in the app. Fails from "moderate" up.
       - name: npm audit (runtime dependencies)
@@ -605,33 +616,43 @@ jobs:
         working-directory: desktop
         run: npm audit --omit=dev --audit-level=moderate
 
-  # The weekly run only, and only when an audit found an advisory (not when the tool or the advisory
-  # database could not be fetched). One open issue at a time: a later weekly failure with the issue still
-  # open adds nothing. This job checks nothing out and runs nothing but gh. Its token can write issues and
+  # The weekly run only, and only when an audit found an advisory or a withdrawn version (not when the tool or
+  # the advisory database could not be fetched). One open issue for each of the two at a time: a later weekly
+  # run with the issue still open adds nothing. This job checks nothing out and runs nothing but gh. Its token can write issues and
   # nothing else. In a run for a push or a pull request it is skipped, and the release gate does not ask
   # for it (scripts/ci-full-run.mjs).
   audit-issue:
-    name: Weekly audit issue (only for an advisory)
+    name: Weekly audit issue (only for a finding)
     needs: audit
-    if: always() && github.event_name == 'schedule' && needs.audit.outputs.advisory == 'true'
+    if: always() && github.event_name == 'schedule' && (needs.audit.outputs.advisory == 'true' || needs.audit.outputs.withdrawn == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       issues: write
     steps:
-      - name: Open an issue for the advisory
+      - name: Open an issue for what was found
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ADVISORY: ${{ needs.audit.outputs.advisory }}
+          WITHDRAWN: ${{ needs.audit.outputs.withdrawn }}
         run: |
-          title="Security audit: vulnerable dependency"
-          body="The weekly \`cargo audit\` / \`npm audit --omit=dev\` found an advisory: $RUN_URL"
-          open="$(gh issue list --state open --search "\"$title\" in:title" --json number --jq 'length')"
-          if [ "$open" != "0" ]; then echo "An audit issue is already open"; exit 0; fi
-          # With the label "security". gh refuses a label the repository does not have, before it opens
-          # anything. The advisory must be reported all the same, so the issue is then opened without it.
-          if ! gh issue create --title "$title" --body "$body" --label security; then
-            echo "::warning::The issue could not be opened with the label \"security\". Opening it without a label."
-            gh issue create --title "$title" --body "$body"
+          report() {
+            title="$1"
+            body="$2"
+            open="$(gh issue list --state open --search "\"$title\" in:title" --json number --jq 'length')"
+            if [ "$open" != "0" ]; then echo "This issue is already open: $title"; return 0; fi
+            # With the label "security". gh refuses a label the repository does not have, before it opens
+            # anything. The finding must be reported all the same, so the issue is then opened without it.
+            if ! gh issue create --title "$title" --body "$body" --label security; then
+              echo "::warning::The issue could not be opened with the label \"security\". Opening it without a label."
+              gh issue create --title "$title" --body "$body"
+            fi
+          }
+          if [ "$ADVISORY" = "true" ]; then
+            report "Security audit: vulnerable dependency" "The weekly \`cargo audit\` / \`npm audit --omit=dev\` found an advisory: $RUN_URL"
+          fi
+          if [ "$WITHDRAWN" = "true" ]; then
+            report "Library audit: withdrawn version" "The weekly \`cargo audit\` found a library version that its author withdrew. The warning on the run names it: $RUN_URL"
           fi

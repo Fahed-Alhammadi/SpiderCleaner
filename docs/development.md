@@ -154,8 +154,9 @@ A new test file needs nothing for this. A state that only shows while a call is 
 test itself, with `pending()` from `helpers.tsx`.
 
 CI also checks the dependencies for known security problems, with `cargo audit` and `npm audit --omit=dev`.
-`cargo audit` also names library versions that their author withdrew ("yanked"). That is a warning and does
-not fail the run.
+`cargo audit` also finds library versions that their author withdrew ("yanked"). Each is a warning on the page
+of the run, which stays green, and the weekly run opens an issue. Move to the next version at once, as a
+change of its own.
 An advisory that cannot be fixed yet is let pass only on the owner's word, in `.cargo/audit.toml`, with the
 reason and the condition for taking it out. `SECURITY.md` names each one.
 

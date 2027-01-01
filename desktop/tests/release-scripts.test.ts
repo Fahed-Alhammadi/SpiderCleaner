@@ -3,7 +3,7 @@
 // (the check the app's updater will do, done before a release is shown) and scripts/release-version.mjs
 // (tag, Cargo.toml and package.json must agree). Signatures are made here with a throwaway key.
 import { createHash, generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, sep } from 'node:path'
@@ -688,7 +688,7 @@ describe('the gate "CI passed for this commit" in the release workflow', () => {
     // the name is cut off: the prefix up to it is what the gate looks for.
     const jobs = [...ci.slice(ci.indexOf('\njobs:\n')).matchAll(/^ {2}([a-z-]+):\n(?: {4}name: ([^\n]+)\n)?/gm)].map((m) => (m[2] ?? m[1]!).split('${{')[0]!)
     // The one job a full run never has: it runs in the weekly run only, and is skipped in every other.
-    const WEEKLY = 'Weekly audit issue (only for an advisory)'
+    const WEEKLY = 'Weekly audit issue (only for a finding)'
     expect(/\n  audit-issue:\n([^]*?)$/.exec(ci)?.[1]).toContain("github.event_name == 'schedule'")
     // Its name must not start like a job the gate counts.
     for (const [, name] of wanted) expect(WEEKLY.startsWith(name), name).toBe(false)
@@ -1438,20 +1438,65 @@ describe('the workflows, as far as they can be read without a run', () => {
     expect(audit).toMatch(/- name: cargo audit\n {8}id: cargo\n/)
     // --no-fetch leaves the crates.io index alone too: without a fetch before it, no withdrawn version is
     // found and the audit still passes. The output is kept, and a check that did not work fails the job.
-    expect(audit).toMatch(/run: cargo fetch --locked\n[^]*\n {8}shell: bash\n {8}run: cargo audit --no-fetch --file Cargo\.lock 2>&1 \| tee "\$RUNNER_TEMP\/cargo-audit\.txt"\n[^]*if grep "couldn't" "\$RUNNER_TEMP\/cargo-audit\.txt"; then\n[^\n]*\n\s+exit 1\n/)
+    expect(audit).toMatch(/run: cargo fetch --locked\n[^]*\n {8}shell: bash\n {8}run: cargo audit --color never --no-fetch --file Cargo\.lock 2>&1 \| tee "\$RUNNER_TEMP\/cargo-audit\.txt"\n/)
     expect(audit).not.toContain('--no-yanked')
     expect(audit).toMatch(/- name: npm audit \(runtime dependencies\)\n {8}id: npm\n {8}if: always\(\)\n/)
     const issue = job(ci, 'audit-issue')
-    expect(issue).toMatch(/\n {4}needs: audit\n {4}if: always\(\) && github\.event_name == 'schedule' && needs\.audit\.outputs\.advisory == 'true'\n/)
+    expect(issue).toMatch(/\n {4}needs: audit\n {4}if: always\(\) && github\.event_name == 'schedule' && \(needs\.audit\.outputs\.advisory == 'true' \|\| needs\.audit\.outputs\.withdrawn == 'true'\)\n/)
     expect(issue).toMatch(/\n {4}permissions:\n {6}issues: write\n {4}steps:\n/)
     // It runs gh and nothing else: no checkout, no action, no code of the repository.
     expect(issue).not.toContain('uses: ')
     expect(issue.match(/\n {8}run: /g)).toHaveLength(1)
-    // One issue at a time, with the label, and without it when the repository has no such label.
-    expect(issue).toContain('if [ "$open" != "0" ]; then echo "An audit issue is already open"; exit 0; fi')
+    // One issue of a kind at a time, with the label, and without it when the repository has no such label.
+    expect(issue).toContain('if [ "$open" != "0" ]; then echo "This issue is already open: $title"; return 0; fi')
     expect(issue).toMatch(/if ! gh issue create --title "\$title" --body "\$body" --label security; then\n[^\n]*::warning::[^\n]*\n\s+gh issue create --title "\$title" --body "\$body"\n\s+fi\n/)
     // No other job of the workflow has a token that can write.
     expect(ci.match(/: write\n/g)).toHaveLength(1)
+  })
+
+  // The scripts of the two steps, run for real. They are written for the Linux runner.
+  describe.skipIf(process.platform === 'win32')('names a withdrawn library version', () => {
+    const script = (name: string, step: string) => {
+      const text = new RegExp(`- name: ${step}\\n[^]*?\\n {8}run: \\|\\n((?: {10}[^\\n]*\\n|\\n)+)`).exec(`${job(ci, name)}\n`)![1]!
+      return text.replace(/^ {10}/gm, '')
+    }
+    const run = (text: string, env: Record<string, string>) => {
+      const dir = mkdtempSync(join(tmpdir(), 'spidercleaner-audit-'))
+      try {
+        writeFileSync(join(dir, 'out'), '')
+        if (env.REPORT !== undefined) writeFileSync(join(dir, 'cargo-audit.txt'), env.REPORT)
+        // A stand-in for gh: it writes down what it was asked, and says how many issues are open.
+        writeFileSync(join(dir, 'gh'), '#!/bin/sh\nif [ "$2" = list ]; then echo "$OPEN"; else echo "gh $*" >> "$GITHUB_OUTPUT"; fi\n', { mode: 0o755 })
+        const result = spawnSync('bash', ['-e', '-c', text], { encoding: 'utf8', env: { PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: dir, GITHUB_OUTPUT: join(dir, 'out'), RUN_URL: 'https://example.com/run', ...env } })
+        return { code: result.status, said: result.stdout, out: readFileSync(join(dir, 'out'), 'utf8') }
+      } finally { rmSync(dir, { recursive: true, force: true }) }
+    }
+    const entry = (crate: string, version: string, kind: string) => `Crate:     ${crate}\nVersion:   ${version}\nWarning:   ${kind}\n\n`
+
+    it('as a warning on the run, which stays green', () => {
+      const look = (REPORT: string) => run(script('audit', 'Withdrawn versions'), { REPORT })
+      const found = look(entry('example-a', '1.2.3', 'unmaintained') + entry('example-b', '0.3.7', 'yanked') + entry('example-c', '4.0.0', 'yanked'))
+      expect(found.code).toBe(0)
+      expect(found.said.match(/^::warning [^\n]*$/gm)).toEqual([
+        '::warning title=Withdrawn library version::example-b 0.3.7 was withdrawn by its author. Move to the next version.',
+        '::warning title=Withdrawn library version::example-c 4.0.0 was withdrawn by its author. Move to the next version.',
+      ])
+      expect(found.out).toBe('found=true\n')
+      expect(look(entry('example-a', '1.2.3', 'unmaintained'))).toEqual({ code: 0, said: '', out: '' })
+      // A check that could not be made is red, and no finding.
+      const blind = look("error: couldn't check if the package is yanked: not found\n")
+      expect([blind.code, blind.out]).toEqual([1, ''])
+      // Colour codes would hide the words from the script.
+      expect(job(ci, 'audit')).toContain('withdrawn: ${{ steps.withdrawn.outputs.found }}')
+    })
+
+    it('in an issue of its own, once, in the weekly run', () => {
+      const open = (ADVISORY: string, WITHDRAWN: string, OPEN = '0') => run(script('audit-issue', 'Open an issue for what was found'), { ADVISORY, WITHDRAWN, OPEN }).out
+      expect(open('false', 'true')).toMatch(/^gh issue create --title Library audit: withdrawn version --body [^\n]*https:\/\/example\.com\/run --label security\n$/)
+      expect(open('true', '')).toMatch(/^gh issue create --title Security audit: vulnerable dependency [^\n]*\n$/)
+      expect(open('true', 'true').match(/issue create/g)).toHaveLength(2)
+      expect(open('true', 'true', '1')).toBe('')
+    })
   })
 
   it('sets Node up from one file, the same version in every job of every workflow', () => {
