@@ -9,9 +9,10 @@ name: CI
 # - changes: finds out whether code changed since the last commit that CI tested in full
 #   (scripts/ci-changes.mjs). When only texts or pictures changed, or a pull request already passed with
 #   exactly this code and was merged, the builds and the tests on real systems are skipped: test, real-linux,
-#   real-linux-app, real-windows and window-layout. These jobs always run then: changes, texts, lint, audit. Such a run is green, and it is not a full run: the release workflow
-#   does not accept it (scripts/ci-full-run.mjs). "Run workflow" (manual) always runs everything, for any
-#   commit.
+#   real-linux-app, real-windows and window-layout. These jobs always run then: changes, texts, lint, audit.
+#   Such a run is green, and it is not a full run: the release workflow does not accept it
+#   (scripts/ci-full-run.mjs). "Run workflow" (manual) always runs everything, for any commit.
+# What a pull request needs before a merge is the status "CI passed", which ci-passed.yml writes.
 # - test (Ubuntu, macOS on Apple silicon, Windows): the interface (type check and build; its unit tests on
 #   macOS and Windows, those of Ubuntu are the job texts), then rustfmt (Ubuntu only), clippy and cargo test
 #   for the whole workspace (crates/ and desktop/src-tauri), and the crates that have code only a release
@@ -37,8 +38,9 @@ name: CI
 #   so they also run when only a text changed and the test job is skipped.
 # - lint: actionlint over the workflow files, shellcheck over the scripts the real tests use.
 # - audit: cargo audit and npm audit (runtime dependencies) on every run and weekly, with the read-only token.
-# - audit-issue: only in the weekly run, and only when an audit found an advisory. It opens one issue. It is
-#   the one job of this workflow with a token that can write (issues only).
+# - audit-issue: only in the weekly run, and only when an audit found an advisory or a withdrawn version. It
+#   opens one issue for each of the two. It is the one job of this workflow with a token that can write
+#   (issues only).
 # Node: the version in .node-version, for every job that sets Node up. The jobs changes, lint and audit use
 # the Node of the runner image, and window-layout the Node of the Playwright image.
 on:
