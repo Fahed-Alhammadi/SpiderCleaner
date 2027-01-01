@@ -2,16 +2,17 @@ name: CI
 
 # Runs on every push to main and on every pull request. A push to another branch starts no run of its own:
 # the pull request of that branch does, so a branch with a pull request (every branch of Dependabot) is
-# tested once and not twice. A tag starts no run: the release workflow asks for a full run of the tagged
-# commit.
+# tested once and not twice. A tag starts no run: the release workflow asks for a full run of the code
+# of the tagged commit.
 # This is the workflow of the app, the one product. The website has its own (pages.yml), and a change of
 # Website/ alone starts nothing here. No test runs in two workflows or in two jobs.
 # - changes: finds out whether code changed since the last commit that CI tested in full
 #   (scripts/ci-changes.mjs). When only texts or pictures changed, or a pull request already passed with
 #   exactly this code and was merged, the builds and the tests on real systems are skipped: test, real-linux,
 #   real-linux-app, real-windows and window-layout. These jobs always run then: changes, texts, lint, audit.
-#   Such a run is green, and it is not a full run: the release workflow does not accept it
-#   (scripts/ci-full-run.mjs). "Run workflow" (manual) always runs everything, for any commit.
+#   Such a run is green, and it is not a full run (scripts/ci-full-run.mjs): the release workflow
+#   then looks for the earlier full run that tested the same code. "Run workflow" (manual) always runs
+#   everything, for any commit.
 # What a pull request needs before a merge is the status "CI passed", which ci-passed.yml writes.
 # - test (Ubuntu, macOS on Apple silicon, Windows): the interface (type check and build; its unit tests on
 #   macOS and Windows, those of Ubuntu are the job texts), then rustfmt (Ubuntu only), clippy and cargo test

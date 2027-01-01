@@ -10,7 +10,8 @@
 // A skipped job is not a pass. A push that changes only texts or pictures skips the builds
 // and the tests on real systems (scripts/ci-changes.mjs), and its run still ends green. Such a run is not
 // a full run. Two places ask this question:
-// - the release workflow, before it builds a tag (.github/workflows/release.yml, job "check");
+// - the release workflow, before it builds a tag (.github/workflows/release.yml, job "check"). When the run of
+//   the tagged commit is not a full one, it asks scripts/ci-changes.mjs for an earlier full run of the same code;
 // - the CI workflow itself, when it looks for the last commit that was fully tested (job "changes").
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

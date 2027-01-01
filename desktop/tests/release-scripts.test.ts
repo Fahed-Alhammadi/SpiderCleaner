@@ -698,7 +698,10 @@ describe('the gate "CI passed for this commit" in the release workflow', () => {
     // Each such run is handed to the script, and only a run it accepts lets the release go on.
     const gate = /- name: The commit is on main and CI passed for it\n([^]*?)\n\n {2}build:\n/.exec(release)?.[1] ?? ''
     expect(gate).toMatch(/if node scripts\/ci-full-run\.mjs "\$RUNNER_TEMP\/ci-jobs-\$run\.txt"; then\n\s+full="\$run"\n/)
-    expect(gate).toMatch(/if \[ -z "\$full" \]; then\n[^\n]*::error::[^\n]*\n\s+exit 1\n/)
+    expect(gate).toMatch(/if \[ -n "\$full" \]; then\n[^\n]*\n\s+exit 0\n/)
+    // Otherwise only an earlier full run of the same code does. The script needs the whole history for that.
+    expect(gate).toMatch(/if \[ -n "\$failed" \] \|\| ! node scripts\/ci-changes\.mjs --tested "\$\{first#\* \}"; then\n[^\n]*::error::[^\n]*\n\s+exit 1\n\s+fi$/)
+    expect(/\n {2}check:\n([^]*?)\n {2}build:\n/.exec(release)?.[1]).toContain('          fetch-depth: 0\n')
     // The list of the jobs has one home, the script. The workflow keeps no copy of it.
     expect(gate).not.toContain("<<'JOBS'")
     // The same lines the script reads.
@@ -776,6 +779,42 @@ describe('the gate "CI passed for this commit" in the release workflow', () => {
     // A job that is still running has no result yet, and no jobs at all is no run.
     expect(fullRunProblems(lines(FULL, (job) => (job === 'audit' ? 'null' : 'success')))).not.toEqual([])
     expect(fullRunProblems('').length).toBeGreaterThan(0)
+  })
+
+  // The step of the workflow itself, with a stand-in for gh and for the question about the code. Linux only there.
+  it.skipIf(process.platform === 'win32')('lets a tag through with a full run of its code, and refuses it without one', () => {
+    const step = /- name: The commit is on main and CI passed for it\n[^]*?\n {8}run: \|\n([^]*?)\n\n {2}build:\n/.exec(release)?.[1] ?? ''
+    const gate = step.replace(/^ {10}/gm, '')
+    const dir = mkdtempSync(join(tmpdir(), 'release-gate-'))
+    const ask = (input: { compare?: string; runs: string; failed?: string; jobs: string; tested: number }) => {
+      const say = (name: string, text: string) => writeFileSync(join(dir, name), text)
+      say('compare', input.compare ?? 'identical\n')
+      say('runs', input.runs)
+      say('failed', input.failed ?? '')
+      say('jobs', input.jobs)
+      say('asked', '')
+      writeFileSync(
+        join(dir, 'gh'),
+        `#!/bin/sh\ncd '${dir}'\ncase "$*" in\n"api repos/o/r/compare/main...abc "*) cat compare ;;\n"run list --workflow ci.yml --commit abc --status success "*) cat runs ;;\n"run list --workflow ci.yml --commit abc --status failure "*) cat failed ;;\n"api --paginate repos/o/r/actions/runs/"*) cat jobs ;;\n*) exit 9 ;;\nesac\n`,
+        { mode: 0o755 },
+      )
+      writeFileSync(join(dir, 'node'), `#!/bin/sh\ncase "$1" in *ci-changes.mjs) echo "$2 $3" >> '${dir}/asked'; exit ${input.tested} ;; esac\nexec '${process.execPath}' "$@"\n`, { mode: 0o755 })
+      const { status } = spawnSync('bash', ['-e', '-c', gate], { cwd: ROOT, encoding: 'utf8', env: { PATH: `${dir}:${process.env.PATH ?? ''}`, GH_REPO: 'o/r', DEFAULT_BRANCH: 'main', GITHUB_SHA: 'abc', RUNNER_TEMP: dir } })
+      return [status, readFileSync(join(dir, 'asked'), 'utf8')]
+    }
+    try {
+      // Its own full run: nothing more is asked.
+      expect(ask({ runs: '11 40\n', jobs: lines(FULL), tested: 1 })).toEqual([0, ''])
+      // A run that skipped the builds: the earlier proof decides, asked with the number of the first run.
+      expect(ask({ runs: '11 40\n12 44\n', jobs: textsOnly, tested: 0 })).toEqual([0, '--tested 40\n'])
+      expect(ask({ runs: '11 40\n', jobs: textsOnly, tested: 1 })).toEqual([1, '--tested 40\n'])
+      // A run of this commit failed, no run passed, or the commit is not on main.
+      expect(ask({ runs: '11 40\n', failed: '12\n', jobs: textsOnly, tested: 0 })).toEqual([1, ''])
+      expect(ask({ runs: '', jobs: lines(FULL), tested: 0 })).toEqual([1, ''])
+      expect(ask({ compare: 'ahead\n', runs: '11 40\n', jobs: lines(FULL), tested: 0 })).toEqual([1, ''])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it('ends with an error for a run of texts only, when the workflow asks', () => {
@@ -1123,6 +1162,16 @@ describe('what a CI run tests: code, or only texts', () => {
     expect(ask(['README.md', 'Website/index.html'])).toMatch(/\ncode=false\n$/)
     expect(ask(['docs/a.md', 'crates/core/src/lib.rs'])).toMatch(/\ncode=true\n$/)
     expect(ask([])).toMatch(/\ncode=true\n$/)
+  })
+
+  it('refuses a tag when it cannot ask, and takes only a number', () => {
+    const ask = (...args: string[]) => spawnSync(process.execPath, [join(ROOT, 'scripts', 'ci-changes.mjs'), ...args], { cwd: ROOT, encoding: 'utf8', env: { PATH: '' } })
+    // No gh and no git here. The answer is the exit code, and there is no line "code=".
+    const answer = ask('--tested', '40')
+    expect(answer.status).toBe(1)
+    expect(answer.stdout).toContain('Could not find out what changed')
+    expect(answer.stdout).not.toContain('code=')
+    for (const wrong of [['--tested'], ['--tested', ''], ['--tested', '0'], ['--tested', 'x'], ['--tested', '4', '5']]) expect(ask(...wrong).status, wrong.join(' ')).toBe(2)
   })
 
   it('prints no file name the runner could read as a command', async () => {
