@@ -1225,7 +1225,7 @@ describe('the workflows, as far as they can be read without a run', () => {
   const jobNames = (text: string) => [...text.slice(text.indexOf('\njobs:\n')).matchAll(/^ {2}([a-z-]+):\n/gm)].map((m) => m[1]!)
 
   it('gives every job a time limit that fits what was measured', () => {
-    for (const [file, text] of [['ci.yml', ci], ['release.yml', release], ['release-files.yml', files], ['pages.yml', workflow('pages.yml')], ['codeql.yml', workflow('codeql.yml')]] as const) {
+    for (const [file, text] of [['ci.yml', ci], ['release.yml', release], ['release-files.yml', files], ['pages.yml', workflow('pages.yml')], ['codeql.yml', workflow('codeql.yml')], ['ci-passed.yml', workflow('ci-passed.yml')]] as const) {
       expect(jobNames(text).length, file).toBeGreaterThan(0)
       // The job "files" of the release calls a workflow, whose jobs have limits of their own.
       for (const name of jobNames(text).filter((n) => file !== 'release.yml' || n !== 'files')) expect(job(text, name), `${file} ${name}`).toMatch(/\n {4}timeout-minutes: \d+\n/)
@@ -1570,7 +1570,7 @@ describe('the workflows, as far as they can be read without a run', () => {
   it('runs the tests of the pages before the website is published, and publishes for the website only', () => {
     const pages = workflow('pages.yml')
     const paths = `    paths: ['Website/**', 'desktop/tests/website.test.ts', 'desktop/tests/pageFacts.ts', 'scripts/website-measure.mjs', '.github/workflows/pages.yml']\n`
-    expect(pages).toContain(`\non:\n  push:\n    branches: [main]\n${paths}  pull_request:\n${paths}  workflow_dispatch:\n\npermissions:\n  contents: read\n`)
+    expect(pages).toContain(`\non:\n  push:\n    branches: [main]\n${paths}  pull_request:\n    branches: [main]\n${paths}  workflow_dispatch:\n\npermissions:\n  contents: read\n`)
     for (const [, path] of paths.matchAll(/'([^'*,]+)'/g)) expect(existsSync(join(ROOT, path!)), path).toBe(true)
     const build = job(pages, 'build')
     const order = ['actions/checkout@', 'actions/setup-node@', 'run: npm ci --ignore-scripts\n', 'run: npx vitest run tests/website.test.ts\n', 'actions/configure-pages@', 'actions/upload-pages-artifact@'].map((step) => build.indexOf(step))
@@ -1638,7 +1638,7 @@ describe('the workflows, as far as they can be read without a run', () => {
   })
 
   it('pins every action to a commit', () => {
-    for (const text of [ci, release, files, workflow('pages.yml'), workflow('codeql.yml')]) {
+    for (const text of [ci, release, files, workflow('pages.yml'), workflow('codeql.yml'), workflow('ci-passed.yml')]) {
       const uses = [...text.matchAll(/^\s*(?:- )?uses: (\S+)(.*)$/gm)]
       expect(uses.length).toBeGreaterThan(0)
       for (const [, action, rest] of uses) {
@@ -1730,9 +1730,9 @@ describe('the workflows, as far as they can be read without a run', () => {
     expect(readFileSync(join(ROOT, 'rust-toolchain.toml'), 'utf8')).toMatch(/^channel = "\d+\.\d+\.\d+"$/m)
     expect(readFileSync(join(ROOT, 'rust-toolchain.toml'), 'utf8')).not.toMatch(/does not watch/)
     expect(releasing).not.toMatch(/Dependabot does not watch that file/)
-    // Nothing merges by itself, and no workflow gets a write token for it.
+    // No workflow merges anything, and none gets a write token for it.
     expect(dependabot).not.toMatch(/auto-?merge: true/i)
-    for (const text of [ci, release, workflow('pages.yml'), workflow('codeql.yml')]) expect(text).toMatch(/\npermissions:\n {2}contents: read\n/)
+    for (const text of [ci, release, workflow('pages.yml'), workflow('codeql.yml'), workflow('ci-passed.yml')]) expect(text).toMatch(/\npermissions:\n {2}contents: read\n/)
     expect(ci).not.toMatch(/contents: write/)
     // The check stays as strict as it is, for every branch.
     expect(ci).toMatch(/- name: Third-party notices are up to date\n\s+if: runner\.os == 'Linux'\n\s+run: \|\n\s+cargo fetch --locked\n\s+node scripts\/third-party-notices\.mjs --check\n/)
@@ -1828,6 +1828,98 @@ describe('release-state', () => {
       expect(ask('echo true').status).toBe(2)
       expect(ask('echo true', '--help').status).toBe(2)
       expect(ask('echo true', 'v0.1.0', 'v0.1.1').status).toBe(2)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('the status "CI passed", which main asks for before a merge', () => {
+  type Run = { id: number; workflow_id: number; run_number: number; run_attempt: number; name: string; status: string; conclusion: string | null; event: string; head_sha: string }
+  type CiPassed = { CONTEXT: string; withEvent(runs: Run[], event: Run): Run[]; summary(runs: Run[]): { state: string; description: string } }
+  const ciPassed = async () => (await import(script('ci-passed.mjs'))) as CiPassed
+  const folder = join(ROOT, '.github', 'workflows')
+  const workflow = readFileSync(join(folder, 'ci-passed.yml'), 'utf8')
+  const SHA = 'a'.repeat(40)
+  const run = (name: string, conclusion: string | null, more: Partial<Run> = {}): Run => ({
+    id: name === 'CI' ? 1 : 2, workflow_id: name === 'CI' ? 10 : 20, run_number: 5, run_attempt: 1, name, status: conclusion === null ? 'in_progress' : 'completed', conclusion, event: 'pull_request', head_sha: SHA, ...more,
+  })
+
+  it('listens to every workflow that starts for a pull request, and every change starts one of them', () => {
+    const started = readdirSync(folder)
+      .map((name) => readFileSync(join(folder, name), 'utf8'))
+      .filter((text) => /\n {2}pull_request:/.test(text))
+    const names = started.map((text) => /^name: (.+)$/m.exec(text)![1]!)
+    expect(names.sort()).toEqual(['CI', 'Website'])
+    expect(workflow).toContain(`    workflows: [${names.join(', ')}]\n    types: [requested, completed]\n`)
+    // What CI leaves out is exactly what Website takes, and both for main only.
+    const ci = readFileSync(join(folder, 'ci.yml'), 'utf8')
+    expect(ci).toContain("  pull_request:\n    branches: [main]\n    paths-ignore: ['Website/**']\n")
+    expect(readFileSync(join(folder, 'pages.yml'), 'utf8')).toContain("  pull_request:\n    branches: [main]\n    paths: ['Website/**', ")
+  })
+
+  it('runs nothing of the pull request, and can write nothing but statuses', () => {
+    expect(workflow).toContain("    if: github.event.workflow_run.event == 'pull_request'\n")
+    expect(workflow.match(/- uses: /g)).toHaveLength(1)
+    expect(workflow).toMatch(/uses: actions\/checkout@[^\n]*\n {8}with:\n {10}persist-credentials: false\n(?! {10})/)
+    expect(workflow.match(/: write\n/g)).toEqual([': write\n'])
+    expect(workflow).toContain('      statuses: write\n')
+  })
+
+  it('is green only when everything the pull request started has ended well', async () => {
+    const { summary } = await ciPassed()
+    expect(summary([run('CI', 'success')])).toEqual({ state: 'success', description: 'Passed: CI' })
+    expect(summary([run('Website', 'success')]).state).toBe('success')
+    expect(summary([run('Website', 'skipped'), run('CI', 'success')])).toEqual({ state: 'success', description: 'Passed: CI, Website' })
+    expect(summary([run('CI', null), run('Website', 'success')])).toEqual({ state: 'pending', description: 'Still running: CI' })
+    expect(summary([]).state).toBe('pending')
+    for (const bad of ['failure', 'cancelled', 'timed_out', 'action_required', 'startup_failure', 'stale']) {
+      expect(summary([run('CI', bad), run('Website', 'success')]), bad).toEqual({ state: 'failure', description: 'Did not pass: CI' })
+    }
+    // One that failed is said at once, also while the other still runs.
+    expect(summary([run('CI', null), run('Website', 'failure')]).state).toBe('failure')
+    // Only the newest run of a workflow counts, in whatever order they come.
+    const old = run('CI', 'failure', { id: 7, run_number: 4 })
+    expect(summary([old, run('CI', 'success')]).state).toBe('success')
+    expect(summary([run('CI', null), { ...old, conclusion: 'success' }]).state).toBe('pending')
+  })
+
+  it('believes the event when the list of GitHub is behind, and the list when the event is', async () => {
+    const { summary, withEvent } = await ciPassed()
+    const state = (runs: Run[], event: Run) => summary(withEvent(runs, event)).state
+    expect(state([run('CI', null)], run('CI', 'success'))).toBe('success')
+    expect(state([], run('CI', null))).toBe('pending')
+    expect(state([run('CI', 'success')], run('CI', null))).toBe('success')
+    // Started again: the event of the first attempt says nothing about the second.
+    expect(state([run('CI', null, { run_attempt: 2 })], run('CI', 'success'))).toBe('pending')
+    expect(state([run('CI', 'failure')], run('CI', 'success', { run_attempt: 2 }))).toBe('success')
+  })
+
+  // A stand-in for gh, first in PATH. The workflow runs this script on Linux only.
+  it.skipIf(process.platform === 'win32')('writes the status on the commit, and none when GitHub gives no answer', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ci-passed-'))
+    const log = join(dir, 'log.txt')
+    const start = (gh: string, event: Run) => {
+      writeFileSync(log, '')
+      writeFileSync(join(dir, 'gh'), `#!/bin/sh\necho "$*" >> '${log}'\n${gh}\n`, { mode: 0o755 })
+      return spawnSync(process.execPath, [join(ROOT, 'scripts', 'ci-passed.mjs')], {
+        env: { PATH: `${dir}:${process.env.PATH ?? ''}`, GITHUB_REPOSITORY: 'o/r', GITHUB_SERVER_URL: 'https://example.com', GITHUB_RUN_ID: '9', EVENT_RUN: JSON.stringify(event) },
+        encoding: 'utf8',
+      }).status
+    }
+    try {
+      writeFileSync(join(dir, 'runs.json'), JSON.stringify({ workflow_runs: [run('CI', 'success')] }))
+      expect(start(`cat '${dir}/runs.json'`, run('CI', 'success'))).toBe(0)
+      expect(readFileSync(log, 'utf8').trim().split('\n')).toEqual([
+        `api repos/o/r/actions/runs?head_sha=${SHA}&event=pull_request&per_page=100`,
+        `api --silent -X POST repos/o/r/statuses/${SHA} -f state=success -f context=CI passed -f description=Passed: CI -f target_url=https://example.com/o/r/actions/runs/9`,
+      ])
+      expect(start('exit 1', run('CI', 'success'))).not.toBe(0)
+      expect(readFileSync(log, 'utf8')).not.toContain('POST')
+      for (const wrong of [{ head_sha: 'main' }, { event: 'push' }]) {
+        expect(start('exit 1', run('CI', 'success', wrong))).toBe(2)
+        expect(readFileSync(log, 'utf8')).toBe('')
+      }
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

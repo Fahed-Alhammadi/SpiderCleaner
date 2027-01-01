@@ -334,7 +334,8 @@ What only these runs could show, and what they showed on 2026-12-25:
 
 Dependabot opens pull requests on Mondays: one for the small updates of the crates, one for those of the
 npm packages, one for the workflows, one for a new stable Rust (`rust-toolchain.toml`), and one for each new
-major version. Nothing is merged by itself, and auto-merge stays off.
+major version. Nothing is merged by itself. Auto-merge may be switched on for one of them by hand: it waits
+for the status `CI passed`.
 
 **A pull request that changes a crate the app links, or a package of the interface, fails CI** in the step
 "Third-party notices are up to date" of the Ubuntu test job. The notices file lists each package with its

@@ -3,7 +3,8 @@ name: Website
 # The workflow of the website, and the only one a change of Website/ starts. It tests and measures the pages
 # and then publishes the folder to GitHub Pages, on a push to main or by hand. A pull request is tested and
 # measured, and nothing is published. A push that touches none of the paths below starts no run
-# (keep the two lists the same).
+# (keep the two lists the same). Only pull requests against main, as in ci.yml: otherwise a pull request against
+# another branch could get the status "CI passed" (ci-passed.yml) with the website alone tested.
 # - build: the tests that hold the website to facts (desktop/tests/website.test.ts), then the folder is packed.
 # - layout: every page at every width from 320 to 1440 px, in Chromium (scripts/website-measure.mjs).
 # - deploy: only when both passed. When one fails, the site stays as it was.
@@ -12,6 +13,7 @@ on:
     branches: [main]
     paths: ['Website/**', 'desktop/tests/website.test.ts', 'desktop/tests/pageFacts.ts', 'scripts/website-measure.mjs', '.github/workflows/pages.yml']
   pull_request:
+    branches: [main]
     paths: ['Website/**', 'desktop/tests/website.test.ts', 'desktop/tests/pageFacts.ts', 'scripts/website-measure.mjs', '.github/workflows/pages.yml']
   workflow_dispatch:
 

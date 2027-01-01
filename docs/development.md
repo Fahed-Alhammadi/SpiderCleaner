@@ -87,6 +87,11 @@ reached `main` since the pull request branched off, even if that was taken back,
 the commit of the pull request. Merge or squash: a pull request with several commits of code that is merged with
 "Rebase" is tested again.
 
+**A pull request needs one check, the status `CI passed`.** `.github/workflows/ci-passed.yml` writes it: green when
+every workflow the pull request started has ended well, red when one failed or was cancelled. It tests nothing
+itself. `main` asks for it, so auto-merge waits for the tests. A pull request must be against `main` to get it.
+When it is red because a runner was missing, start the failed job again: the status follows.
+
 `CHANGELOG.md` and `LICENSE` count as code: the app is built with both inside. When the script cannot tell,
 it runs everything. "Run workflow" on the page of the CI workflow (or `gh workflow run ci.yml --ref <branch>`)
 always runs everything. To try the rule on a list of paths:
